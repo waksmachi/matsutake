@@ -33,5 +33,6 @@ matsutake/
     jpdag-dictionary-design.md  the dictionary component of jpdag
     app-design.md             the Flutter app and the bridge to jpdag
     bundle-design.md          sentence bundles, and the Tatoeba bundle
+    learning-design.md        word lists, focus, and FSRS reviews
     future-work.md            the work that the designs leave out
 ```

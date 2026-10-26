@@ -5,10 +5,16 @@ design says what it does, and an item moves from this list into a design when it
 
 ## 1. Learning
 
-- learning plan and FSRS reviews
-- a database for the data of the user, which the app writes. A module `jpdag::user` owns it, and
-  applies its schema changes with `rusqlite_migration` when it opens the file. It attaches
-  `content.db` read-only, so 1 query can join both.
+`Docs/learning-design.md` gives the word lists, the focus, and the FSRS reviews.
+
+- the sense of each word of each sentence, from an LLM that classifies them: only 19.8% of the
+  words of the Tatoeba bundle name a sense. With them, the back of a card can put the sense of
+  its sentence first, the sentences of a card can take turns over its senses, and a word whose
+  senses are different things to learn, such as まだ ("still", "(not) yet"), can have a card for
+  each sense. Of the 20,000 spellings that Jiten ranks first, 13,973 have sentences; the
+  sentences of 12.7% of them name 2 or more senses.
+- cards that test other things: the meaning of a word from its reading, or the writing of a word
+- the sync of `user.db` between devices, and its backup
 - bulk queries for the review planner: the kanji of every word, the words of every kanji, and the
   frequencies, without the limits that the pages use
 - the school grade of each kanji (`<grade>` of KANJIDIC2), as an input of the learning plan
