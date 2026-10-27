@@ -9,6 +9,10 @@ import 'rust/api.dart';
 const _asset = 'assets/content.db';
 const _fileName = 'content.db';
 
+/// The user's store: the cards, the reviews, and the decks. Unlike `content.db`, it is the user's
+/// own data, so the app never replaces it.
+const _userFileName = 'user.db';
+
 /// The folder of the sentence bundles that ship with the app. The app copies each to the folder
 /// of bundles. The folder can be empty: a build of the app needs no bundle.
 const _bundleAssets = 'assets/bundles/';
@@ -17,16 +21,40 @@ const _bundleAssets = 'assets/bundles/';
 /// `.db` file of it, so a bundle that a user adds there joins the dictionary on the next launch.
 const _bundleFolder = 'bundles';
 
+/// The dictionary of the app, and the user's store.
+typedef AppData = ({Dictionary dictionary, UserStore user});
+
+/// Opens the dictionary of the app with its sentence bundles, and the user's store.
+Future<AppData> openAppData() async {
+  final dictionary = await openBundledDictionary();
+  final directory = await getApplicationSupportDirectory();
+  final user = await openUser(
+    path: '${directory.path}/$_userFileName',
+    contentPath: '${directory.path}/$_fileName',
+  );
+  return (dictionary: dictionary, user: user);
+}
+
 /// Opens the dictionary of the app, with its sentence bundles.
 ///
 /// SQLite cannot open a file inside the asset bundle. So on the first launch, this function copies
 /// `content.db` and the bundled sentence bundles to the application support directory. Each launch
-/// opens those copies.
+/// opens those copies. A copy of `content.db` of another schema version, from an earlier version
+/// of the app, is replaced by the asset.
 Future<Dictionary> openBundledDictionary() async {
   final directory = await getApplicationSupportDirectory();
   final file = File('${directory.path}/$_fileName');
   await _copyAsset(_asset, file);
-  final dictionary = await openDictionary(path: file.path);
+  Dictionary dictionary;
+  try {
+    dictionary = await openDictionary(path: file.path);
+  } on Object catch (error) {
+    if (!'$error'.contains('schema version')) rethrow;
+    debugPrint('Replacing content.db: $error');
+    await file.delete();
+    await _copyAsset(_asset, file);
+    dictionary = await openDictionary(path: file.path);
+  }
 
   final bundles = Directory('${directory.path}/$_bundleFolder');
   final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
@@ -75,6 +103,22 @@ Future<void> _copyAsset(String asset, File file) async {
     flush: true,
   );
   await partial.rename(file.path);
+}
+
+/// Gives the user's store to the pages below it.
+class UserScope extends InheritedWidget {
+  const UserScope({super.key, required this.user, required super.child});
+
+  final UserStore user;
+
+  static UserStore of(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<UserScope>();
+    assert(scope != null, 'No UserScope above this widget');
+    return scope!.user;
+  }
+
+  @override
+  bool updateShouldNotify(UserScope oldWidget) => user != oldWidget.user;
 }
 
 /// Gives the dictionary to the pages below it.

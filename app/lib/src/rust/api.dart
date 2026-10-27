@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `convert`, `lock`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `convert`, `lock`, `lock`, `now`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The last frequency rank that orders words: the ranks past it are noise.
 int commonRank() => RustLib.instance.api.crateApiCommonRank();
@@ -80,8 +80,113 @@ Future<int> sentenceCount({
   wordId: wordId,
 );
 
+/// Opens the `user.db` at `path`, creating it if there is none, with the `content.db` at
+/// `content_path`.
+Future<UserStore> openUser({
+  required String path,
+  required String contentPath,
+}) =>
+    RustLib.instance.api.crateApiOpenUser(path: path, contentPath: contentPath);
+
+/// The cards left today. `time` is unix time in seconds, and `utc_offset` the seconds of the
+/// user's time zone east of UTC.
+Future<QueueCounts> queueCounts({
+  required UserStore user,
+  required PlatformInt64 time,
+  required int utcOffset,
+}) => RustLib.instance.api.crateApiQueueCounts(
+  user: user,
+  time: time,
+  utcOffset: utcOffset,
+);
+
+/// The next card of the queue, or `None` if no card is due before the next day.
+Future<ReviewCard?> nextCard({
+  required UserStore user,
+  required Dictionary dictionary,
+  required PlatformInt64 time,
+  required int utcOffset,
+}) => RustLib.instance.api.crateApiNextCard(
+  user: user,
+  dictionary: dictionary,
+  time: time,
+  utcOffset: utcOffset,
+);
+
+/// Records a review: `rating` is 1 for Again, 2 for Hard, 3 for Good, and 4 for Easy.
+Future<void> answer({
+  required UserStore user,
+  required CardKey key,
+  PlatformInt64? deckId,
+  required int rating,
+  String? sentenceBundle,
+  PlatformInt64? sentenceId,
+  int? durationMs,
+  required PlatformInt64 time,
+  required int utcOffset,
+}) => RustLib.instance.api.crateApiAnswer(
+  user: user,
+  key: key,
+  deckId: deckId,
+  rating: rating,
+  sentenceBundle: sentenceBundle,
+  sentenceId: sentenceId,
+  durationMs: durationMs,
+  time: time,
+  utcOffset: utcOffset,
+);
+
+/// The number of reviews of each of the last `days` days, today the last.
+Future<ReviewDays> reviewDays({
+  required UserStore user,
+  required PlatformInt64 time,
+  required int utcOffset,
+  required int days,
+}) => RustLib.instance.api.crateApiReviewDays(
+  user: user,
+  time: time,
+  utcOffset: utcOffset,
+  days: days,
+);
+
+/// Undoes the last review, and gives its card, or `None` if there is none.
+Future<CardKey?> undo({required UserStore user}) =>
+    RustLib.instance.api.crateApiUndo(user: user);
+
+/// The decks: those in focus first, in priority order.
+Future<List<Deck>> decks({required UserStore user}) =>
+    RustLib.instance.api.crateApiDecks(user: user);
+
+/// Focuses on `decks`, in priority order.
+Future<void> setFocus({required UserStore user, required Int64List decks}) =>
+    RustLib.instance.api.crateApiSetFocus(user: user, decks: decks);
+
+Future<void> setCardOrder({
+  required UserStore user,
+  required PlatformInt64 deck,
+  required CardOrder order,
+}) => RustLib.instance.api.crateApiSetCardOrder(
+  user: user,
+  deck: deck,
+  order: order,
+);
+
+Settings settings({required UserStore user}) =>
+    RustLib.instance.api.crateApiSettings(user: user);
+
+/// Changes a setting. Steps are seconds, separated by spaces.
+Future<void> setSetting({
+  required UserStore user,
+  required String key,
+  required String value,
+}) =>
+    RustLib.instance.api.crateApiSetSetting(user: user, key: key, value: value);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Dictionary>>
 abstract class Dictionary implements RustOpaqueInterface {}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<UserStore>>
+abstract class UserStore implements RustOpaqueInterface {}
 
 class Accent {
   final int downstep;
@@ -140,6 +245,35 @@ class BundleInfo {
           url == other.url;
 }
 
+/// A card: 1 spelling of 1 entry, read 1 way.
+class CardKey {
+  final int wordId;
+  final String spelling;
+  final String reading;
+
+  const CardKey({
+    required this.wordId,
+    required this.spelling,
+    required this.reading,
+  });
+
+  @override
+  int get hashCode => wordId.hashCode ^ spelling.hashCode ^ reading.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CardKey &&
+          runtimeType == other.runtimeType &&
+          wordId == other.wordId &&
+          spelling == other.spelling &&
+          reading == other.reading;
+}
+
+enum CardOrder { natural, frequency }
+
+enum CardState { learning, review, relearning }
+
 /// A link to a character. Each character is a `String` of 1 character.
 class CharacterLink {
   final String character;
@@ -182,6 +316,49 @@ class CharacterReading {
           text == other.text &&
           wordCount == other.wordCount;
 }
+
+class Deck {
+  final PlatformInt64 id;
+  final String name;
+  final DeckSource source;
+  final CardOrder cardOrder;
+
+  /// The place of the deck in the focus, from 1, or `None` for a deck out of focus.
+  final int? priority;
+  final int size;
+
+  const Deck({
+    required this.id,
+    required this.name,
+    required this.source,
+    required this.cardOrder,
+    this.priority,
+    required this.size,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      source.hashCode ^
+      cardOrder.hashCode ^
+      priority.hashCode ^
+      size.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Deck &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          source == other.source &&
+          cardOrder == other.cardOrder &&
+          priority == other.priority &&
+          size == other.size;
+}
+
+enum DeckSource { builtin, bundle, app, import_ }
 
 class Form {
   final String mutant;
@@ -253,6 +430,35 @@ class Gloss {
           runtimeType == other.runtimeType &&
           text == other.text &&
           glossType == other.glossType;
+}
+
+/// For each rating, the seconds until the card is due again.
+class Intervals {
+  final PlatformInt64 again;
+  final PlatformInt64 hard;
+  final PlatformInt64 good;
+  final PlatformInt64 easy;
+
+  const Intervals({
+    required this.again,
+    required this.hard,
+    required this.good,
+    required this.easy,
+  });
+
+  @override
+  int get hashCode =>
+      again.hashCode ^ hard.hashCode ^ good.hashCode ^ easy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Intervals &&
+          runtimeType == other.runtimeType &&
+          again == other.again &&
+          hard == other.hard &&
+          good == other.good &&
+          easy == other.easy;
 }
 
 class Kanji {
@@ -334,6 +540,31 @@ class KanjiWords {
           inside == other.inside;
 }
 
+/// The cards left today.
+class QueueCounts {
+  final int learning;
+  final int review;
+  final int newCards;
+
+  const QueueCounts({
+    required this.learning,
+    required this.review,
+    required this.newCards,
+  });
+
+  @override
+  int get hashCode => learning.hashCode ^ review.hashCode ^ newCards.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is QueueCounts &&
+          runtimeType == other.runtimeType &&
+          learning == other.learning &&
+          review == other.review &&
+          newCards == other.newCards;
+}
+
 class Reading {
   final String text;
   final bool noKanji;
@@ -378,6 +609,82 @@ class Reading {
 }
 
 enum ReadingKind { on_, kun }
+
+/// A card to review, with what the study screen shows.
+class ReviewCard {
+  final CardKey key;
+
+  /// `None` for a new card.
+  final CardState? state;
+  final PlatformInt64? deckId;
+  final Word? word;
+  final Sentence? sentence;
+  final Intervals intervals;
+  final QueueCounts counts;
+
+  const ReviewCard({
+    required this.key,
+    this.state,
+    this.deckId,
+    this.word,
+    this.sentence,
+    required this.intervals,
+    required this.counts,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      state.hashCode ^
+      deckId.hashCode ^
+      word.hashCode ^
+      sentence.hashCode ^
+      intervals.hashCode ^
+      counts.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReviewCard &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          state == other.state &&
+          deckId == other.deckId &&
+          word == other.word &&
+          sentence == other.sentence &&
+          intervals == other.intervals &&
+          counts == other.counts;
+}
+
+/// The number of reviews of each day of a span of days that ends today.
+class ReviewDays {
+  /// The first day, as days since 1970-01-01: its date in UTC is the user's date of the day.
+  final PlatformInt64 firstDay;
+
+  /// Today, as days since 1970-01-01.
+  final PlatformInt64 today;
+
+  /// The reviews of each day, from the first day to today.
+  final Uint32List counts;
+
+  const ReviewDays({
+    required this.firstDay,
+    required this.today,
+    required this.counts,
+  });
+
+  @override
+  int get hashCode => firstDay.hashCode ^ today.hashCode ^ counts.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReviewDays &&
+          runtimeType == other.runtimeType &&
+          firstDay == other.firstDay &&
+          today == other.today &&
+          counts == other.counts;
+}
 
 class SearchResults {
   final List<CharacterLink> characters;
@@ -513,6 +820,46 @@ class SentenceWord {
           start == other.start &&
           end == other.end &&
           word == other.word;
+}
+
+/// The settings of the reviews.
+class Settings {
+  final int newPerDay;
+  final int reviewLimit;
+  final double desiredRetention;
+  final Uint32List learningSteps;
+  final Uint32List relearningSteps;
+  final int rolloverHour;
+
+  const Settings({
+    required this.newPerDay,
+    required this.reviewLimit,
+    required this.desiredRetention,
+    required this.learningSteps,
+    required this.relearningSteps,
+    required this.rolloverHour,
+  });
+
+  @override
+  int get hashCode =>
+      newPerDay.hashCode ^
+      reviewLimit.hashCode ^
+      desiredRetention.hashCode ^
+      learningSteps.hashCode ^
+      relearningSteps.hashCode ^
+      rolloverHour.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Settings &&
+          runtimeType == other.runtimeType &&
+          newPerDay == other.newPerDay &&
+          reviewLimit == other.reviewLimit &&
+          desiredRetention == other.desiredRetention &&
+          learningSteps == other.learningSteps &&
+          relearningSteps == other.relearningSteps &&
+          rolloverHour == other.rolloverHour;
 }
 
 class Tag {

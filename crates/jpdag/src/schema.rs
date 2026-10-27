@@ -1,7 +1,7 @@
 //! Schema of `content.db`.
 
 /// Value of `PRAGMA user_version` in a `content.db` with the tables of [`CREATE_TABLES`].
-pub const SCHEMA_VERSION: i32 = 8;
+pub const SCHEMA_VERSION: i32 = 9;
 
 /// The last frequency rank that orders words. Many words past it share a rank, because they occur
 /// a few times each in the dramas of Jiten, so their ranks are noise: lists treat them as 1 band of
@@ -152,6 +152,15 @@ CREATE TABLE character_frequency (
   count        INTEGER NOT NULL                             -- of the kanji in those sentences
 ) STRICT;
 
+CREATE TABLE card_frequency (                               -- the ranks of the cards of the
+                                                            -- reviews: Docs/learning-design.md
+  word_id  INTEGER NOT NULL REFERENCES word(id),
+  spelling TEXT NOT NULL,                                   -- a written form, or a reading
+  reading  TEXT NOT NULL,
+  rank     INTEGER NOT NULL,                                -- among all the cards
+  PRIMARY KEY (word_id, spelling, reading)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE tag (
   id          INTEGER PRIMARY KEY,
   category    TEXT NOT NULL,
@@ -180,7 +189,8 @@ CREATE TABLE sense_tag (
 
 CREATE TABLE source (
   name        TEXT PRIMARY KEY,                             -- JMdict, KanjiVG, Kanji alive, KANJIDIC2,
-                                                            -- JmdictFurigana, Kanjium, or Jiten
+                                                            -- JmdictFurigana, Kanjium, Jiten, or
+                                                            -- Tatoeba
   version     TEXT,                                         -- the file's date, or a commit
   licence     TEXT NOT NULL,
   attribution TEXT NOT NULL
@@ -194,6 +204,7 @@ CREATE INDEX mutant_base_id                   ON mutant(base_id);
 CREATE INDEX written_form_tag_tag_id            ON written_form_tag(tag_id);
 CREATE INDEX reading_tag_tag_id               ON reading_tag(tag_id);
 CREATE INDEX sense_tag_tag_id                 ON sense_tag(tag_id);
+CREATE INDEX card_frequency_rank              ON card_frequency(rank);
 ";
 
 /// Value of `PRAGMA user_version` in a sentence bundle with the tables of

@@ -174,11 +174,27 @@ impl Fixture {
         );
     }
 
-    /// Gives a written form the frequency rank of its word in that form.
+    /// Gives a written form the frequency rank of its word in that form, and the card of the form
+    /// with the first reading of its word the same rank.
     fn form_rank(&self, written_form_id: u32, rank: u32) {
         self.execute(
             "INSERT INTO written_form_frequency VALUES (?1, ?2)",
             [written_form_id, rank],
+        );
+        self.execute(
+            "INSERT INTO card_frequency
+             SELECT f.word_id, f.text, r.text, ?2 FROM written_form f
+             JOIN reading r ON r.word_id = f.word_id AND r.position = 1
+             WHERE f.id = ?1",
+            [written_form_id, rank],
+        );
+    }
+
+    /// Gives the card of a spelling and a reading of a word its rank.
+    fn card_rank(&self, word_id: u32, spelling: &str, reading: &str, rank: u32) {
+        self.execute(
+            "INSERT OR REPLACE INTO card_frequency VALUES (?1, ?2, ?3, ?4)",
+            params![word_id, spelling, reading, rank],
         );
     }
 
@@ -1134,19 +1150,16 @@ fn word_keeps_the_jmdict_order_whatever_the_frequency() {
 }
 
 #[test]
-fn kana_rank_counts_only_for_a_word_in_kana() {
+fn search_orders_by_the_best_card_of_a_word() {
     let mut fixture = Fixture::new();
-    // The kana rank of 慣れる also counts なれる of なる, so it does not count without uk.
     let accustomed = fixture.word(1, &["慣れる"], &["なれる"], &["to get used to"]);
     fixture.form_rank(accustomed.written_forms[0], 948);
-    fixture.kana_rank(accustomed.readings[0], 402);
     let tame = fixture.word(2, &["馴れる"], &["なれる"], &["to become tame"]);
     fixture.form_rank(tame.written_forms[0], 700);
-    // 為れる is usually written in kana, so its kana rank counts.
+    // 為れる is usually written in kana, so its card in kana is its best.
     let can = fixture.word(3, &["為れる"], &["なれる"], &["to be able to"]);
-    fixture.usually_kana(&can);
     fixture.form_rank(can.written_forms[0], 90000);
-    fixture.kana_rank(can.readings[0], 300);
+    fixture.card_rank(3, "なれる", "なれる", 300);
     assert_eq!(found(&fixture.open(), "なれる"), [3, 2, 1]);
 }
 
@@ -1156,6 +1169,7 @@ fn word_gives_its_ranks_and_the_kana_ranks_that_count() {
     let pretty = fixture.word(1, &["綺麗", "奇麗"], &["きれい"], &["pretty"]);
     fixture.form_rank(pretty.written_forms[0], 7364);
     fixture.kana_rank(pretty.readings[0], 675);
+    fixture.card_rank(1, "きれい", "きれい", 675);
     // なれる is a reading of 2 words, so its kana rank does not count for 慣れる.
     let accustomed = fixture.word(2, &["慣れる"], &["なれる"], &["to get used to"]);
     fixture.form_rank(accustomed.written_forms[0], 948);
@@ -1177,12 +1191,12 @@ fn word_gives_its_ranks_and_the_kana_ranks_that_count() {
 }
 
 #[test]
-fn kana_rank_counts_for_a_reading_of_1_word() {
+fn search_orders_by_a_card_in_kana() {
     let mut fixture = Fixture::new();
-    // No other word reads きれい, so its rank in kana counts.
+    // 綺麗 is far more frequent in kana.
     let pretty = fixture.word(1, &["綺麗"], &["きれい"], &["pretty"]);
     fixture.form_rank(pretty.written_forms[0], 7364);
-    fixture.kana_rank(pretty.readings[0], 675);
+    fixture.card_rank(1, "きれい", "きれい", 675);
     let cut = fixture.word(2, &["切れ味"], &["きれあじ"], &["sharpness"]);
     fixture.form_rank(cut.written_forms[0], 5000);
     assert_eq!(found(&fixture.open(), "きれ"), [1, 2]);

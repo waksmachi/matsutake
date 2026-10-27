@@ -526,7 +526,7 @@ const double _rowGap = 18;
 /// The smallest font size of furigana.
 const double _smallestKana = 10;
 
-/// The font size of the source of an example sentence: its id and author.
+/// The font size of the source of an example sentence: its id.
 const double _sourceFontSize = 10;
 
 /// A written form with furigana: the kana of each part above it. A part with no kana, such as
@@ -1178,10 +1178,9 @@ class SentenceView extends StatelessWidget {
     final translation = sentence.translations.isEmpty
         ? null
         : sentence.translations.first;
-    final source = [
-      'Tatoeba #${sentence.id}',
-      if (sentence.author != null) sentence.author!,
-    ].join(' · ');
+    // The source is the id alone: the owner of a sentence on Tatoeba is often not its author,
+    // and a few owners hold most of the sentences.
+    final source = 'Tatoeba #${sentence.id}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

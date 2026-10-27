@@ -128,23 +128,11 @@ const KANA_RANK_COUNTS: &str = "(
     WHERE rank_s.word_id = rank_r.word_id AND rank_s.position = 1 AND rank_t.name = 'uk'))";
 
 /// Gives the SQL expression of the frequency rank of the word whose id is in `column`, as the
-/// orders of the dictionary rank words: the best rank of the word in 1 of its written forms, or
-/// in kana where the kana rank counts ([`KANA_RANK_COUNTS`]). きれい of 綺麗 is rank 675 in kana,
-/// and 7364 as 綺麗, so 綺麗 has 675.
-///
-/// Its aliases are its own, so that the column can be of a table that the query calls `f` or `r`.
+/// orders of the dictionary rank words: the best rank of its cards, each a spelling and a reading
+/// of the word (`card_frequency`). きれい of 綺麗 is rank 675 in kana, and about 7,400 as 綺麗,
+/// so 綺麗 has 675.
 pub fn word_rank(column: &str) -> String {
-    format!(
-        "(
-  SELECT min(rank) FROM (
-    SELECT rank_ff.rank FROM written_form rank_f
-    JOIN written_form_frequency rank_ff ON rank_ff.written_form_id = rank_f.id
-    WHERE rank_f.word_id = {column}
-    UNION ALL
-    SELECT rank_rf.rank FROM reading rank_r
-    JOIN reading_frequency rank_rf ON rank_rf.reading_id = rank_r.id
-    WHERE rank_r.word_id = {column} AND {KANA_RANK_COUNTS}))"
-    )
+    format!("(SELECT min(rank) FROM card_frequency WHERE word_id = {column})")
 }
 
 /// Gives the SQL expression of the kana rank of the reading whose id is in `column`, if it counts

@@ -4,5 +4,7 @@ pub mod dictionary;
 pub mod kana;
 pub mod normalize;
 pub mod schema;
+pub mod user;
 
 pub use dictionary::Dictionary;
+pub use user::User;

@@ -27,6 +27,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   get rust_arc_decrement_strong_count_DictionaryPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary;
 
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_UserStorePtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore;
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
@@ -37,14 +41,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  UserStore
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    dynamic raw,
+  );
+
+  @protected
   Dictionary
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     dynamic raw,
   );
 
   @protected
+  UserStore
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    dynamic raw,
+  );
+
+  @protected
   Dictionary
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
+    dynamic raw,
+  );
+
+  @protected
+  UserStore
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
     dynamic raw,
   );
 
@@ -58,7 +80,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  CardKey dco_decode_box_autoadd_card_key(dynamic raw);
+
+  @protected
+  CardState dco_decode_box_autoadd_card_state(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
   Kanji dco_decode_box_autoadd_kanji(dynamic raw);
+
+  @protected
+  ReviewCard dco_decode_box_autoadd_review_card(dynamic raw);
+
+  @protected
+  Sentence dco_decode_box_autoadd_sentence(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -70,10 +107,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BundleInfo dco_decode_bundle_info(dynamic raw);
 
   @protected
+  CardKey dco_decode_card_key(dynamic raw);
+
+  @protected
+  CardOrder dco_decode_card_order(dynamic raw);
+
+  @protected
+  CardState dco_decode_card_state(dynamic raw);
+
+  @protected
   CharacterLink dco_decode_character_link(dynamic raw);
 
   @protected
   CharacterReading dco_decode_character_reading(dynamic raw);
+
+  @protected
+  Deck dco_decode_deck(dynamic raw);
+
+  @protected
+  DeckSource dco_decode_deck_source(dynamic raw);
+
+  @protected
+  double dco_decode_f_32(dynamic raw);
 
   @protected
   Form dco_decode_form(dynamic raw);
@@ -92,6 +147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  Intervals dco_decode_intervals(dynamic raw);
 
   @protected
   Kanji dco_decode_kanji(dynamic raw);
@@ -115,6 +173,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CharacterReading> dco_decode_list_character_reading(dynamic raw);
 
   @protected
+  List<Deck> dco_decode_list_deck(dynamic raw);
+
+  @protected
   List<Form> dco_decode_list_form(dynamic raw);
 
   @protected
@@ -125,6 +186,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Gloss> dco_decode_list_gloss(dynamic raw);
+
+  @protected
+  Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -160,7 +227,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  CardKey? dco_decode_opt_box_autoadd_card_key(dynamic raw);
+
+  @protected
+  CardState? dco_decode_opt_box_autoadd_card_state(dynamic raw);
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
   Kanji? dco_decode_opt_box_autoadd_kanji(dynamic raw);
+
+  @protected
+  ReviewCard? dco_decode_opt_box_autoadd_review_card(dynamic raw);
+
+  @protected
+  Sentence? dco_decode_opt_box_autoadd_sentence(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -169,10 +251,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Word? dco_decode_opt_box_autoadd_word(dynamic raw);
 
   @protected
+  QueueCounts dco_decode_queue_counts(dynamic raw);
+
+  @protected
   Reading dco_decode_reading(dynamic raw);
 
   @protected
   ReadingKind dco_decode_reading_kind(dynamic raw);
+
+  @protected
+  ReviewCard dco_decode_review_card(dynamic raw);
+
+  @protected
+  ReviewDays dco_decode_review_days(dynamic raw);
 
   @protected
   SearchResults dco_decode_search_results(dynamic raw);
@@ -185,6 +276,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SentenceWord dco_decode_sentence_word(dynamic raw);
+
+  @protected
+  Settings dco_decode_settings(dynamic raw);
 
   @protected
   Tag dco_decode_tag(dynamic raw);
@@ -223,14 +317,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  UserStore
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Dictionary
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     SseDeserializer deserializer,
   );
 
   @protected
+  UserStore
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Dictionary
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UserStore
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
     SseDeserializer deserializer,
   );
 
@@ -244,7 +356,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  CardKey sse_decode_box_autoadd_card_key(SseDeserializer deserializer);
+
+  @protected
+  CardState sse_decode_box_autoadd_card_state(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
   Kanji sse_decode_box_autoadd_kanji(SseDeserializer deserializer);
+
+  @protected
+  ReviewCard sse_decode_box_autoadd_review_card(SseDeserializer deserializer);
+
+  @protected
+  Sentence sse_decode_box_autoadd_sentence(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -256,10 +383,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BundleInfo sse_decode_bundle_info(SseDeserializer deserializer);
 
   @protected
+  CardKey sse_decode_card_key(SseDeserializer deserializer);
+
+  @protected
+  CardOrder sse_decode_card_order(SseDeserializer deserializer);
+
+  @protected
+  CardState sse_decode_card_state(SseDeserializer deserializer);
+
+  @protected
   CharacterLink sse_decode_character_link(SseDeserializer deserializer);
 
   @protected
   CharacterReading sse_decode_character_reading(SseDeserializer deserializer);
+
+  @protected
+  Deck sse_decode_deck(SseDeserializer deserializer);
+
+  @protected
+  DeckSource sse_decode_deck_source(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
   Form sse_decode_form(SseDeserializer deserializer);
@@ -278,6 +423,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  Intervals sse_decode_intervals(SseDeserializer deserializer);
 
   @protected
   Kanji sse_decode_kanji(SseDeserializer deserializer);
@@ -305,6 +453,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<Deck> sse_decode_list_deck(SseDeserializer deserializer);
+
+  @protected
   List<Form> sse_decode_list_form(SseDeserializer deserializer);
 
   @protected
@@ -317,6 +468,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Gloss> sse_decode_list_gloss(SseDeserializer deserializer);
+
+  @protected
+  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -354,7 +511,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  CardKey? sse_decode_opt_box_autoadd_card_key(SseDeserializer deserializer);
+
+  @protected
+  CardState? sse_decode_opt_box_autoadd_card_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
   Kanji? sse_decode_opt_box_autoadd_kanji(SseDeserializer deserializer);
+
+  @protected
+  ReviewCard? sse_decode_opt_box_autoadd_review_card(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Sentence? sse_decode_opt_box_autoadd_sentence(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -363,10 +539,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Word? sse_decode_opt_box_autoadd_word(SseDeserializer deserializer);
 
   @protected
+  QueueCounts sse_decode_queue_counts(SseDeserializer deserializer);
+
+  @protected
   Reading sse_decode_reading(SseDeserializer deserializer);
 
   @protected
   ReadingKind sse_decode_reading_kind(SseDeserializer deserializer);
+
+  @protected
+  ReviewCard sse_decode_review_card(SseDeserializer deserializer);
+
+  @protected
+  ReviewDays sse_decode_review_days(SseDeserializer deserializer);
 
   @protected
   SearchResults sse_decode_search_results(SseDeserializer deserializer);
@@ -379,6 +564,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SentenceWord sse_decode_sentence_word(SseDeserializer deserializer);
+
+  @protected
+  Settings sse_decode_settings(SseDeserializer deserializer);
 
   @protected
   Tag sse_decode_tag(SseDeserializer deserializer);
@@ -422,6 +610,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    UserStore self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     Dictionary self,
     SseSerializer serializer,
@@ -429,8 +624,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    UserStore self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     Dictionary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    UserStore self,
     SseSerializer serializer,
   );
 
@@ -444,7 +653,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_card_key(CardKey self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_card_state(
+    CardState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_kanji(Kanji self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_review_card(
+    ReviewCard self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sentence(Sentence self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
@@ -456,6 +689,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bundle_info(BundleInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_card_key(CardKey self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_card_order(CardOrder self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_card_state(CardState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_character_link(CharacterLink self, SseSerializer serializer);
 
   @protected
@@ -463,6 +705,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CharacterReading self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_deck(Deck self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_deck_source(DeckSource self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_form(Form self, SseSerializer serializer);
@@ -481,6 +732,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_intervals(Intervals self, SseSerializer serializer);
 
   @protected
   void sse_encode_kanji(Kanji self, SseSerializer serializer);
@@ -513,6 +767,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_deck(List<Deck> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_form(List<Form> self, SseSerializer serializer);
 
   @protected
@@ -529,6 +786,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_gloss(List<Gloss> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -579,7 +848,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_card_key(
+    CardKey? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_card_state(
+    CardState? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_kanji(Kanji? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_review_card(
+    ReviewCard? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_sentence(
+    Sentence? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
@@ -588,10 +887,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_word(Word? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_queue_counts(QueueCounts self, SseSerializer serializer);
+
+  @protected
   void sse_encode_reading(Reading self, SseSerializer serializer);
 
   @protected
   void sse_encode_reading_kind(ReadingKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_card(ReviewCard self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_days(ReviewDays self, SseSerializer serializer);
 
   @protected
   void sse_encode_search_results(SearchResults self, SseSerializer serializer);
@@ -604,6 +912,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_sentence_word(SentenceWord self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_settings(Settings self, SseSerializer serializer);
 
   @protected
   void sse_encode_tag(Tag self, SseSerializer serializer);
@@ -653,6 +964,22 @@ class RustLibWire implements BaseWire {
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
         ptr,
       );
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+        ptr,
+      );
 }
 
 @JS('wasm_bindgen')
@@ -668,6 +995,16 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
     int ptr,
   );
 }

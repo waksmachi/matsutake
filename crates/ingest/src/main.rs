@@ -3,6 +3,7 @@
 //! `Docs/ingest-design.md` describes the pipeline.
 
 mod accents;
+mod card_frequency;
 mod components;
 mod db;
 mod frequency;
@@ -14,6 +15,8 @@ mod kanjidic;
 mod kanjivg;
 mod mutants;
 mod source;
+mod tatoeba_index;
+mod tatoeba_readings;
 mod words;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -58,8 +61,8 @@ const JITEN_ATTRIBUTION: &str = "This app uses the word frequency list of dramas
 the Creative Commons Attribution-ShareAlike 4.0 licence. https://jiten.moe";
 
 const TATOEBA_ATTRIBUTION: &str = "This app ranks the kanji by their counts in the Japanese \
-sentences of Tatoeba, under the Creative Commons Attribution 2.0 France licence. \
-https://tatoeba.org";
+sentences of Tatoeba, and the readings of words by their furigana, under the Creative Commons \
+Attribution 2.0 France licence. https://tatoeba.org";
 
 struct Args {
     jmdict: PathBuf,
@@ -121,6 +124,8 @@ struct Findings {
     accents: accents::Accents,
     frequency: frequency::Frequency,
     kanji_frequency: kanji_frequency::KanjiFrequency,
+    card_frequency: card_frequency::CardFrequency,
+    tatoeba_readings: tatoeba_readings::TatoebaReadings,
 }
 
 fn run(args: &Args) -> Result<String> {
@@ -168,7 +173,23 @@ fn run(args: &Args) -> Result<String> {
     let mut kanji_frequency = kanji_frequency::read(&args.tatoeba, &set.characters)?;
 
     // Stage 11.
-    let word_ranks = frequency.word_ranks(&entries);
+    let kana_ranks = frequency.kana_ranks_that_count(&entries);
+    let index = tatoeba_readings::index_entries(
+        &entries,
+        &frequency.form_rows,
+        &frequency.reading_rows,
+        &kana_ranks,
+    );
+    let tatoeba_readings = tatoeba_readings::read(&args.tatoeba, &entries, &index)?;
+    let mut card_frequency = card_frequency::rank(
+        &entries,
+        &frequency.form_rows,
+        &kana_ranks,
+        &tatoeba_readings.counts,
+    );
+
+    // Stage 12.
+    let word_ranks = card_frequency.word_ranks();
     let is_common = |word_id| word_ranks.get(&word_id).is_some_and(|&r| r <= COMMON_RANK);
     let character_readings = kanjidic
         .reading_rows()
@@ -198,6 +219,7 @@ fn run(args: &Args) -> Result<String> {
         written_form_frequencies: std::mem::take(&mut frequency.form_rows),
         reading_frequencies: std::mem::take(&mut frequency.reading_rows),
         character_frequencies: std::mem::take(&mut kanji_frequency.rows),
+        card_frequencies: std::mem::take(&mut card_frequency.rows),
         sources: vec![
             db::Source {
                 name: "JMdict",
@@ -263,6 +285,8 @@ fn run(args: &Args) -> Result<String> {
         accents,
         frequency,
         kanji_frequency,
+        card_frequency,
+        tatoeba_readings,
     };
     Ok(report(&rows, &findings, size))
 }
@@ -364,6 +388,7 @@ fn report(rows: &db::Rows, findings: &Findings, size: u64) -> String {
     report_accents(&mut r, &findings.accents, &rows.accents);
     report_frequency(&mut r, &findings.frequency, rows);
     report_kanji_frequency(&mut r, &findings.kanji_frequency, rows);
+    report_card_frequency(&mut r, findings, rows);
 
     let _ = writeln!(
         r,
@@ -539,6 +564,33 @@ fn report_kanji_frequency(
     for &c in &frequency.outside_set {
         let _ = writeln!(r, "  {}", describe(c));
     }
+}
+
+/// Adds the findings of stage 11 to the report `r`.
+fn report_card_frequency(r: &mut String, findings: &Findings, rows: &db::Rows) {
+    let tatoeba = &findings.tatoeba_readings;
+    let _ = writeln!(
+        r,
+        "\nTatoeba sentences of the index with checked furigana: {}",
+        tatoeba.sentences
+    );
+    let _ = writeln!(
+        r,
+        "Words of those sentences that the furigana give a reading: {}",
+        tatoeba.words
+    );
+    let frequency = &findings.card_frequency;
+    let _ = writeln!(r, "Cards with a rank: {}", rows.card_frequencies.len());
+    let _ = writeln!(
+        r,
+        "Written forms with a rank and 2 or more readings: {}",
+        frequency.shared_forms
+    );
+    let _ = writeln!(
+        r,
+        "Of those, the forms that Tatoeba splits: {}",
+        frequency.forms_split_by_tatoeba
+    );
 }
 
 fn main() -> ExitCode {

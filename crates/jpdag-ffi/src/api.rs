@@ -1,5 +1,5 @@
-//! Bridge from Dart to `jpdag::dictionary`: 1 function for each call of the API, and structs that
-//! mirror its types. `flutter_rust_bridge` reads this module. It holds no logic.
+//! Bridge from Dart to `jpdag::dictionary` and `jpdag::user`: 1 function for each call of the API,
+//! and structs that mirror its types. `flutter_rust_bridge` reads this module. It holds no logic.
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -15,6 +15,16 @@ pub struct Dictionary(Mutex<jpdag::Dictionary>);
 impl Dictionary {
     fn lock(&self) -> MutexGuard<'_, jpdag::Dictionary> {
         // A panic in a query leaves the connection usable, so a poisoned lock is not an error.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A `user.db`, open read-write: the cards, the reviews, the decks, and the settings.
+#[frb(opaque)]
+pub struct UserStore(Mutex<jpdag::User>);
+
+impl UserStore {
+    fn lock(&self) -> MutexGuard<'_, jpdag::User> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -250,6 +260,188 @@ pub fn sentence_count(dictionary: &Dictionary, word_id: u32) -> Result<u32> {
     Ok(dictionary.lock().sentence_count(word_id)?)
 }
 
+/// Opens the `user.db` at `path`, creating it if there is none, with the `content.db` at
+/// `content_path`.
+pub fn open_user(path: String, content_path: String) -> Result<UserStore> {
+    let user = jpdag::User::open(Path::new(&path), Path::new(&content_path))?;
+    Ok(UserStore(Mutex::new(user)))
+}
+
+/// A card: 1 spelling of 1 entry, read 1 way.
+pub struct CardKey {
+    pub word_id: u32,
+    pub spelling: String,
+    pub reading: String,
+}
+
+pub enum CardState {
+    Learning,
+    Review,
+    Relearning,
+}
+
+/// The cards left today.
+pub struct QueueCounts {
+    pub learning: u32,
+    pub review: u32,
+    pub new_cards: u32,
+}
+
+/// A card to review, with what the study screen shows.
+pub struct ReviewCard {
+    pub key: CardKey,
+    /// `None` for a new card.
+    pub state: Option<CardState>,
+    pub deck_id: Option<i64>,
+    pub word: Option<Word>,
+    pub sentence: Option<Sentence>,
+    pub intervals: Intervals,
+    pub counts: QueueCounts,
+}
+
+/// For each rating, the seconds until the card is due again.
+pub struct Intervals {
+    pub again: i64,
+    pub hard: i64,
+    pub good: i64,
+    pub easy: i64,
+}
+
+pub enum DeckSource {
+    Builtin,
+    Bundle,
+    App,
+    Import,
+}
+
+pub enum CardOrder {
+    Natural,
+    Frequency,
+}
+
+pub struct Deck {
+    pub id: i64,
+    pub name: String,
+    pub source: DeckSource,
+    pub card_order: CardOrder,
+    /// The place of the deck in the focus, from 1, or `None` for a deck out of focus.
+    pub priority: Option<u32>,
+    pub size: u32,
+}
+
+/// The settings of the reviews.
+pub struct Settings {
+    pub new_per_day: u32,
+    pub review_limit: u32,
+    pub desired_retention: f32,
+    pub learning_steps: Vec<u32>,
+    pub relearning_steps: Vec<u32>,
+    pub rollover_hour: u32,
+}
+
+fn now(time: i64, utc_offset: i32) -> jpdag::user::Now {
+    jpdag::user::Now { time, utc_offset }
+}
+
+/// The cards left today. `time` is unix time in seconds, and `utc_offset` the seconds of the
+/// user's time zone east of UTC.
+pub fn queue_counts(user: &UserStore, time: i64, utc_offset: i32) -> Result<QueueCounts> {
+    Ok(user.lock().queue_counts(now(time, utc_offset))?.into())
+}
+
+/// The next card of the queue, or `None` if no card is due before the next day.
+pub fn next_card(
+    user: &UserStore,
+    dictionary: &Dictionary,
+    time: i64,
+    utc_offset: i32,
+) -> Result<Option<ReviewCard>> {
+    let card = user
+        .lock()
+        .next_card(&dictionary.lock(), now(time, utc_offset))?;
+    Ok(card.map(ReviewCard::from))
+}
+
+/// Records a review: `rating` is 1 for Again, 2 for Hard, 3 for Good, and 4 for Easy.
+#[allow(clippy::too_many_arguments)]
+pub fn answer(
+    user: &UserStore,
+    key: CardKey,
+    deck_id: Option<i64>,
+    rating: u32,
+    sentence_bundle: Option<String>,
+    sentence_id: Option<i64>,
+    duration_ms: Option<u32>,
+    time: i64,
+    utc_offset: i32,
+) -> Result<()> {
+    let rating = jpdag::user::Rating::from_number(rating)
+        .ok_or_else(|| anyhow::anyhow!("no rating {rating}"))?;
+    let sentence = sentence_bundle.as_deref().zip(sentence_id);
+    user.lock().answer(
+        &key.into(),
+        deck_id,
+        rating,
+        sentence,
+        duration_ms,
+        now(time, utc_offset),
+    )?;
+    Ok(())
+}
+
+/// The number of reviews of each day of a span of days that ends today.
+pub struct ReviewDays {
+    /// The first day, as days since 1970-01-01: its date in UTC is the user's date of the day.
+    pub first_day: i64,
+    /// Today, as days since 1970-01-01.
+    pub today: i64,
+    /// The reviews of each day, from the first day to today.
+    pub counts: Vec<u32>,
+}
+
+/// The number of reviews of each of the last `days` days, today the last.
+pub fn review_days(user: &UserStore, time: i64, utc_offset: i32, days: u32) -> Result<ReviewDays> {
+    let found = user.lock().review_days(now(time, utc_offset), days)?;
+    Ok(ReviewDays {
+        first_day: found.first_day,
+        today: found.today,
+        counts: found.counts,
+    })
+}
+
+/// Undoes the last review, and gives its card, or `None` if there is none.
+pub fn undo(user: &UserStore) -> Result<Option<CardKey>> {
+    Ok(user.lock().undo()?.map(CardKey::from))
+}
+
+/// The decks: those in focus first, in priority order.
+pub fn decks(user: &UserStore) -> Result<Vec<Deck>> {
+    Ok(convert(user.lock().decks()?))
+}
+
+/// Focuses on `decks`, in priority order.
+pub fn set_focus(user: &UserStore, decks: Vec<i64>) -> Result<()> {
+    Ok(user.lock().set_focus(&decks)?)
+}
+
+pub fn set_card_order(user: &UserStore, deck: i64, order: CardOrder) -> Result<()> {
+    let order = match order {
+        CardOrder::Natural => jpdag::user::CardOrder::Natural,
+        CardOrder::Frequency => jpdag::user::CardOrder::Frequency,
+    };
+    Ok(user.lock().set_card_order(deck, order)?)
+}
+
+#[frb(sync)]
+pub fn settings(user: &UserStore) -> Settings {
+    user.lock().settings().clone().into()
+}
+
+/// Changes a setting. Steps are seconds, separated by spaces.
+pub fn set_setting(user: &UserStore, key: String, value: String) -> Result<()> {
+    Ok(user.lock().set_setting(&key, &value)?)
+}
+
 fn convert<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
     items.into_iter().map(U::from).collect()
 }
@@ -480,6 +672,99 @@ impl From<jpdag::dictionary::SentenceWord> for SentenceWord {
             start: word.start,
             end: word.end,
             word: word.word.into(),
+        }
+    }
+}
+
+impl From<CardKey> for jpdag::user::CardKey {
+    fn from(key: CardKey) -> Self {
+        jpdag::user::CardKey {
+            word_id: key.word_id,
+            spelling: key.spelling,
+            reading: key.reading,
+        }
+    }
+}
+
+impl From<jpdag::user::CardKey> for CardKey {
+    fn from(key: jpdag::user::CardKey) -> Self {
+        CardKey {
+            word_id: key.word_id,
+            spelling: key.spelling,
+            reading: key.reading,
+        }
+    }
+}
+
+impl From<jpdag::user::State> for CardState {
+    fn from(state: jpdag::user::State) -> Self {
+        match state {
+            jpdag::user::State::Learning => CardState::Learning,
+            jpdag::user::State::Review => CardState::Review,
+            jpdag::user::State::Relearning => CardState::Relearning,
+        }
+    }
+}
+
+impl From<jpdag::user::QueueCounts> for QueueCounts {
+    fn from(counts: jpdag::user::QueueCounts) -> Self {
+        QueueCounts {
+            learning: counts.learning,
+            review: counts.review,
+            new_cards: counts.new,
+        }
+    }
+}
+
+impl From<jpdag::user::ReviewCard> for ReviewCard {
+    fn from(card: jpdag::user::ReviewCard) -> Self {
+        ReviewCard {
+            key: card.key.into(),
+            state: card.state.map(CardState::from),
+            deck_id: card.deck_id,
+            word: card.word.map(Word::from),
+            sentence: card.sentence.map(Sentence::from),
+            intervals: Intervals {
+                again: card.intervals[0],
+                hard: card.intervals[1],
+                good: card.intervals[2],
+                easy: card.intervals[3],
+            },
+            counts: card.counts.into(),
+        }
+    }
+}
+
+impl From<jpdag::user::Deck> for Deck {
+    fn from(deck: jpdag::user::Deck) -> Self {
+        Deck {
+            id: deck.id,
+            name: deck.name,
+            source: match deck.source {
+                jpdag::user::DeckSource::Builtin => DeckSource::Builtin,
+                jpdag::user::DeckSource::Bundle => DeckSource::Bundle,
+                jpdag::user::DeckSource::App => DeckSource::App,
+                jpdag::user::DeckSource::Import => DeckSource::Import,
+            },
+            card_order: match deck.card_order {
+                jpdag::user::CardOrder::Natural => CardOrder::Natural,
+                jpdag::user::CardOrder::Frequency => CardOrder::Frequency,
+            },
+            priority: deck.priority,
+            size: deck.size,
+        }
+    }
+}
+
+impl From<jpdag::user::Settings> for Settings {
+    fn from(settings: jpdag::user::Settings) -> Self {
+        Settings {
+            new_per_day: settings.new_per_day,
+            review_limit: settings.review_limit,
+            desired_retention: settings.desired_retention,
+            learning_steps: settings.learning_steps,
+            relearning_steps: settings.relearning_steps,
+            rollover_hour: settings.rollover_hour,
         }
     }
 }

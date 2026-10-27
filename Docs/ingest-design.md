@@ -25,7 +25,9 @@ The `ingest` crate builds the graph in stages.
 7. *Jiten* gives the frequency rank of each word in Japanese TV dramas, written in each of its
    written forms and in kana.
 8. *Tatoeba* gives the frequency rank of each kanji: ingest counts the kanji of its Japanese
-   sentences.
+   sentences. Its furigana that people checked give how often each word is read each way, so
+   ingest splits the rank of a written form between its readings, and ranks each card of the
+   reviews.
 9. Graph is written from memory into `content.db`.
 
 ## 2. Scope
@@ -66,6 +68,7 @@ The structure of each JMdict entry:
 | `accent_tag` | The parts of speech that an accent belongs to, as `pos` tags |
 | `written_form_frequency` | The frequency rank of the word written in each written form, from Jiten |
 | `reading_frequency` | The frequency rank of the word written in kana as each reading, from Jiten |
+| `card_frequency` | The frequency rank of each card: a spelling and a reading of a word, from Jiten and Tatoeba |
 
 The JMdict tags:
 
@@ -122,7 +125,7 @@ The provenance of the data:
 | JmdictFurigana | `JmdictFurigana-YYYY-MM-DD.txt`, from the GitHub release | Doublevil | CC BY-SA, the licence of JMdict | The kanji of each written form that each part of its reading belongs to |
 | Kanjium | `kanjium-accents-COMMIT.txt`, `data/source_files/raw/accents.txt` at a commit of the GitHub repository | Uros O. (mifunetoshiro) | CC BY-SA 4.0 | The pitch accents of each written form and reading |
 | Jiten | `jiten-drama.zip`, the Yomitan frequency dictionary of the drama list of jiten.moe | Jiten | CC BY-SA 4.0 | The frequency rank of each word in the subtitles of Japanese TV dramas |
-| Tatoeba | `tatoeba-YYYY-MM-DD/jpn_sentences_detailed.tsv`, the Japanese sentences of a weekly export | Tatoeba | CC BY 2.0 FR | The count of each kanji in the Japanese sentences |
+| Tatoeba | `tatoeba-YYYY-MM-DD/`: `jpn_sentences_detailed.tsv`, `jpn_indices.csv`, and `jpn_transcriptions.tsv` of a weekly export | Tatoeba | CC BY 2.0 FR | The count of each kanji in the Japanese sentences, and the readings of the words in the furigana that people checked |
 
 The `fetch.sh` script downloads the sources into `crates/ingest/sources/`. The script sets the
 KanjiVG release, for example r20250816. JMdict and KANJIDIC2 have no releases, so the script
@@ -136,8 +139,8 @@ of the zip gives its date.
 
 `fetch-tatoeba.sh` downloads the exports of Tatoeba into `crates/ingest/sources/tatoeba-YYYY-MM-DD/`,
 named by the date of the export, for `ingest` and for the sentence bundle of
-`Docs/bundle-design.md`. `ingest` reads the Japanese sentences alone. Tatoeba publishes no kanji
-frequency list, so stage 10 counts the kanji itself.
+`Docs/bundle-design.md`. `ingest` reads the Japanese sentences, the index, and the furigana.
+Tatoeba publishes no kanji frequency list, so stage 10 counts the kanji itself.
 
 Jiten counts the words of the subtitles of about 3,000 Japanese TV dramas. Its other lists, of
 novels, games, and all media together, rank the vocabulary of written fiction higher, and the
@@ -149,7 +152,8 @@ are noise.
 of Kanji alive (CC BY 4.0), and the file's header credits Kanji alive (section 6.5).
 
 `content.db` is a derivative of JMdict, KanjiVG, KANJIDIC2, JmdictFurigana, Kanjium, and Jiten, so
-CC BY-SA applies to it. Its kanji ranks come from Tatoeba, under CC BY 2.0 FR. The `source` table
+CC BY-SA applies to it. Its kanji ranks, and the readings that split the ranks of its cards, come
+from Tatoeba, under CC BY 2.0 FR. The `source` table
 holds the attribution that each licence asks for, so the app can show it.
 
 The `ingest` binary reads local files only and has no network code. The arguments of the binary give
@@ -298,6 +302,15 @@ CREATE TABLE character_frequency (
   count        INTEGER NOT NULL                             -- of the kanji in those sentences
 ) STRICT;
 
+CREATE TABLE card_frequency (                               -- the ranks of the cards of the
+                                                            -- reviews: Docs/learning-design.md
+  word_id  INTEGER NOT NULL REFERENCES word(id),
+  spelling TEXT NOT NULL,                                   -- a written form, or a reading
+  reading  TEXT NOT NULL,
+  rank     INTEGER NOT NULL,                                -- among all the cards
+  PRIMARY KEY (word_id, spelling, reading)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE tag (
   id          INTEGER PRIMARY KEY,
   category    TEXT NOT NULL,
@@ -341,11 +354,13 @@ CREATE INDEX mutant_base_id                   ON mutant(base_id);
 CREATE INDEX written_form_tag_tag_id            ON written_form_tag(tag_id);
 CREATE INDEX reading_tag_tag_id               ON reading_tag(tag_id);
 CREATE INDEX sense_tag_tag_id                 ON sense_tag(tag_id);
+CREATE INDEX card_frequency_rank              ON card_frequency(rank);
 ```
 
 The primary key of a table serves lookups in the direction of its first column. The indexes serve
 the other direction: a word by its written form, the words that use a kanji, the characters that
-contain a component, the mutants of a base, and the written forms, readings, or senses with a tag.
+contain a component, the mutants of a base, the written forms, readings, or senses with a tag, and
+the cards in the order of their ranks.
 
 `word` is represented by its JMdict `ent_seq`, and `character` is its code point.
 
@@ -353,7 +368,8 @@ contain a component, the mutants of a base, and the written forms, readings, or 
 and a character whose entry has no meaning and no reading, look the same. `character_reading` has
 no index on `text`.
 
-This schema is `SCHEMA_VERSION` 8. Version 7 had no `character_frequency`, version 6 had no
+This schema is `SCHEMA_VERSION` 9. Version 8 had no `card_frequency`, version 7 had no
+`character_frequency`, version 6 had no
 `character_reading.common_word_count`,
 version 5 had no `written_form_frequency` and `reading_frequency`, version 4 had no `accent` and
 `accent_tag`, version 3 had no `furigana`, version 2 had no `character_reading.word_count`, and
@@ -408,7 +424,10 @@ as in 部. KanjiVG names the right one in each kanji, so they also stay 2 charac
        │                10 Count the kanji ◄──── tatoeba-*/
        │                        │
        │                        ▼
-       └──────────────► 11 Write content.db
+       ├──────────────► 11 Rank the cards ◄───── tatoeba-*/
+       │                        │
+       │                        ▼
+       └──────────────► 12 Write content.db
 ```
 
 | Stage | Input | Output |
@@ -423,7 +442,8 @@ as in 部. KanjiVG names the right one in each kanji, so they also stay 2 charac
 | 8. Read the accents | `kanjium-accents-*.txt`, and the rows of stage 2 | `accent` and `accent_tag` rows, and the `pos` tags that no sense has |
 | 9. Read the ranks | `jiten-drama.zip`, and the rows of stage 2 | `written_form_frequency` and `reading_frequency` rows |
 | 10. Count the kanji | `tatoeba-*/jpn_sentences_detailed.tsv`, and the character set of stage 5 | `character_frequency` rows |
-| 11. Write `content.db` | Stages 1, 2, 3, 5, 6, 7, 8, 9, and 10 | `character_reading.common_word_count`, and `content.db` |
+| 11. Rank the cards | `tatoeba-*/jpn_indices.csv` and `jpn_transcriptions.tsv`, and the rows of stages 2 and 9 | `card_frequency` rows |
+| 12. Write `content.db` | Stages 1 to 11 | `character_reading.common_word_count`, and `content.db` |
 
 ### 6.1 Normalization
 
@@ -772,12 +792,11 @@ also counts the words that read the character with that reading.
 7. Add the words of the line to the words of the reading.
 
 `word_count` is the number of different words of a reading. A word that reads the character with
-the same reading in 2 written forms counts once. Stage 11 also counts the words of each reading
-whose frequency rank (stage 9) is up to `jpdag::schema::COMMON_RANK`, as
+the same reading in 2 written forms counts once. Stage 12 also counts the words of each reading
+whose frequency rank is up to `jpdag::schema::COMMON_RANK`, as
 `character_reading.common_word_count`, so that a reading of many rare compounds comes after a
-reading of fewer, common words. The rank of a word is its best rank in a written form, or in kana
-for a word with no written form, a word with the tag `uk` on its first sense, or a reading that no
-other word has, as `jpdag::dictionary` says.
+reading of fewer, common words. The rank of a word is the best rank of its cards (stage 11), as
+`jpdag::dictionary` says.
 
 **The comparison.** An on reading becomes hiragana. A kun reading loses its okurigana, the text
 after the `.`, because the furigana do not cover okurigana: かた.る becomes かた. The `-` of a
@@ -912,13 +931,48 @@ set have a rank, from 彼 (1), 私 (2), and 女 (3) to the 357 kanji that occur 
 the sentences come from the Tanaka Corpus, sentences that students wrote, so its ranks favour 彼
 and 私.
 
-### 6.12 Stage 11: Write `content.db`
+### 6.12 Stage 11: Rank the cards
 
-Stage 11 writes a new file and replaces `content.db` only after all checks pass. A failed build thus
+A card of the reviews is a spelling and a reading of 1 word: a written form with 1 of its readings,
+or a reading in kana (`Docs/learning-design.md`, section 4). Jiten ranks written forms, not
+readings, and gives each reading of a form the rank of the form: 一人 is 619 as ひとり and as
+いちにん. The furigana of Tatoeba say how each word is read: MeCab made them, and people corrected
+108,266 of the 249,037 sentences. Only the corrected ones count, because the automatic ones read
+日本 as にっぽん 951 times and as にほん 175 times. The code that reads the index is in
+`src/tatoeba_index.rs`, which the `tatoeba` binary shares.
+
+1. Read the furigana of `jpn_transcriptions.tsv` that have a user, so a person checked them, and
+   that spell their sentence.
+2. For each of those sentences, find each word of its line of `jpn_indices.csv`: its JMdict entry,
+   as the bundle of `Docs/bundle-design.md` finds it, but with the ranks of stage 9, and its
+   characters in the sentence.
+3. Read the furigana over the characters of the word. Text with no furigana reads as itself. A run
+   of kanji with 1 reading that crosses the edge of the word gives no reading.
+4. Count the reading of the entry that it is: the same text, then the same text in hiragana, then,
+   for an inflected word (行った of 行く), the reading that it starts with, but for its last kana.
+5. Give each written form with a Jiten rank, and not search-only (`sK`), the frequency 1 / rank.
+6. Split it between the readings of the form: the readings of its word that are not `no_kanji`,
+   not search-only (`sk`), and not limited to other forms. For k readings, a reading has the share
+   (count + prior) / (total + 1), where total is the sum of the counts of the k readings. The
+   first reading, in JMdict's order, has the prior 0.95, and the others split 0.05. A total under
+   3 counts as 0.
+7. Give each reading whose kana rank counts for its word (as `jpdag::dictionary` says) a card of
+   its own, with the frequency 1 / kana rank.
+8. Rank the cards by frequency: rank 1 is the most frequent. Cards of the same frequency share the
+   rank of the first of them.
+
+With the export of 2026-10-17, the corrected furigana of 38,496 sentences of the index give
+248,939 readings, 160,529 cards have a rank, and Tatoeba splits 503 of the 5,601 written forms with
+a rank and 2 or more readings. `Docs/learning-design.md` (section 6.1) says why a speech corpus is
+not used.
+
+### 6.13 Stage 12: Write `content.db`
+
+Stage 12 writes a new file and replaces `content.db` only after all checks pass. A failed build thus
 leaves the previous `content.db` unchanged.
 
 1. Open `content.db.tmp` in the output directory.
-2. Create the 25 tables and the indexes with the statements of `jpdag::schema`.
+2. Create the 26 tables and the indexes with the statements of `jpdag::schema`.
 3. Set `PRAGMA user_version` to `SCHEMA_VERSION`.
 4. Insert all rows in 1 transaction.
 5. Run `PRAGMA foreign_key_check`.
@@ -929,11 +983,11 @@ leaves the previous `content.db` unchanged.
 The foreign keys are off during the insert. Step 5 checks all rows at the end, and the error gives
 the number of rows that fail. A failed build deletes `content.db.tmp`.
 
-Stage 11 writes 1 `source` row for JMdict, KanjiVG, Kanji alive, KANJIDIC2, JmdictFurigana,
+Stage 12 writes 1 `source` row for JMdict, KanjiVG, Kanji alive, KANJIDIC2, JmdictFurigana,
 Kanjium, Jiten, and Tatoeba. The code holds the licence and the attribution text of each source.
 The versions of JMdict, KanjiVG, KANJIDIC2, JmdictFurigana, Kanjium, Jiten, and Tatoeba come from
-stages 1, 3, 6, 7, 8, 9, and 10. The version of Kanji alive is NULL,
-because `data/mutants.tsv` holds its data.
+stages 1, 3, 6, 7, 8, 9, and 10. The version of Kanji alive is NULL, because `data/mutants.tsv`
+holds its data.
 
 The `rusqlite` crate compiles its own SQLite, so `ingest` and the app use the same SQLite version.
 
@@ -971,6 +1025,9 @@ report shows what the sources gave and what the pipeline discarded:
 - number of words with a rank
 - number of Tatoeba sentences and of the kanji in them, the number of kanji with a rank, and each
   kanji of the sentences that is not in the character set
+- number of sentences of the Tatoeba index with checked furigana, and of the words that they give
+  a reading, the number of cards with a rank, and the number of written forms with a rank and 2 or
+  more readings, and of those that Tatoeba splits
 - size of `content.db`
 
 ## 8. Tests and CI
@@ -1005,6 +1062,7 @@ cargo test -p ingest --test build_checks -- --ignored
 | `one_row_for_each_jmdict_element` | Numbers of `written_form`, `reading`, `sense`, and `gloss` rows equal the numbers of `<k_ele>`, `<r_ele>`, `<sense>`, and `<gloss>` elements in JMdict |
 | `each_word_has_a_reading_and_a_sense` | Each `word` row has 1 or more `reading` rows and 1 or more `sense` rows |
 | `sources_have_versions` | `source` holds JMdict, KanjiVG, Kanji alive, KANJIDIC2, JmdictFurigana, Kanjium, Jiten, and Tatoeba, and the rows of all but Kanji alive have a version |
+| `cards_have_ranks_by_their_readings` | 日本＝にほん and 一人＝ひとり are in the top 1,000, ahead of 日本＝にっぽん and far ahead of 一人＝いちにん; 言う＝いう is ahead of 言う＝ゆう; 一度＝いちど is far ahead of 一度＝ひとたび; きれい in kana is ahead of 綺麗; and no search-only form has a card |
 | `kanji_have_frequency_ranks` | 人, 日, and 一 are in the top 20, 道 has a better rank than 径, and 2,500 or more kanji have a rank |
 | `golden_character_details_exist` | 語 has the meanings word, speech, and language in that order, the on reading ゴ, and the kun readings かた.る and かた.らう |
 | `mutants_keep_their_radical_meanings` | 氵 has the meaning water, and ⻞, which has no KANJIDIC2 entry, has no meaning and no reading |
@@ -1205,7 +1263,7 @@ Each row gives the name of the test function of the case.
 | `entries_of_2_words_are_counted_and_skipped` | 一寸 ちょっと of 2 words, and はし in kana alone of 2 words, none common | No rank, and the report counts 2 entries |
 | `entries_of_no_word_are_counted` | 語学 ごがく and はずだ | The report counts 2 entries |
 | `version_comes_from_the_revision` | `Jiten (Drama) 26-10-09`, and `Jiten (Drama)` | Version 2026-10-09, and the revision as it is |
-| `word_rank_is_the_best_rank_of_its_forms_and_readings` | 一寸 47988 and ちょっと 46㋕ with `uk`, 休み 80, 慣れる 948 and なれる 402㋕ with no `uk` and a word 馴れる, and 綺麗 7364 and きれい 675㋕ | 一寸 has 46, 休み 80, 慣れる 948, and 綺麗 675 |
+| `kana_ranks_count_for_words_in_kana_and_for_readings_of_1_word` | 一寸 47988 and ちょっと 46㋕ with `uk`, 休み 80, 慣れる 948 and なれる 402㋕ with no `uk` and a word 馴れる, and 綺麗 7364 and きれい 675㋕ | The kana ranks of ちょっと (46) and きれい (675) count, and that of なれる does not |
 | `reads_the_banks_of_a_zip_in_order` | A zip with `term_meta_bank_2.json`, `index.json`, `term_meta_bank_1.json`, and a stylesheet | The index, and the banks in the order 1, 2 |
 
 ### `kanji_frequency.rs`
@@ -1217,11 +1275,30 @@ Each row gives the name of the test function of the case.
 | `counts_a_compatibility_ideograph_as_its_unified_kanji` | U+F9DC and 隆 | 隆 has the count 2 |
 | `reads_the_version_from_the_folder` | `tatoeba-2026-10-17`, and `other` | 2026-10-17, and no version |
 
+### `tatoeba_readings.rs`
+
+| Test | Input | Expected result |
+| --- | --- | --- |
+| `a_word_reads_its_parts` | `[明日|あした]は[行|い]った。` | 明日 reads あした, 行った reads いった, and 明 alone reads nothing |
+| `a_reading_matches_its_entry` | 行く with いく and ゆく; 鳥 with とり and トリ | いく for 行く and 行った, none for おこなった; トリ for トリ, とり for 鳥 |
+| `counts_the_checked_furigana_alone` | 日本 and 行く, with checked furigana にほん and automatic furigana にっぽん | にほん and いく count once, and にっぽん not at all |
+
+### `card_frequency.rs`
+
+| Test | Input | Expected result |
+| --- | --- | --- |
+| `tatoeba_splits_the_frequency_of_a_form_between_its_readings` | 日本 636 with にほん 174 and にっぽん 57, and 二 1000 | にほん 1, 二 2, and にっぽん 3 |
+| `tatoeba_can_rank_a_later_reading_first` | 其の他 6114 with そのた 26 | そのた 1, and そのほか 2 |
+| `with_too_few_counts_the_first_reading_takes_most` | 一度 800 with ひとたび 2, and 二 8000 | いちど 1, 二 2, and ひとたび 3 |
+| `a_form_has_the_readings_that_jmdict_allows` | 鳥 with トリ `no_kanji`, and 一人・独り with いちにん limited to 一人 | 鳥＝とり, トリ in kana, and 独り＝ひとり; no 鳥＝トリ, and no 独り＝いちにん |
+| `search_only_spellings_have_no_cards` | 禽 `sK`, and てう `sk` | Only 鳥＝とり has a card |
+| `a_kana_spelling_has_its_kana_rank_and_a_word_its_best_rank` | 綺麗 7364 and きれい 675㋕ | きれい in kana 1, 綺麗＝きれい 2, and the word has rank 1 |
+
 ### `db.rs`
 
 | Test | Input | Expected result |
 | --- | --- | --- |
-| `empty_build_creates_the_schema` | A build with no rows | 25 tables and the indexes of section 5. `PRAGMA user_version` equals `SCHEMA_VERSION`. |
+| `empty_build_creates_the_schema` | A build with no rows | 26 tables and the indexes of section 5. `PRAGMA user_version` equals `SCHEMA_VERSION`. |
 | `rows_round_trip` | A small set of rows | Same rows in each table |
 | `foreign_key_violation_fails_the_build` | A `written_form_kanji` row whose `kanji_id` has no `character` row | Build fails, and no `content.db` exists |
 | `failed_build_keeps_the_previous_db` | A failure after the insert, with a previous `content.db` | Previous `content.db` is unchanged, and no `content.db.tmp` exists |

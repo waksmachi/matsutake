@@ -116,13 +116,15 @@ search uses the indexes on `written_form.text` and `reading.text` with a range f
 A word appears once. If a word matches by more than 1 written form or reading, its matching form is
 the one that rules 1 to 3 rank highest.
 
-**Frequency.** The frequency rank of a word is its best rank in `written_form_frequency` and
-`reading_frequency`: of the word in 1 of its written forms, or in kana. A rank in kana counts for a
-word that JMdict writes in kana (a word with no written form, or a word whose first sense has the
-tag `uk`), and for a reading that no other word has: きれい is rank 675 in kana and 7364 as 綺麗,
-so 綺麗 has 675. Jiten counts a reading in kana also for other words with the same sound, so the
-kana rank of a shared reading does not count: なれる (402) also counts なれる of なる, so 慣れる
-keeps its rank as 慣れる (948). An order by frequency puts the words up to
+**Frequency.** The frequency rank of a word is the best rank of its cards in `card_frequency`: of
+the word in 1 of its written forms with 1 of its readings, or in kana. `ingest` ranks the cards
+(`Docs/ingest-design.md`, stage 11): Jiten ranks the written forms, and Tatoeba's checked furigana
+split the frequency of a form between its readings, so 日本 is 795 as にほん and 2,479 as にっぽん. A rank in
+kana counts for a word that JMdict writes in kana (a word with no written form, or a word whose
+first sense has the tag `uk`), and for a reading that no other word has: きれい is rank 675 in kana
+and about 7,400 as 綺麗, so 綺麗 has 675. Jiten counts a reading in kana also for other words with
+the same sound, so the kana rank of a shared reading does not count: なれる (402) also counts なれる
+of なる, so 慣れる keeps its rank as 慣れる. An order by frequency puts the words up to
 `jpdag::schema::COMMON_RANK` (20000) in order of rank, then the rarer words as 1 band, then the
 words with no rank. Past that rank, many words of Jiten share a rank, so the ranks of rare words
 are noise. `Dictionary::open` registers the function `rank_band` that gives the place of a rank.
@@ -248,8 +250,8 @@ no accent in `content.db` has none, and the page shows no accent for it.
 `Accent.parts_of_speech` holds the `pos` tags of `accent_tag`: ２つ is 0 as an adverb (`adv`) and
 3 as a noun (`n`). An accent with no tag belongs to each part of speech.
 
-`Word.rank` is the frequency rank of the word that the orders of section 4.2 use: the best of the
-ranks of its written forms, and of its readings in kana where the kana rank counts.
+`Word.rank` is the frequency rank of the word that the orders of section 4.2 use: the best rank of
+its cards.
 `WrittenForm.rank` is the rank of the word in that form, from `written_form_frequency`.
 `Reading.rank` is the rank of the word in kana as that reading, from `reading_frequency`, only
 where it counts for the word: a reading of 1 word, or a word in kana. なれる of 慣れる has no rank,

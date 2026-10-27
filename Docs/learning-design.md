@@ -11,7 +11,7 @@ cards.
 
 Decks may be constructed from scratch within the app or imported from external sources.
 
-Before study, the review tab displays a list of the user's decks. Each deck displays the user's
+Before study, the study tab displays a list of the user's decks. Each deck displays the user's
 progress on the contained cards. The user selects the deck(s) they want to focus on.
 
 During study, flashcards are displayed to the user. The front of the flashcard contains a 
@@ -27,7 +27,7 @@ This design covers:
 - `user.db`, which stores the user's data, and `jpdag::user`, the module that owns it
 - cards, decks, focus, and the daily review queue
 - scheduling with FSRS
-- the review screen and the decks screen
+- the study screen and the decks screen
 - importing decks, including their review history
 
 `Docs/future-work.md` lists what this design leaves out.
@@ -40,7 +40,7 @@ This design covers:
 | Spelling | How a word is written: a written form such as 独り, or the word in kana, such as ひとり |
 | Deck | An ordered set of cards: built in, shipped in a bundle, made in the app, or imported |
 | Focus | The decks that new cards come from, in priority order |
-| Mark | A flag the user sets on a card: known or ignored. Marked cards are never reviewed. |
+| Known | A mark the user sets on a card. A known card is never reviewed: it is the only way out of review. |
 | New card | A card the user hasn't seen yet |
 | Learning card | A card in its first steps, shown again later the same day |
 | Review card | A card with an interval of a day or more |
@@ -67,7 +67,8 @@ reviews.
 - The key is `ent_seq` plus text, not row ids, which change when JMdict does. A card whose key
   leaves JMdict stays in `user.db`, shown as missing.
 - A card covers every sense of its entry, and its back lists them all.
-- A mark applies to one card: marking 一人＝ひとり known leaves 独り＝ひとり to learn.
+- A mark applies to one card: marking 一人＝ひとり known leaves 独り＝ひとり to learn. Marking a card
+  that the user studies keeps its reviews, and unmarking it puts it back where it left off.
 
 ## 5. `user.db`
 
@@ -133,11 +134,12 @@ CREATE TABLE focus (
   priority     INTEGER NOT NULL UNIQUE                -- 1 is the first deck
 ) STRICT;
 
-CREATE TABLE mark (
+CREATE TABLE mark (                                   -- the cards the user knows
   word_id      INTEGER NOT NULL,
   spelling     TEXT NOT NULL,
   reading      TEXT NOT NULL,
-  kind         TEXT NOT NULL CHECK (kind IN ('known', 'ignored')),
+  source       TEXT NOT NULL CHECK (source IN ('user', 'basics')),
+                                                      -- the user, or the setting skip_basics
   marked_at    INTEGER NOT NULL,
   PRIMARY KEY (word_id, spelling, reading)
 ) STRICT, WITHOUT ROWID;
@@ -147,6 +149,8 @@ CREATE TABLE setting (
   value        TEXT NOT NULL
 ) STRICT;
 ```
+
+`jpdag::user` holds these statements as its first migration, with indexes for the queue.
 
 `review` is the source of truth. `card` caches its result and can be rebuilt from it. Fitting
 FSRS parameters reads it (section 7), and imports add to it (section 10).
@@ -160,17 +164,19 @@ FSRS parameters reads it (section 7), and imports add to it (section 10).
 | `relearning_steps` | 10 minutes |
 | `rollover_hour` | 4 |
 | `fsrs_parameters` | the FSRS-6 defaults, until the user fits their own |
+| `skip_basics` | off: whether the basics (section 6.2) are marked known |
 
 ## 6. Decks and focus
 
 | Source | Decks | Cards |
 | --- | --- | --- |
-| Built in | jiten-dr-2k, jiten-dr-5k | The first 2,000 or 5,000 cards by rank (section 6.1). 日本＝にほん (about 650) comes long before 日本＝にっぽん (about 34,000). A query generates them, so they have no `deck_item` rows. |
+| Built in | jiten-dr-2k, jiten-dr-5k | The first 2,000 or 5,000 cards by rank (section 6.1), particles included. 日本＝にほん (about 650) comes long before 日本＝にっぽん (about 34,000). A query generates them, so they have no `deck_item` rows. |
 | Bundle | Kaishi 1.5k, and other decks shipped as content | Bundle schema 2 adds `deck` and `deck_item` tables. `ingest` builds Kaishi into a bundle. |
 | Made in the app | Decks the user puts together | `deck_item` rows, added from word pages |
 | Imported | `.apkg` decks (section 10) and text files | `deck_item` rows, each resolved to a JMdict entry |
 
-Each deck is ordered either in its natural order or by frequency (`deck.card_order`).
+Each deck is ordered either in its natural order or by frequency (`deck.card_order`). A new
+`user.db` focuses on jiten-dr-2k.
 
 **New cards.** Each day's new cards come from the focused decks in priority order: every new card
 of the first deck, in that deck's order, then those of the second, and so on. Cards that already
@@ -188,66 +194,76 @@ the review queue.
 
 Jiten ranks written forms, not readings. Subtitles show text, not pronunciation, so Jiten gives
 every reading of an entry the rank of its written form: 一人 is 619 both as ひとり and as
-いちにん. `ingest` computes a separate rank for each card by combining Jiten with the Corpus of
-Everyday Japanese Conversation (CEJC) from NINJAL, which records how people actually pronounced
-each word.
+いちにん. `ingest` splits that rank between the readings with Tatoeba's furigana. Tatoeba's
+furigana come from MeCab, and people have corrected 108,266 of its 249,037 Japanese sentences.
+Only the corrected ones count: the automatic ones read 日本 as にっぽん 951 times and as にほん 175
+times.
 
 1. **Frequency of a written form.** Jiten publishes ranks, not counts, so `ingest` estimates a
-   form's frequency as 1 / rank (Zipf's law). If a Jiten download includes raw counts, use those
-   instead.
-2. **Share of each reading.** For a written form with k possible readings:
-   `share(reading) = (count(reading) + 1/k) / (total + 1)`, where `count` is how many times CEJC
-   heard the entry with that reading and `total` is the sum over all k readings. CEJC's spellings
-   follow its transcribers' conventions (it writes 今日 as きょう 1,511 times and as 今日 twice),
-   so the counts are per entry, and every written form of an entry gets the same split.
-   - A reading CEJC hears often keeps its share: 日本 is にほん 966 times, にっぽん 18.
-   - A reading CEJC never heard gets a small share, not zero: 一人＝いちにん ends up rare, not
-     missing.
-   - An entry CEJC can't count splits evenly. CEJC segments text into short units, so it never
-     counts multi-unit words like その他 (counted as その + 他). It is also too small (2.4 million
-     words) to say much about rare words.
-3. **Frequency of a card** is its form's frequency times its reading's share. Kana spellings use
-   Jiten's kana rank (㋕), as they do now.
-4. **Ranks.** `ingest` sorts all cards by frequency, and a card's rank is its position. Ties share
+   form's frequency as 1 / rank (Zipf's law).
+2. **Count of each reading.** For each word that Tatoeba's index links to a JMdict entry, the
+   corrected furigana over the word give its reading. The counts are per entry, so every written
+   form of an entry gets the same split.
+3. **Share of each reading.** For a written form with k possible readings:
+   `share(reading) = (count(reading) + prior(reading)) / (total + 1)`, where `total` is the sum of
+   the counts of the k readings. The first reading in JMdict's order has the prior 0.95, and the
+   others split 0.05. A total under 3 counts as 0, so the shares are the priors.
+4. **Frequency of a card** is its form's frequency times its reading's share. Kana spellings use
+   Jiten's kana rank (㋕).
+5. **Ranks.** `ingest` sorts all cards by frequency, and a card's rank is its position. Ties share
    a rank, as in Jiten. Ranks are positions in one list again, so `COMMON_RANK` and `RARE_RANK`
    keep their meaning.
 
-A form's readings add up to the form's frequency, so nothing is counted twice. The trade-off is
-the entries CEJC can't count: their even split moves その他＝そのほか from 6,114 to roughly 12,000.
+A form's readings add up to the form's frequency, so nothing is counted twice.
 
-| Form (Jiten rank) | CEJC | Rank before step 4 |
+| Form (Jiten rank) | Corrected furigana | Card ranks |
 | --- | --- | --- |
-| 日本 (636) | にほん 966, にっぽん 18 | にほん about 650, にっぽん about 34,000 |
-| 一人 (619) | ひとり 992, いちにん 0 | ひとり about 620, いちにん about 1,200,000 |
-| その他 (6,114) | not counted | そのほか and そのた about 12,000 each |
+| 日本 (636) | にほん 174, にっぽん 57 | にほん 795, にっぽん 2,479 |
+| 一人 (619) | ひとり 67 | ひとり 589, いちにん 62,029 |
+| 一度 | いちど 18 | いちど 399, ひとたび 154,595 |
+| その他 (6,114) | none | そのほか 6,128, そのた 96,685 |
 
-The ranks go in a new `content.db` table keyed by written form and reading. A word's overall rank
-(`jpdag::dictionary`), which orders search results, becomes the best rank among its cards. It
-barely moves, because the usual reading keeps most of the form's frequency: 日本＝にほん goes from
-636 to about 650.
+Tatoeba splits 503 of the 5,601 ranked forms with 2 or more readings. The others give their first
+reading most of their frequency. The first reading is usually the common one, but
+a second reading that is also common, such as そのた, ends up rare.
 
-**CEJC's licence.** CEJC's word lists are CC BY-NC-ND 3.0. `content.db` contains none of CEJC's
-counts, only the ranks computed from them. Frequencies are facts, so the ranks are most likely
-not an adaptation of the lists, but only NINJAL can confirm that. The use stays non-commercial as
-long as the app and its dictionary are free and no paid service, such as sync, sells CEJC-derived
-data. Ask NINJAL before launching a paid service. `ingest` can also build without CEJC, in which
-case each form's readings split evenly.
+The ranks are in the `content.db` table `card_frequency`, keyed by entry, spelling, and reading.
+A word's overall rank (`jpdag::dictionary`), which orders search results, is the best rank among
+its cards. It barely moves, because the usual reading keeps most of the form's frequency.
+
+**Speech corpora.** CEJC (NINJAL's Corpus of Everyday Japanese Conversation) was tried and
+dropped. It records spoken forms, so 言う came out as ゆう and 大丈夫 as だいじょぶ. Its short units
+never count words such as 一度 or その他. After Tatoeba, it decided 39 forms of Jiten's top 5,000:
+it agreed with JMdict's first reading in 35, and was wrong in 3 of the other 4. Its licence is
+also non-commercial.
+
+### 6.2 The basics
+
+The basics are 14 words that a learner past the first lessons knows, and that are in nearly every
+sentence: the particles は, が, を, に, で, と, も, の, へ, か, よ, and ね, and the copulas だ and です,
+each as its card in kana (`jpdag::user::BASICS`, by entry: は is 2028920, の is 1469800).
+
+The setting `skip_basics` marks them known (source `basics`), and turning it off removes those
+marks again; a mark the user set stays. So with the setting on, the built-in decks never
+introduce them, and sentence scoring counts them as familiar (section 9). A checkbox in the
+settings changes it.
 
 ## 7. Scheduling
 
 The `fsrs` crate (FSRS-6) computes a card's next state for each rating. `next_states` takes the
 card's memory state, the desired retention, and the days since its last review.
 
-- **New cards** go through the learning steps. Again sends a card back to the first step, and Good
-  moves it on one step. Easy, or Good on the last step, graduates it to a review card with an FSRS
+- **New cards** go through the learning steps. Again sends a card back to the first step, Hard
+  repeats the step (on the first step, it waits halfway to the second), and Good moves it on one
+  step. Easy, or Good on the last step, graduates it to a review card with an FSRS
   interval. Learning cards come back the same day, minutes later.
 - **Review cards** get the FSRS interval for their rating. Again sends a card to relearning and
   counts a lapse.
 - **Fuzz.** Intervals vary randomly by a few percent, so cards learned together don't
   stay bunched.
 - **Parameters.** The FSRS-6 defaults apply until the user has about 1,000 reviews. The app then
-  offers to fit parameters to the user's history. Fitting lives in the same crate but depends on
-  `burn`; check what that adds to the app's size before starting.
+  offers to fit parameters to the user's history. Fitting lives in the same crate (`fsrs` 6.6),
+  which no longer depends on `burn`.
 
 ## 8. The daily queue
 
@@ -264,7 +280,7 @@ the next rollover.
 
 **Undo** deletes the last `review` row and restores the card from its `before` column.
 
-## 9. The review screen
+## 9. The study screen
 
 **Front.** An example sentence that uses the card's spelling, without furigana, with the word
 highlighted in the accent colour. The user recalls the word's reading and meaning in context.
@@ -286,16 +302,30 @@ spelling must match text that starts with the same kana in the same script. Amon
 sentences, the app prefers, in order:
 
 1. one not shown in the card's last 5 reviews
-2. one a person marked as a good example of the word
-3. the one with the most words the user knows (mature review cards, or marked known), so the rest
-   of the sentence is readable
+2. the one with the best score for the user (below), from phase 2
+3. one a person marked as a good example of the word
+
+**Scoring a sentence.** A sentence scores by the other words it links to (its `sentence_word`
+rows), leaving out the card's own word. Particles and the copula count as words.
+
+- A word is **familiar** if the user has a card of its entry, in any spelling, reading, or state,
+  or marked one known, as the basics are with `skip_basics` (section 6.2).
+- A word is **unseen** if the user has no card of its entry and no mark.
+- `score = familiar − unseen`, plus a bonus of 2 if exactly 1 word is unseen.
+
+The bonus makes the sentence with one new word (i+1) win over one whose words are all familiar,
+when they have as many familiar words. A sentence with 2 more familiar words still wins over an
+i+1 sentence, so the bonus biases the choice without forcing it. Sentences with the same score
+stay in a random order for each review, so a card does not always show the same one.
 
 A card with no matching sentence shows its spelling alone. Tatoeba has sentences for 94.5% of
 the 2,000 most frequent words, 91.6% of the top 5,000, and 84.3% of the top 10,000. Those figures
 count any spelling of a word; a rare spelling such as 独り has fewer.
 
-**Answers.** Again, Hard, Good, and Easy, each labelled with the interval it would give. Keys:
-Space shows the back, 1–4 rate the card, and U undoes.
+**Answers.** Two buttons, Again and Good, each labelled with the interval it would give. Easy is a
+small muted link below them, on the back only: a rating for a card the user knew at once, off the
+main path. Hard is not on the screen; the scheduler keeps it for imported histories. Keys: Space
+shows the back and does nothing else, 1 is Again, 2 is Good, 3 is Easy, and U undoes.
 
 ## 10. Imports
 
@@ -319,9 +349,13 @@ which note fields hold the word and the reading. The import then:
 
 ## 11. The decks screen
 
+Above the decks, a calendar heatmap of the review log: the last 26 weeks, a column for each week
+from Sunday to Saturday, and a square for each day in shades of green, darker for more reviews.
+Each answer is 1 review, and a day starts at the rollover hour.
+
 For each deck:
 
-- a bar of its cards by state: unseen, learning, young, mature, and known or ignored
+- a bar of its cards by state: unseen, learning, young, mature, and known
 - the number of cards due today, and their average retrievability
 - a focus switch, and a handle to drag the deck to its priority
 - its order: natural or frequency
@@ -333,7 +367,7 @@ interval, and review history.
 ## 12. Architecture
 
 ```
-app/ (review screen, decks screen)
+app/ (study screen, decks screen)
   │
   ▼
 crates/jpdag-ffi
@@ -352,17 +386,19 @@ crates/jpdag
 | `answer(card, rating, sentence, duration)` | Records a review and returns the next card |
 | `undo()` | Undoes the last review |
 | `decks()`, `deck_stats(deck)`, `deck_cards(deck)` | Data for the decks screen |
+| `review_days(days)` | The reviews of each of the last days, for the heatmap |
 | `create_deck(name)`, `add_to_deck(deck, card)`, `remove_from_deck(deck, card)` | Decks made in the app |
 | `set_focus(decks)`, `set_card_order(deck, order)` | Focus and ordering |
-| `mark(card, kind)`, `unmark(card)` | Marks |
+| `mark_known(card)`, `unmark(card)` | Known cards |
 | `import_text(path)`, `import_apkg(path, fields, history)` | Imports |
 | `settings()`, `set_setting(key, value)` | Settings |
 
 ## 13. Phases
 
 1. **Reviews:** ranks of spellings and readings (section 6.1), `user.db`, `jpdag::user`,
-   scheduling, the daily queue, the built-in decks, focus, and the review screen.
-2. **Knowledge:** the decks screen, decks made in the app, marks, and card status on the word page.
+   scheduling, the daily queue, the built-in decks, focus, and the study screen.
+2. **Knowledge:** the decks screen, decks made in the app, known cards and the basics, card status
+   on the word page, and scoring sentences by the words the user knows (section 9).
 3. **Imports:** bundle schema 2 (decks, and the spelling and reading of sentence words), Kaishi as
    a bundle, text files, and `.apkg` decks with their history.
-4. **Tuning:** fitting FSRS parameters, and choosing readable sentences.
+4. **Tuning:** fitting FSRS parameters.

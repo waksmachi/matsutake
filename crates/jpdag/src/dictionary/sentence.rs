@@ -9,10 +9,15 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::{Dictionary, Error, FuriganaPart, WordSummary, sql_count};
+use crate::kana::is_kana;
 use crate::schema::{BUNDLE_APPLICATION_ID, BUNDLE_SCHEMA_VERSION};
 
 /// The most bundles that a dictionary attaches. SQLite attaches 10 databases at most.
 pub const MAX_BUNDLES: usize = 10;
+
+/// How many of the shortest sentences of a word each bundle gives to choose the sentence of a
+/// card from.
+const CARD_SENTENCES: usize = 400;
 
 /// The `bundle` row of an attached bundle.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -80,7 +85,7 @@ pub struct Translation {
     pub author: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct SentenceRow {
     id: i64,
     text: String,
@@ -89,6 +94,39 @@ struct SentenceRow {
     checked: bool,
     start: Option<u32>,
     end: Option<u32>,
+}
+
+/// The characters of `text` that have the spelling of a card, as (start, end). The word of the
+/// sentence must start with the spelling up to its last character that is not kana: 行った has
+/// 行く, by 行. A spelling in kana must start the same, but for its last kana, and the word must be
+/// in kana: とり is not in 鳥, nor in トリ. A sentence with no characters for its word gives the
+/// first place of that start in the text.
+fn spelling_span(
+    text: &str,
+    start: Option<u32>,
+    end: Option<u32>,
+    spelling: &str,
+) -> Option<(u32, u32)> {
+    let stem = match spelling.char_indices().rfind(|&(_, c)| !is_kana(c)) {
+        Some((i, c)) => &spelling[..i + c.len_utf8()],
+        None => match spelling.char_indices().last() {
+            Some((i, _)) if i > 0 => &spelling[..i],
+            _ => spelling,
+        },
+    };
+    let in_kana = stem.chars().all(is_kana);
+    let chars: Vec<char> = text.chars().collect();
+    if let (Some(start), Some(end)) = (start, end)
+        && start < end
+        && end as usize <= chars.len()
+    {
+        let word: String = chars[start as usize..end as usize].iter().collect();
+        let matches = word.starts_with(stem) && (!in_kana || word.chars().all(is_kana));
+        return matches.then_some((start, end));
+    }
+    let at = text.find(stem)?;
+    let start = text[..at].chars().count() as u32;
+    Some((start, start + stem.chars().count() as u32))
 }
 
 /// The parts of a sentence with furigana, as a bundle writes it: `[場所|ば|しょ]とかある？`. A
@@ -263,77 +301,149 @@ impl Dictionary {
         // A word can come in several sentences: its summary is made once.
         let mut summaries: HashMap<u32, Option<WordSummary>> = HashMap::new();
         for (_, bundle, row) in found {
-            let s = &bundle.schema;
-            let furigana = row
-                .furigana
-                .as_deref()
-                .and_then(furigana_parts)
-                // Furigana that do not spell the sentence are of an older text.
-                .filter(|parts| {
-                    parts.iter().map(|p| p.text.as_str()).collect::<String>() == row.text
-                })
-                .unwrap_or_else(|| {
-                    vec![FuriganaPart {
-                        text: row.text.clone(),
-                        kana: None,
-                    }]
-                });
-            let translations = self.rows(
-                &format!(
-                    "SELECT language, text, author FROM {s}.translation WHERE sentence_id = ?1
-                     ORDER BY position"
-                ),
-                [row.id],
-            )?;
-            let rows: Vec<WordRow> = self.rows(
-                &format!(
-                    "SELECT word_id, start, end FROM {s}.sentence_word
-                     WHERE sentence_id = ?1 AND start IS NOT NULL AND end IS NOT NULL
-                     ORDER BY start, position"
-                ),
-                [row.id],
-            )?;
-            let chars: Vec<char> = row.text.chars().collect();
-            let mut words = Vec::new();
-            let mut covered = 0;
-            for w in rows {
-                if w.start < covered || w.end <= w.start || w.end as usize > chars.len() {
-                    continue;
-                }
-                let summary = match summaries.entry(w.word_id) {
-                    Entry::Occupied(entry) => entry.into_mut(),
-                    Entry::Vacant(entry) => {
-                        let form: String = chars[w.start as usize..w.end as usize].iter().collect();
-                        entry.insert(self.summary(w.word_id, &form)?)
-                    }
-                };
-                if let Some(summary) = summary {
-                    words.push(SentenceWord {
-                        start: w.start,
-                        end: w.end,
-                        word: summary.clone(),
-                    });
-                    covered = w.end;
-                }
-            }
-            sentences.push(Sentence {
-                bundle: bundle.info.id.clone(),
-                id: row.id,
-                text: row.text,
-                furigana,
-                translations,
-                author: row.author,
-                url: bundle
-                    .info
-                    .sentence_url
-                    .as_ref()
-                    .map(|url| url.replace("{id}", &row.id.to_string())),
-                checked: row.checked,
-                word_start: row.start,
-                word_end: row.end,
-                words,
-            });
+            sentences.push(self.build(bundle, row, &mut summaries)?);
         }
         Ok(sentences)
+    }
+
+    /// A sentence of the word `word_id` that has the spelling `spelling` of a card, or `None` if
+    /// the bundles have none. The sentence covers the spelling at `word_start..word_end`. The
+    /// choice prefers a sentence that is not in `avoid`, as (bundle, sentence id), then 1 that a
+    /// person marked as a good example of the word, then `seed` chooses among the shortest.
+    pub fn card_sentence(
+        &self,
+        word_id: u32,
+        spelling: &str,
+        avoid: &[(String, i64)],
+        seed: u64,
+    ) -> Result<Option<Sentence>, Error> {
+        let mut found = Vec::new();
+        for bundle in &self.bundles {
+            let s = &bundle.schema;
+            let rows: Vec<SentenceRow> = self.rows(
+                &format!(
+                    "SELECT s.id, s.text, s.furigana, s.author, w.checked, w.start, w.end
+                     FROM {s}.sentence_word w JOIN {s}.sentence s ON s.id = w.sentence_id
+                     WHERE w.word_id = ?1
+                     ORDER BY w.checked DESC, length(s.text), s.id, w.position
+                     LIMIT ?2"
+                ),
+                (word_id, sql_count(CARD_SENTENCES)),
+            )?;
+            for row in rows {
+                let duplicate = found.iter().any(|(b, r, _): &(&Attached, SentenceRow, _)| {
+                    b.schema == *s && r.id == row.id
+                });
+                if duplicate {
+                    continue;
+                }
+                if let Some(span) = spelling_span(&row.text, row.start, row.end, spelling) {
+                    found.push((bundle, row, span));
+                }
+            }
+        }
+        let fresh: Vec<_> = found
+            .iter()
+            .filter(|(b, row, _)| !avoid.iter().any(|(id, s)| *id == b.info.id && *s == row.id))
+            .collect();
+        let pool = if fresh.is_empty() {
+            found.iter().collect()
+        } else {
+            fresh
+        };
+        let checked: Vec<_> = pool
+            .iter()
+            .copied()
+            .filter(|(_, row, _)| row.checked)
+            .collect();
+        let pool = if checked.is_empty() { pool } else { checked };
+        if pool.is_empty() {
+            return Ok(None);
+        }
+        let index = (seed % pool.len() as u64) as usize;
+        let &&(bundle, ref row, (start, end)) = &pool[index];
+        let row = SentenceRow {
+            start: Some(start),
+            end: Some(end),
+            ..row.clone()
+        };
+        Ok(Some(self.build(bundle, row, &mut HashMap::new())?))
+    }
+
+    /// The sentence of `row` in `bundle`, with its furigana, its translations, and its words.
+    fn build(
+        &self,
+        bundle: &Attached,
+        row: SentenceRow,
+        summaries: &mut HashMap<u32, Option<WordSummary>>,
+    ) -> Result<Sentence, Error> {
+        let s = &bundle.schema;
+        let furigana = row
+            .furigana
+            .as_deref()
+            .and_then(furigana_parts)
+            // Furigana that do not spell the sentence are of an older text.
+            .filter(|parts| parts.iter().map(|p| p.text.as_str()).collect::<String>() == row.text)
+            .unwrap_or_else(|| {
+                vec![FuriganaPart {
+                    text: row.text.clone(),
+                    kana: None,
+                }]
+            });
+        let translations = self.rows(
+            &format!(
+                "SELECT language, text, author FROM {s}.translation WHERE sentence_id = ?1
+                 ORDER BY position"
+            ),
+            [row.id],
+        )?;
+        let rows: Vec<WordRow> = self.rows(
+            &format!(
+                "SELECT word_id, start, end FROM {s}.sentence_word
+                 WHERE sentence_id = ?1 AND start IS NOT NULL AND end IS NOT NULL
+                 ORDER BY start, position"
+            ),
+            [row.id],
+        )?;
+        let chars: Vec<char> = row.text.chars().collect();
+        let mut words = Vec::new();
+        let mut covered = 0;
+        for w in rows {
+            if w.start < covered || w.end <= w.start || w.end as usize > chars.len() {
+                continue;
+            }
+            let summary = match summaries.entry(w.word_id) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => {
+                    let form: String = chars[w.start as usize..w.end as usize].iter().collect();
+                    entry.insert(self.summary(w.word_id, &form)?)
+                }
+            };
+            if let Some(summary) = summary {
+                words.push(SentenceWord {
+                    start: w.start,
+                    end: w.end,
+                    word: summary.clone(),
+                });
+                covered = w.end;
+            }
+        }
+        Ok(Sentence {
+            bundle: bundle.info.id.clone(),
+            id: row.id,
+            text: row.text,
+            furigana,
+            translations,
+            author: row.author,
+            url: bundle
+                .info
+                .sentence_url
+                .as_ref()
+                .map(|url| url.replace("{id}", &row.id.to_string())),
+            checked: row.checked,
+            word_start: row.start,
+            word_end: row.end,
+            words,
+        })
     }
 }

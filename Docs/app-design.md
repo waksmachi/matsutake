@@ -24,15 +24,16 @@ app/ (Flutter, Dart)
 crates/jpdag-ffi (flutter_rust_bridge)
   │  converts jpdag's types to Dart-friendly types
   ▼
-crates/jpdag (dictionary module)
+crates/jpdag (dictionary and user modules)
   │  SQL over rusqlite
   ▼
-content.db (read-only)
+content.db (read-only), the sentence bundles (read-only), and user.db (read-write)
 ```
 
 | Part | Holds |
 | --- | --- |
 | `jpdag::dictionary` | API: queries and display rules, for example which written form is the headword |
+| `jpdag::user` | API: the user's cards, reviews, decks, and settings, and the daily queue (`Docs/learning-design.md`) |
 | `jpdag-ffi` | 1 function for each API call, and structs that mirror the API's types. No logic. |
 | `app/` | The layout, pages, navigation, and first-launch copy of `content.db` |
 
@@ -48,6 +49,18 @@ the file name of the library from the package name:
 | `search(dictionary, query, offset, limit)` | `Dictionary::search` |
 | `word(dictionary, id)` | `Dictionary::word` |
 | `character(dictionary, character: String, word_limit)` | `Dictionary::character` |
+| `open_user(path, content_path) -> Result<UserStore>` | `jpdag::User::open` |
+| `queue_counts(user, time, utc_offset)` | `User::queue_counts` |
+| `next_card(user, dictionary, time, utc_offset)` | `User::next_card` |
+| `answer(user, key, deck_id, rating, sentence_bundle, sentence_id, duration_ms, time, utc_offset)` | `User::answer` |
+| `undo(user)` | `User::undo` |
+| `review_days(user, time, utc_offset, days)` | `User::review_days` |
+| `decks(user)`, `set_focus(user, decks)`, `set_card_order(user, deck, order)` | `User::decks`, `User::set_focus`, `User::set_card_order` |
+| `settings(user)`, `set_setting(user, key, value)` | `User::settings`, `User::set_setting` |
+
+`UserStore` is opaque too. The calls of the store take the time from Dart: `time` is unix time in
+seconds, and `utc_offset` the seconds of the user's time zone east of UTC, which set when the day
+of the user starts.
 
 - `Dictionary` is an opaque type: Dart holds a handle, not the data. It wraps `jpdag::Dictionary`
   in a `Mutex`, because 1 SQLite connection serves 1 thread at a time.
@@ -74,9 +87,12 @@ app/
   assets/bundles/             the sentence bundles that ship, such as tatoeba.db, which git ignores
   assets/fonts/               the 2 fonts and their licences (section 5.4)
   tool/subset_fallback.sh     makes the fallback font from Plangothic P1
-  lib/main.dart               opens the dictionary and shows the search screen
-  lib/src/dictionary.dart     the first-launch copy of content.db and the bundles, and their
-                              attachment
+  lib/main.dart               opens the dictionary and the user's store, and shows the search
+                              screen
+  lib/src/dictionary.dart     the first-launch copy of content.db and the bundles, their
+                              attachment, and user.db
+  lib/src/study_screen.dart   the decks, and the study session
+  lib/src/heatmap.dart        the calendar heatmap of the reviews
   lib/src/search_screen.dart  the search screen, and the search session that its instances share
   lib/src/word_page.dart      the word page, and the header and tabs of each page
   lib/src/kanji_page.dart
@@ -94,8 +110,8 @@ a state or routing package.
 
 ### 5.2 Screens and pages
 
-The app has 2 kinds of screen: **the search screen**, and **a page** for a word or a kanji. The
-search screen is the first screen. A page goes on top of the screen that opens it, and the back
+The app has 3 kinds of screen: **the search screen**, **a page** for a word or a kanji, and **the
+study screen**. The search screen is the first screen. A page goes on top of the screen that opens it, and the back
 arrow of a page walks back through the pages, to the search screen. A page uses the full width of
 the window.
 
@@ -266,14 +282,46 @@ The app does not show `Kanji.used_in` and `Kanji.forms`: the kanji that use a ka
 Each link opens a new page on top of the page, so the back arrow walks back through the chain, for
 example 語 → 吾 → 口.
 
+**The study screen**
+
+The button with the mortarboard at the right of the search field opens the study screen. It shows
+the decks first. At the top, centred, are the cards left today, then the Study button below them.
+The numbers are bold, in the colour of the text. Below the button, a calendar heatmap shows the
+reviews of the last 26 weeks (`lib/src/heatmap.dart`): a column for each week, Sunday at the top,
+and a square for each day. A thin line in the colour of a day with no review runs between the
+months in the gaps between the squares, a staircase where a month starts within a week, so the
+squares keep their spacing. Above the squares, the line goes on 30° off the vertical, leaning
+right, and the name of the month stands on it, so the line underlines the name. A day with no
+review is a faint square, and the others take 4 shades of green, which set off the vermilion of
+the app, by their share of the busiest day. A square's tooltip gives its count and its date. The
+squares are 11 px with a 5 px gap, and shrink to fit a narrower window, such as a phone's. A
+divider separates all this from the decks.
+
+Each deck is a card that a tap puts in focus or takes out of it: a rectangle with a muted border.
+A deck in focus has a tint of the accent colour and a slightly darker border; a deck out of focus
+has a muted name. The change fades. The order of the list is the order of the focus: new cards come from the first
+deck in focus, then the next. A tap never moves a deck. Its drag handle does, and the list opens
+with the decks in focus first. A deck that is not built in has a menu of its order: the deck's
+order, or the order of frequency.
+
+Study shows the cards of the day. The front of a card is a sentence with the spelling of the card, with no
+furigana, and the spelling in the accent colour, or the spelling alone if no sentence has it. The
+back adds the sentence with furigana, its translation, and its source, as on the word page, then
+the spelling, the reading with its pitch accent, the senses of the entry, and a link to the word
+page. 2 equal buttons answer, Again and Good, each with the interval it gives; below them, Easy is
+a small muted link with its interval, off the main path. Hard is not on the screen. Space shows
+the back, 1 is Again, 2 is Good, 3 is Easy, and U undoes the last answer. When no card is due before the next day, the
+screen says so.
+
 ### 5.3 Shipping `content.db`
 
 `content.db` is an asset. SQLite cannot open a file inside the asset bundle, so on the first launch
 the app copies the asset to its application support directory, and opens the copy. Later launches
-open the copy.
+open the copy. If the copy has another schema version than the build reads, from an earlier version
+of the app, the app replaces it with the asset.
 
-A new app version with a new `content.db` needs a way to replace the old copy. This version does not
-have one, so a developer deletes the copy by hand.
+`user.db` sits beside the copy. It is the user's own data, so the app never replaces it: `jpdag`
+brings its schema up to date with migrations.
 
 **Tooltips**
 
@@ -283,6 +331,11 @@ under it, and catch the pointer as it moves down the page. Up and to the right, 
 leave the source in each direction, and reach the other sources around it. A tooltip with no room
 above goes below, and a tooltip with no room at the right moves left as far as it must. The
 tooltip of the search button keeps the default place, below the button, at the top of the page.
+
+**Shapes**
+
+Buttons and cards are rectangles, with no rounded corners, and their outlines are muted
+(`outlineVariant`). The app theme sets this for each kind of button.
 
 **Colours**
 
@@ -322,7 +375,7 @@ draws them with a font of its own.
 ## 6. Build and run
 
 ```
-cargo run --release -p ingest -- --jmdict crates/ingest/sources/JMdict_e.gz \
+cargo run --release -p ingest --bin ingest -- --jmdict crates/ingest/sources/JMdict_e.gz \
   --kanjivg crates/ingest/sources/kanjivg-20250816.xml.gz \
   --kanjidic crates/ingest/sources/kanjidic2.xml.gz \
   --furigana crates/ingest/sources/JmdictFurigana-2026-09-25.txt \
@@ -346,7 +399,7 @@ example fcitx5 with Mozc. Pasting works without one.
 ## 7. Tests and CI
 
 The logic lives in `jpdag`, so its Rust tests cover it (`Docs/jpdag-dictionary-design.md`,
-section 8). The behaviour of the search dropdown (the paging, the selection, and the Enter key of an
+section 8, and the tests of `jpdag::user`). The behaviour of the search dropdown (the paging, the selection, and the Enter key of an
 input method) has no test in this version.
 
 **Each character has a glyph.** `app/test/font_coverage_test.dart` checks the fonts of the app
@@ -362,6 +415,12 @@ reads the character map (the `cmap` table) of each font file with a small reader
 `app/test/support/`. If `app/assets/content.db` does not exist, the test is skipped with a message.
 The test compares code points, and does not draw text.
 
+**The study screen works with the real store.** `app/test/study_screen_test.dart` loads the Rust
+library from `target/debug` (built with `cargo build -p jpdag_ffi`), opens `app/assets/content.db`,
+the Tatoeba bundle if it is there, and a new `user.db`. It shows the decks, studies, shows the back
+with Space, answers Good with 3, and undoes with U, and checks the counts after each. Without the
+library or `content.db`, the test is skipped.
+
 ### CI
 
 CI gets a third job, `app`. It runs after the `build-checks` job of `ingest`, and uses the
@@ -371,6 +430,7 @@ CI gets a third job, `app`. It runs after the `build-checks` job of `ingest`, an
 2. Install the pinned Flutter with fvm.
 3. Run `flutter_rust_bridge_codegen generate`, and report an error if the generated files change.
 4. Run `flutter analyze`.
-5. Run `flutter test`.
+5. Build the Rust library of `jpdag-ffi`, for the test of the study screen.
+6. Run `flutter test`.
 
 The workflow also runs each Monday on the new data of the sources.

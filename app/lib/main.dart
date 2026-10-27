@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'src/dictionary.dart';
-import 'src/rust/api.dart';
 import 'src/search_screen.dart';
 import 'src/rust/frb_generated.dart';
 
@@ -44,7 +43,7 @@ class MatsutakeApp extends StatefulWidget {
 }
 
 class _MatsutakeAppState extends State<MatsutakeApp> {
-  final Future<Dictionary> _dictionary = openBundledDictionary();
+  final Future<AppData> _data = openAppData();
   SearchSession? _session;
 
   @override
@@ -55,10 +54,11 @@ class _MatsutakeAppState extends State<MatsutakeApp> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Dictionary>(
-      future: _dictionary,
+    return FutureBuilder<AppData>(
+      future: _data,
       builder: (context, snapshot) {
-        final dictionary = snapshot.data;
+        final data = snapshot.data;
+        final dictionary = data?.dictionary;
         final Widget home;
         if (snapshot.hasError) {
           home = _Message('Cannot open the dictionary: ${snapshot.error}');
@@ -75,14 +75,17 @@ class _MatsutakeAppState extends State<MatsutakeApp> {
           darkTheme: buildTheme(Brightness.dark),
           home: home,
         );
-        if (dictionary == null) return app;
+        if (data == null || dictionary == null) return app;
         // The search screen is the first screen. Each page that the user opens goes on top of
         // it, and the search icon of a page opens it again.
         return DictionaryScope(
           dictionary: dictionary,
-          child: SearchScope(
-            session: _session ??= SearchSession(dictionary),
-            child: app,
+          child: UserScope(
+            user: data.user,
+            child: SearchScope(
+              session: _session ??= SearchSession(dictionary),
+              child: app,
+            ),
           ),
         );
       },
@@ -115,9 +118,28 @@ ThemeData buildTheme(Brightness brightness) {
     fontFamily: _mainFont,
     fontFamilyFallback: const [_fallbackFont],
   );
+  // Buttons and cards are rectangles, and outlines are muted.
+  const square = RoundedRectangleBorder();
+  final outline = BorderSide(color: theme.colorScheme.outlineVariant);
   return theme.copyWith(
     textTheme: _withLocale(theme.textTheme),
     primaryTextTheme: _withLocale(theme.primaryTextTheme),
+    filledButtonTheme: const FilledButtonThemeData(
+      style: ButtonStyle(shape: WidgetStatePropertyAll(square)),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(square),
+        side: WidgetStatePropertyAll(outline),
+      ),
+    ),
+    textButtonTheme: const TextButtonThemeData(
+      style: ButtonStyle(shape: WidgetStatePropertyAll(square)),
+    ),
+    elevatedButtonTheme: const ElevatedButtonThemeData(
+      style: ButtonStyle(shape: WidgetStatePropertyAll(square)),
+    ),
+    cardTheme: CardThemeData(shape: square.copyWith(side: outline)),
   );
 }
 

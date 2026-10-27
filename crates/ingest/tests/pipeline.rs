@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 
 /// Tables of `content.db`, in schema order.
-const TABLES: [&str; 25] = [
+const TABLES: [&str; 26] = [
     "word",
     "character",
     "character_meaning",
@@ -30,6 +30,7 @@ const TABLES: [&str; 25] = [
     "written_form_frequency",
     "reading_frequency",
     "character_frequency",
+    "card_frequency",
     "tag",
     "written_form_tag",
     "reading_tag",
@@ -230,12 +231,17 @@ fn report_counts_match_the_fixtures() {
         "Jiten entries of 2 or more words that go to no word: 1",
         "Words with a rank: 4",
         "  Tatoeba              2026-10-17",
-        "Tatoeba sentences: 3",
-        "Kanji in the sentences: 10",
+        "Tatoeba sentences: 4",
+        "Kanji in the sentences: 15",
         "Kanji with a rank: 5",
         "Kanji of the sentences that are not in the character set: 2",
         "  曜 U+66DC",
         "  猫 U+732B",
+        "Tatoeba sentences of the index with checked furigana: 2",
+        "Words of those sentences that the furigana give a reading: 3",
+        "Cards with a rank: 9",
+        "Written forms with a rank and 2 or more readings: 2",
+        "Of those, the forms that Tatoeba splits: 1",
     ] {
         assert!(
             report.lines().any(|l| l == line),

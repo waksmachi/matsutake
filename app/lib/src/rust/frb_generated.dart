@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1423756037;
+  int get rustContentHash => -1602705218;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -79,6 +79,18 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<void> crateApiAnswer({
+    required UserStore user,
+    required CardKey key,
+    PlatformInt64? deckId,
+    required int rating,
+    String? sentenceBundle,
+    PlatformInt64? sentenceId,
+    int? durationMs,
+    required PlatformInt64 time,
+    required int utcOffset,
+  });
+
   Future<BundleInfo> crateApiAttachBundle({
     required Dictionary dictionary,
     required String path,
@@ -94,9 +106,36 @@ abstract class RustLibApi extends BaseApi {
 
   int crateApiCommonRank();
 
+  Future<List<Deck>> crateApiDecks({required UserStore user});
+
+  Future<ReviewCard?> crateApiNextCard({
+    required UserStore user,
+    required Dictionary dictionary,
+    required PlatformInt64 time,
+    required int utcOffset,
+  });
+
   Future<Dictionary> crateApiOpenDictionary({required String path});
 
+  Future<UserStore> crateApiOpenUser({
+    required String path,
+    required String contentPath,
+  });
+
+  Future<QueueCounts> crateApiQueueCounts({
+    required UserStore user,
+    required PlatformInt64 time,
+    required int utcOffset,
+  });
+
   int crateApiRareRank();
+
+  Future<ReviewDays> crateApiReviewDays({
+    required UserStore user,
+    required PlatformInt64 time,
+    required int utcOffset,
+    required int days,
+  });
 
   Future<SearchResults> crateApiSearch({
     required Dictionary dictionary,
@@ -117,6 +156,27 @@ abstract class RustLibApi extends BaseApi {
     required int limit,
   });
 
+  Future<void> crateApiSetCardOrder({
+    required UserStore user,
+    required PlatformInt64 deck,
+    required CardOrder order,
+  });
+
+  Future<void> crateApiSetFocus({
+    required UserStore user,
+    required Int64List decks,
+  });
+
+  Future<void> crateApiSetSetting({
+    required UserStore user,
+    required String key,
+    required String value,
+  });
+
+  Settings crateApiSettings({required UserStore user});
+
+  Future<CardKey?> crateApiUndo({required UserStore user});
+
   Future<Word?> crateApiWord({required Dictionary dictionary, required int id});
 
   RustArcIncrementStrongCountFnType
@@ -126,6 +186,14 @@ abstract class RustLibApi extends BaseApi {
   get rust_arc_decrement_strong_count_Dictionary;
 
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_DictionaryPtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_UserStore;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_UserStore;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_UserStorePtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -135,6 +203,77 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required super.generalizedFrbRustBinding,
     required super.portManager,
   });
+
+  @override
+  Future<void> crateApiAnswer({
+    required UserStore user,
+    required CardKey key,
+    PlatformInt64? deckId,
+    required int rating,
+    String? sentenceBundle,
+    PlatformInt64? sentenceId,
+    int? durationMs,
+    required PlatformInt64 time,
+    required int utcOffset,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          sse_encode_box_autoadd_card_key(key, serializer);
+          sse_encode_opt_box_autoadd_i_64(deckId, serializer);
+          sse_encode_u_32(rating, serializer);
+          sse_encode_opt_String(sentenceBundle, serializer);
+          sse_encode_opt_box_autoadd_i_64(sentenceId, serializer);
+          sse_encode_opt_box_autoadd_u_32(durationMs, serializer);
+          sse_encode_i_64(time, serializer);
+          sse_encode_i_32(utcOffset, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 1,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAnswerConstMeta,
+        argValues: [
+          user,
+          key,
+          deckId,
+          rating,
+          sentenceBundle,
+          sentenceId,
+          durationMs,
+          time,
+          utcOffset,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAnswerConstMeta => const TaskConstMeta(
+    debugName: "answer",
+    argNames: [
+      "user",
+      "key",
+      "deckId",
+      "rating",
+      "sentenceBundle",
+      "sentenceId",
+      "durationMs",
+      "time",
+      "utcOffset",
+    ],
+  );
 
   @override
   Future<BundleInfo> crateApiAttachBundle({
@@ -153,7 +292,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 2,
             port: port_,
           );
         },
@@ -186,7 +325,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 3,
             port: port_,
           );
         },
@@ -223,7 +362,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -249,7 +388,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -266,6 +405,81 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "common_rank", argNames: []);
 
   @override
+  Future<List<Deck>> crateApiDecks({required UserStore user}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_deck,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiDecksConstMeta,
+        argValues: [user],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDecksConstMeta =>
+      const TaskConstMeta(debugName: "decks", argNames: ["user"]);
+
+  @override
+  Future<ReviewCard?> crateApiNextCard({
+    required UserStore user,
+    required Dictionary dictionary,
+    required PlatformInt64 time,
+    required int utcOffset,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
+            dictionary,
+            serializer,
+          );
+          sse_encode_i_64(time, serializer);
+          sse_encode_i_32(utcOffset, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_review_card,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiNextCardConstMeta,
+        argValues: [user, dictionary, time, utcOffset],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNextCardConstMeta => const TaskConstMeta(
+    debugName: "next_card",
+    argNames: ["user", "dictionary", "time", "utcOffset"],
+  );
+
+  @override
   Future<Dictionary> crateApiOpenDictionary({required String path}) {
     return handler.executeNormal(
       NormalTask(
@@ -275,7 +489,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 8,
             port: port_,
           );
         },
@@ -295,12 +509,86 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "open_dictionary", argNames: ["path"]);
 
   @override
+  Future<UserStore> crateApiOpenUser({
+    required String path,
+    required String contentPath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(contentPath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiOpenUserConstMeta,
+        argValues: [path, contentPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiOpenUserConstMeta => const TaskConstMeta(
+    debugName: "open_user",
+    argNames: ["path", "contentPath"],
+  );
+
+  @override
+  Future<QueueCounts> crateApiQueueCounts({
+    required UserStore user,
+    required PlatformInt64 time,
+    required int utcOffset,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          sse_encode_i_64(time, serializer);
+          sse_encode_i_32(utcOffset, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_queue_counts,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiQueueCountsConstMeta,
+        argValues: [user, time, utcOffset],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiQueueCountsConstMeta => const TaskConstMeta(
+    debugName: "queue_counts",
+    argNames: ["user", "time", "utcOffset"],
+  );
+
+  @override
   int crateApiRareRank() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -315,6 +603,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiRareRankConstMeta =>
       const TaskConstMeta(debugName: "rare_rank", argNames: []);
+
+  @override
+  Future<ReviewDays> crateApiReviewDays({
+    required UserStore user,
+    required PlatformInt64 time,
+    required int utcOffset,
+    required int days,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          sse_encode_i_64(time, serializer);
+          sse_encode_i_32(utcOffset, serializer);
+          sse_encode_u_32(days, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_review_days,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiReviewDaysConstMeta,
+        argValues: [user, time, utcOffset, days],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiReviewDaysConstMeta => const TaskConstMeta(
+    debugName: "review_days",
+    argNames: ["user", "time", "utcOffset", "days"],
+  );
 
   @override
   Future<SearchResults> crateApiSearch({
@@ -337,7 +666,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 13,
             port: port_,
           );
         },
@@ -374,7 +703,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 14,
             port: port_,
           );
         },
@@ -415,7 +744,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 15,
             port: port_,
           );
         },
@@ -436,6 +765,176 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiSetCardOrder({
+    required UserStore user,
+    required PlatformInt64 deck,
+    required CardOrder order,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          sse_encode_i_64(deck, serializer);
+          sse_encode_card_order(order, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSetCardOrderConstMeta,
+        argValues: [user, deck, order],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSetCardOrderConstMeta => const TaskConstMeta(
+    debugName: "set_card_order",
+    argNames: ["user", "deck", "order"],
+  );
+
+  @override
+  Future<void> crateApiSetFocus({
+    required UserStore user,
+    required Int64List decks,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          sse_encode_list_prim_i_64_strict(decks, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSetFocusConstMeta,
+        argValues: [user, decks],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSetFocusConstMeta =>
+      const TaskConstMeta(debugName: "set_focus", argNames: ["user", "decks"]);
+
+  @override
+  Future<void> crateApiSetSetting({
+    required UserStore user,
+    required String key,
+    required String value,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          sse_encode_String(key, serializer);
+          sse_encode_String(value, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSetSettingConstMeta,
+        argValues: [user, key, value],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSetSettingConstMeta => const TaskConstMeta(
+    debugName: "set_setting",
+    argNames: ["user", "key", "value"],
+  );
+
+  @override
+  Settings crateApiSettings({required UserStore user}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_settings,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSettingsConstMeta,
+        argValues: [user],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSettingsConstMeta =>
+      const TaskConstMeta(debugName: "settings", argNames: ["user"]);
+
+  @override
+  Future<CardKey?> crateApiUndo({required UserStore user}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+            user,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_card_key,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiUndoConstMeta,
+        argValues: [user],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUndoConstMeta =>
+      const TaskConstMeta(debugName: "undo", argNames: ["user"]);
+
+  @override
   Future<Word?> crateApiWord({
     required Dictionary dictionary,
     required int id,
@@ -452,7 +951,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 21,
             port: port_,
           );
         },
@@ -478,6 +977,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get rust_arc_decrement_strong_count_Dictionary => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary;
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_UserStore => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_UserStore => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore;
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -494,6 +1001,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UserStore
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return UserStoreImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   Dictionary
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     dynamic raw,
@@ -503,12 +1019,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UserStore
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return UserStoreImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   Dictionary
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return DictionaryImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  UserStore
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return UserStoreImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -536,9 +1070,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CardKey dco_decode_box_autoadd_card_key(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_card_key(raw);
+  }
+
+  @protected
+  CardState dco_decode_box_autoadd_card_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_card_state(raw);
+  }
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
+  }
+
+  @protected
   Kanji dco_decode_box_autoadd_kanji(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_kanji(raw);
+  }
+
+  @protected
+  ReviewCard dco_decode_box_autoadd_review_card(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_review_card(raw);
+  }
+
+  @protected
+  Sentence dco_decode_box_autoadd_sentence(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_sentence(raw);
   }
 
   @protected
@@ -570,6 +1134,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CardKey dco_decode_card_key(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CardKey(
+      wordId: dco_decode_u_32(arr[0]),
+      spelling: dco_decode_String(arr[1]),
+      reading: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  CardOrder dco_decode_card_order(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return CardOrder.values[raw as int];
+  }
+
+  @protected
+  CardState dco_decode_card_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return CardState.values[raw as int];
+  }
+
+  @protected
   CharacterLink dco_decode_character_link(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -592,6 +1181,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       text: dco_decode_String(arr[1]),
       wordCount: dco_decode_u_32(arr[2]),
     );
+  }
+
+  @protected
+  Deck dco_decode_deck(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return Deck(
+      id: dco_decode_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      source: dco_decode_deck_source(arr[2]),
+      cardOrder: dco_decode_card_order(arr[3]),
+      priority: dco_decode_opt_box_autoadd_u_32(arr[4]),
+      size: dco_decode_u_32(arr[5]),
+    );
+  }
+
+  @protected
+  DeckSource dco_decode_deck_source(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DeckSource.values[raw as int];
+  }
+
+  @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
   }
 
   @protected
@@ -652,6 +1269,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64 dco_decode_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeI64(raw);
+  }
+
+  @protected
+  Intervals dco_decode_intervals(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return Intervals(
+      again: dco_decode_i_64(arr[0]),
+      hard: dco_decode_i_64(arr[1]),
+      good: dco_decode_i_64(arr[2]),
+      easy: dco_decode_i_64(arr[3]),
+    );
   }
 
   @protected
@@ -718,6 +1349,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<Deck> dco_decode_list_deck(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_deck).toList();
+  }
+
+  @protected
   List<Form> dco_decode_list_form(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_form).toList();
@@ -739,6 +1376,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<Gloss> dco_decode_list_gloss(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_gloss).toList();
+  }
+
+  @protected
+  Int64List dco_decode_list_prim_i_64_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeInt64List(raw);
+  }
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Uint32List;
   }
 
   @protected
@@ -808,9 +1457,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CardKey? dco_decode_opt_box_autoadd_card_key(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_card_key(raw);
+  }
+
+  @protected
+  CardState? dco_decode_opt_box_autoadd_card_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_card_state(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
   Kanji? dco_decode_opt_box_autoadd_kanji(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_kanji(raw);
+  }
+
+  @protected
+  ReviewCard? dco_decode_opt_box_autoadd_review_card(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_review_card(raw);
+  }
+
+  @protected
+  Sentence? dco_decode_opt_box_autoadd_sentence(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_sentence(raw);
   }
 
   @protected
@@ -823,6 +1502,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Word? dco_decode_opt_box_autoadd_word(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_word(raw);
+  }
+
+  @protected
+  QueueCounts dco_decode_queue_counts(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return QueueCounts(
+      learning: dco_decode_u_32(arr[0]),
+      review: dco_decode_u_32(arr[1]),
+      newCards: dco_decode_u_32(arr[2]),
+    );
   }
 
   @protected
@@ -846,6 +1538,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReadingKind dco_decode_reading_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ReadingKind.values[raw as int];
+  }
+
+  @protected
+  ReviewCard dco_decode_review_card(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return ReviewCard(
+      key: dco_decode_card_key(arr[0]),
+      state: dco_decode_opt_box_autoadd_card_state(arr[1]),
+      deckId: dco_decode_opt_box_autoadd_i_64(arr[2]),
+      word: dco_decode_opt_box_autoadd_word(arr[3]),
+      sentence: dco_decode_opt_box_autoadd_sentence(arr[4]),
+      intervals: dco_decode_intervals(arr[5]),
+      counts: dco_decode_queue_counts(arr[6]),
+    );
+  }
+
+  @protected
+  ReviewDays dco_decode_review_days(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ReviewDays(
+      firstDay: dco_decode_i_64(arr[0]),
+      today: dco_decode_i_64(arr[1]),
+      counts: dco_decode_list_prim_u_32_strict(arr[2]),
+    );
   }
 
   @protected
@@ -906,6 +1628,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       start: dco_decode_u_32(arr[0]),
       end: dco_decode_u_32(arr[1]),
       word: dco_decode_word_summary(arr[2]),
+    );
+  }
+
+  @protected
+  Settings dco_decode_settings(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return Settings(
+      newPerDay: dco_decode_u_32(arr[0]),
+      reviewLimit: dco_decode_u_32(arr[1]),
+      desiredRetention: dco_decode_f_32(arr[2]),
+      learningSteps: dco_decode_list_prim_u_32_strict(arr[3]),
+      relearningSteps: dco_decode_list_prim_u_32_strict(arr[4]),
+      rolloverHour: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -1028,6 +1766,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UserStore
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return UserStoreImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   Dictionary
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     SseDeserializer deserializer,
@@ -1040,12 +1790,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UserStore
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return UserStoreImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   Dictionary
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return DictionaryImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  UserStore
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return UserStoreImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1073,9 +1847,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CardKey sse_decode_box_autoadd_card_key(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_card_key(deserializer));
+  }
+
+  @protected
+  CardState sse_decode_box_autoadd_card_state(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_card_state(deserializer));
+  }
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
   Kanji sse_decode_box_autoadd_kanji(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_kanji(deserializer));
+  }
+
+  @protected
+  ReviewCard sse_decode_box_autoadd_review_card(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_review_card(deserializer));
+  }
+
+  @protected
+  Sentence sse_decode_box_autoadd_sentence(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_sentence(deserializer));
   }
 
   @protected
@@ -1110,6 +1914,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CardKey sse_decode_card_key(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_wordId = sse_decode_u_32(deserializer);
+    var var_spelling = sse_decode_String(deserializer);
+    var var_reading = sse_decode_String(deserializer);
+    return CardKey(
+      wordId: var_wordId,
+      spelling: var_spelling,
+      reading: var_reading,
+    );
+  }
+
+  @protected
+  CardOrder sse_decode_card_order(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return CardOrder.values[inner];
+  }
+
+  @protected
+  CardState sse_decode_card_state(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return CardState.values[inner];
+  }
+
+  @protected
   CharacterLink sse_decode_character_link(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_character = sse_decode_String(deserializer);
@@ -1128,6 +1959,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       text: var_text,
       wordCount: var_wordCount,
     );
+  }
+
+  @protected
+  Deck sse_decode_deck(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_source = sse_decode_deck_source(deserializer);
+    var var_cardOrder = sse_decode_card_order(deserializer);
+    var var_priority = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_size = sse_decode_u_32(deserializer);
+    return Deck(
+      id: var_id,
+      name: var_name,
+      source: var_source,
+      cardOrder: var_cardOrder,
+      priority: var_priority,
+      size: var_size,
+    );
+  }
+
+  @protected
+  DeckSource sse_decode_deck_source(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return DeckSource.values[inner];
+  }
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
   }
 
   @protected
@@ -1172,6 +2035,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getPlatformInt64();
+  }
+
+  @protected
+  Intervals sse_decode_intervals(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_again = sse_decode_i_64(deserializer);
+    var var_hard = sse_decode_i_64(deserializer);
+    var var_good = sse_decode_i_64(deserializer);
+    var var_easy = sse_decode_i_64(deserializer);
+    return Intervals(
+      again: var_again,
+      hard: var_hard,
+      good: var_good,
+      easy: var_easy,
+    );
   }
 
   @protected
@@ -1279,6 +2157,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<Deck> sse_decode_list_deck(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Deck>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_deck(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<Form> sse_decode_list_form(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1326,6 +2216,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_gloss(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getInt64List(len_);
+  }
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint32List(len_);
   }
 
   @protected
@@ -1457,11 +2361,70 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CardKey? sse_decode_opt_box_autoadd_card_key(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_card_key(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CardState? sse_decode_opt_box_autoadd_card_state(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_card_state(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Kanji? sse_decode_opt_box_autoadd_kanji(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_kanji(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ReviewCard? sse_decode_opt_box_autoadd_review_card(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_review_card(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Sentence? sse_decode_opt_box_autoadd_sentence(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_sentence(deserializer));
     } else {
       return null;
     }
@@ -1490,6 +2453,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  QueueCounts sse_decode_queue_counts(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_learning = sse_decode_u_32(deserializer);
+    var var_review = sse_decode_u_32(deserializer);
+    var var_newCards = sse_decode_u_32(deserializer);
+    return QueueCounts(
+      learning: var_learning,
+      review: var_review,
+      newCards: var_newCards,
+    );
+  }
+
+  @protected
   Reading sse_decode_reading(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_text = sse_decode_String(deserializer);
@@ -1515,6 +2491,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return ReadingKind.values[inner];
+  }
+
+  @protected
+  ReviewCard sse_decode_review_card(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_card_key(deserializer);
+    var var_state = sse_decode_opt_box_autoadd_card_state(deserializer);
+    var var_deckId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_word = sse_decode_opt_box_autoadd_word(deserializer);
+    var var_sentence = sse_decode_opt_box_autoadd_sentence(deserializer);
+    var var_intervals = sse_decode_intervals(deserializer);
+    var var_counts = sse_decode_queue_counts(deserializer);
+    return ReviewCard(
+      key: var_key,
+      state: var_state,
+      deckId: var_deckId,
+      word: var_word,
+      sentence: var_sentence,
+      intervals: var_intervals,
+      counts: var_counts,
+    );
+  }
+
+  @protected
+  ReviewDays sse_decode_review_days(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_firstDay = sse_decode_i_64(deserializer);
+    var var_today = sse_decode_i_64(deserializer);
+    var var_counts = sse_decode_list_prim_u_32_strict(deserializer);
+    return ReviewDays(
+      firstDay: var_firstDay,
+      today: var_today,
+      counts: var_counts,
+    );
   }
 
   @protected
@@ -1578,6 +2588,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_end = sse_decode_u_32(deserializer);
     var var_word = sse_decode_word_summary(deserializer);
     return SentenceWord(start: var_start, end: var_end, word: var_word);
+  }
+
+  @protected
+  Settings sse_decode_settings(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_newPerDay = sse_decode_u_32(deserializer);
+    var var_reviewLimit = sse_decode_u_32(deserializer);
+    var var_desiredRetention = sse_decode_f_32(deserializer);
+    var var_learningSteps = sse_decode_list_prim_u_32_strict(deserializer);
+    var var_relearningSteps = sse_decode_list_prim_u_32_strict(deserializer);
+    var var_rolloverHour = sse_decode_u_32(deserializer);
+    return Settings(
+      newPerDay: var_newPerDay,
+      reviewLimit: var_reviewLimit,
+      desiredRetention: var_desiredRetention,
+      learningSteps: var_learningSteps,
+      relearningSteps: var_relearningSteps,
+      rolloverHour: var_rolloverHour,
+    );
   }
 
   @protected
@@ -1712,6 +2741,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    UserStore self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as UserStoreImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     Dictionary self,
     SseSerializer serializer,
@@ -1725,6 +2767,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    UserStore self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as UserStoreImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     Dictionary self,
     SseSerializer serializer,
@@ -1732,6 +2787,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as DictionaryImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    UserStore self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as UserStoreImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -1756,9 +2824,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_card_key(CardKey self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_card_key(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_card_state(
+    CardState self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_card_state(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_kanji(Kanji self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_kanji(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_review_card(
+    ReviewCard self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_review_card(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_sentence(
+    Sentence self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_sentence(self, serializer);
   }
 
   @protected
@@ -1785,6 +2895,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_card_key(CardKey self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.wordId, serializer);
+    sse_encode_String(self.spelling, serializer);
+    sse_encode_String(self.reading, serializer);
+  }
+
+  @protected
+  void sse_encode_card_order(CardOrder self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_card_state(CardState self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_character_link(CharacterLink self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.character, serializer);
@@ -1800,6 +2930,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_reading_kind(self.kind, serializer);
     sse_encode_String(self.text, serializer);
     sse_encode_u_32(self.wordCount, serializer);
+  }
+
+  @protected
+  void sse_encode_deck(Deck self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_deck_source(self.source, serializer);
+    sse_encode_card_order(self.cardOrder, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.priority, serializer);
+    sse_encode_u_32(self.size, serializer);
+  }
+
+  @protected
+  void sse_encode_deck_source(DeckSource self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
   }
 
   @protected
@@ -1840,6 +2993,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putPlatformInt64(self);
+  }
+
+  @protected
+  void sse_encode_intervals(Intervals self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.again, serializer);
+    sse_encode_i_64(self.hard, serializer);
+    sse_encode_i_64(self.good, serializer);
+    sse_encode_i_64(self.easy, serializer);
   }
 
   @protected
@@ -1920,6 +3082,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_deck(List<Deck> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_deck(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_form(List<Form> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
@@ -1959,6 +3130,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_gloss(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putInt64List(self);
+  }
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint32List(self);
   }
 
   @protected
@@ -2075,12 +3266,77 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_card_key(
+    CardKey? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_card_key(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_card_state(
+    CardState? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_card_state(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_kanji(Kanji? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_kanji(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_review_card(
+    ReviewCard? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_review_card(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_sentence(
+    Sentence? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_sentence(self, serializer);
     }
   }
 
@@ -2105,6 +3361,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_queue_counts(QueueCounts self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.learning, serializer);
+    sse_encode_u_32(self.review, serializer);
+    sse_encode_u_32(self.newCards, serializer);
+  }
+
+  @protected
   void sse_encode_reading(Reading self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.text, serializer);
@@ -2120,6 +3384,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_reading_kind(ReadingKind self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_review_card(ReviewCard self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_card_key(self.key, serializer);
+    sse_encode_opt_box_autoadd_card_state(self.state, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.deckId, serializer);
+    sse_encode_opt_box_autoadd_word(self.word, serializer);
+    sse_encode_opt_box_autoadd_sentence(self.sentence, serializer);
+    sse_encode_intervals(self.intervals, serializer);
+    sse_encode_queue_counts(self.counts, serializer);
+  }
+
+  @protected
+  void sse_encode_review_days(ReviewDays self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.firstDay, serializer);
+    sse_encode_i_64(self.today, serializer);
+    sse_encode_list_prim_u_32_strict(self.counts, serializer);
   }
 
   @protected
@@ -2161,6 +3445,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.start, serializer);
     sse_encode_u_32(self.end, serializer);
     sse_encode_word_summary(self.word, serializer);
+  }
+
+  @protected
+  void sse_encode_settings(Settings self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.newPerDay, serializer);
+    sse_encode_u_32(self.reviewLimit, serializer);
+    sse_encode_f_32(self.desiredRetention, serializer);
+    sse_encode_list_prim_u_32_strict(self.learningSteps, serializer);
+    sse_encode_list_prim_u_32_strict(self.relearningSteps, serializer);
+    sse_encode_u_32(self.rolloverHour, serializer);
   }
 
   @protected
@@ -2254,5 +3549,25 @@ class DictionaryImpl extends RustOpaque implements Dictionary {
         RustLib.instance.api.rust_arc_decrement_strong_count_Dictionary,
     rustArcDecrementStrongCountPtr:
         RustLib.instance.api.rust_arc_decrement_strong_count_DictionaryPtr,
+  );
+}
+
+@sealed
+class UserStoreImpl extends RustOpaque implements UserStore {
+  // Not to be used by end users
+  UserStoreImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  UserStoreImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_UserStore,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_UserStore,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_UserStorePtr,
   );
 }

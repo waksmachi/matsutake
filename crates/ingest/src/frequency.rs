@@ -36,12 +36,12 @@ pub struct Frequency {
 }
 
 impl Frequency {
-    /// The best rank of each word with a rank: of the word in 1 of its written forms, or in kana.
-    /// A rank in kana counts for a word that JMdict writes in kana (a word with no written form,
-    /// or a word whose first sense has the tag `uk`), and for a reading that no other word has.
-    /// Jiten counts a reading in kana for the words of other words with the same sound, as
-    /// `jpdag::dictionary` says.
-    pub fn word_ranks(&self, entries: &EntryRows) -> HashMap<u32, u32> {
+    /// The kana ranks that count for their words, each as (reading_id, rank). A rank in kana
+    /// counts for a word that JMdict writes in kana (a word with no written form, or a word whose
+    /// first sense has the tag `uk`), and for a reading that no other word has. Jiten counts a
+    /// reading in kana for the words of other words with the same sound, as `jpdag::dictionary`
+    /// says.
+    pub fn kana_ranks_that_count(&self, entries: &EntryRows) -> Vec<(u32, u32)> {
         let in_kana = words_in_kana(entries);
         let mut words_of: HashMap<&str, HashSet<u32>> = HashMap::new();
         for reading in &entries.readings {
@@ -50,32 +50,17 @@ impl Frequency {
                 .or_default()
                 .insert(reading.word_id);
         }
-        let form_words: HashMap<u32, u32> = entries
-            .written_forms
-            .iter()
-            .map(|f| (f.id, f.word_id))
-            .collect();
-        let reading_words: HashMap<u32, u32> = entries
+        let counts: HashSet<u32> = entries
             .readings
             .iter()
             .filter(|r| in_kana.contains(&r.word_id) || words_of[r.text.as_str()].len() == 1)
-            .map(|r| (r.id, r.word_id))
+            .map(|r| r.id)
             .collect();
-        let forms = self
-            .form_rows
+        self.reading_rows
             .iter()
-            .map(|&(id, rank)| (form_words.get(&id), rank));
-        let readings = self
-            .reading_rows
-            .iter()
-            .map(|&(id, rank)| (reading_words.get(&id), rank));
-        let mut ranks = HashMap::new();
-        for (word_id, rank) in forms.chain(readings) {
-            if let Some(&word_id) = word_id {
-                keep_best(&mut ranks, word_id, rank);
-            }
-        }
-        ranks
+            .copied()
+            .filter(|(id, _)| counts.contains(id))
+            .collect()
     }
 }
 
@@ -538,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn word_rank_is_the_best_rank_of_its_forms_and_readings() {
+    fn kana_ranks_count_for_words_in_kana_and_for_readings_of_1_word() {
         let mut words = entries(&[
             (1, &["一寸"], &["ちょっと"]),
             (2, &["休み"], &["やすみ"]),
@@ -570,12 +555,10 @@ mod tests {
                 ["綺麗","freq",{"reading":"きれい","frequency":{"value":675,"displayValue":"675㋕"}}]]"#,
             &words,
         );
-        // The kana rank of 慣れる does not count: its sense has no tag uk, and 馴れる has its
-        // reading. No other word reads きれい, so the kana rank of 綺麗 counts.
-        assert_eq!(
-            frequency.word_ranks(&words),
-            HashMap::from([(1, 46), (2, 80), (3, 948), (5, 675)])
-        );
+        // 一寸 is usually in kana. The kana rank of 慣れる does not count: its sense has no tag
+        // uk, and 馴れる has its reading. No other word reads きれい, so the kana rank of 綺麗
+        // counts.
+        assert_eq!(frequency.kana_ranks_that_count(&words), [(1, 46), (5, 675)]);
     }
 
     #[test]

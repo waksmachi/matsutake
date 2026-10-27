@@ -414,3 +414,44 @@ fn words_have_frequency_ranks() {
     assert!(in_kana.is_some_and(|r| r <= 100));
     assert!(form("一寸", "ちょっと") > in_kana);
 }
+
+#[test]
+#[ignore]
+fn cards_have_ranks_by_their_readings() {
+    let conn = content_db();
+    let rank = |spelling: &str, reading: &str| -> Option<i64> {
+        conn.query_row(
+            "SELECT min(rank) FROM card_frequency WHERE spelling = ?1 AND reading = ?2",
+            [spelling, reading],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    // Tatoeba's checked furigana read 日本 as にほん more than as にっぽん, and 一人 as ひとり, never
+    // as いちにん. The usual reading keeps a rank near the rank of its form.
+    let nihon = rank("日本", "にほん").unwrap();
+    assert!(nihon <= 1000, "{nihon}");
+    assert!(rank("日本", "にっぽん").unwrap() > 2 * nihon);
+    let hitori = rank("一人", "ひとり").unwrap();
+    assert!(hitori <= 1000, "{hitori}");
+    assert!(rank("一人", "いちにん").unwrap() > 50 * hitori);
+    // Written text reads 言う as いう, though speech says ゆう.
+    assert!(rank("言う", "いう").unwrap() < rank("言う", "ゆう").unwrap());
+    // With no counts, the first reading of JMdict takes most of the frequency: 一度 is いちど.
+    let ichido = rank("一度", "いちど").unwrap();
+    assert!(rank("一度", "ひとたび").unwrap() > 10 * ichido);
+    // A kana spelling has its own card: 綺麗 is mostly written きれい.
+    assert!(rank("きれい", "きれい").unwrap() < rank("綺麗", "きれい").unwrap());
+    // Search-only spellings have no cards.
+    let search_only: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM card_frequency c
+             JOIN written_form f ON f.word_id = c.word_id AND f.text = c.spelling
+             JOIN written_form_tag x ON x.written_form_id = f.id
+             JOIN tag t ON t.id = x.tag_id AND t.name = 'sK'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(search_only, 0);
+}

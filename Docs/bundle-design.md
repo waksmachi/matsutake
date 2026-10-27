@@ -87,7 +87,14 @@ word in `content.db`:
    rank 1 in kana, not 野.
 
 A word with no entry, or with entries that the rules cannot tell apart, has no row. A sense number
-past the last sense of the entry is dropped. The bundle keeps the sentences with at least 1 word
+past the last sense of the entry is dropped.
+
+The characters of a word are where its form is in the sentence, from the end of the word before.
+A form can hold the words after the word: 27,510 forms of the index do, as 私{私の}, 有名{有名な},
+and 勉強{勉強する}. A form that starts with its headword (or its reading) and goes on ends with the
+word if the headword ends in a character that is not kana, since such a word does not inflect, or
+if what follows is の. A headword in kana keeps its whole form otherwise, since the rest can be its
+inflection: だ{だった} is だ in the past. The bundle keeps the sentences with at least 1 word
 and at least 1 English translation: a sentence with no English is no example for a learner.
 
 The build of the export of 2026-10-17 has 146,974 sentences and 1,150,184 links to words: 99.5%
@@ -100,7 +107,10 @@ they have errors, such as せい for 生 in 生の魚.
 Nothing checks that the index is right: the bundle trusts its people. The index uses the senses
 and entries of JMdict as they were when people indexed each sentence.
 
-The bundle is CC BY 2.0 FR, as Tatoeba is. Each sentence keeps its author, and the app shows it.
+The bundle is CC BY 2.0 FR, as Tatoeba is. Each sentence keeps its owner on Tatoeba, but the app
+does not show it: an owner is often not the author, since people adopt the sentences of the Tanaka
+Corpus, which have none, and 3 owners hold 72% of the sentences that have one. The app shows the id
+of each sentence, and the attribution of the bundle credits Tatoeba and the Tanaka Corpus.
 
 ## 4. In the app
 
@@ -110,7 +120,7 @@ file that fails to attach is left out, and the others load. The word page shows 
 under the senses, with their number under the heading "Examples" in a muted colour (`outline`),
 such as "433 sentences" for みち, and 10 sentences at a time: a "More…" button after them loads the next 10, while there are
 more. Each sentence has furigana, the word of the page in the accent colour, the first translation,
-and the id and author of the sentence. Each other word of a sentence is a link to its word page: it
+and the id of the sentence. Each other word of a sentence is a link to its word page: it
 turns the accent colour under the pointer, and its tooltip has its headword and gloss, as the word
 chips of a kanji page do. The sentence wraps between words.
 
@@ -125,3 +135,11 @@ start with the text at the start of the sentence, and stay half a kana away from
 next piece; a piece spreads its text only when the plain text around it is too narrow, and 2 words
 with furigana that touch, such as 窮鼠 and 猫, have a small space between them. The entries of a kanji page have no
 sentences: each links to its word page.
+
+A review card shows 1 sentence of its word that has its spelling (`Dictionary::card_sentence`):
+the word of the sentence, at the characters that the bundle gives, must start with the spelling up
+to its last character that is not kana, so 行った has 行く. A spelling in kana must start the same,
+but for its last kana, and the word must be in kana, so とり is not in 鳥, nor in トリ. Each bundle
+gives the 400 shortest sentences of the word, those that a person checked first. The choice
+prefers a sentence that the last 5 reviews of the card did not show, then a checked sentence, and
+then the card's number of reviews chooses among them, so each review can show another sentence.

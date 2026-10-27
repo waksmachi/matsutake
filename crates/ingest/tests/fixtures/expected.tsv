@@ -282,11 +282,22 @@ reading_frequency	3	46
 reading_frequency	5	3000
 reading_frequency	6	7000
 reading_frequency	11	80
-character_frequency	日	1	3
-character_frequency	休	2	2
-character_frequency	人	3	1
-character_frequency	明	3	1
-character_frequency	月	3	1
+character_frequency	日	1	5
+character_frequency	休	2	3
+character_frequency	明	2	3
+character_frequency	人	4	1
+character_frequency	月	4	1
+# card_frequency: Tatoeba's checked furigana read 明日 as あす twice and あした once, so あす comes
+# first. 鳥渡 has no checked readings, so its first reading, ちょっと, takes most of its frequency.
+card_frequency	1000500	ちょっと	ちょっと	1
+card_frequency	1000620	やすみ	やすみ	2
+card_frequency	1000510	明日	あす	3
+card_frequency	1000510	明日	あした	4
+card_frequency	1000600	語る	かたる	5
+card_frequency	1000500	鳥渡	ちょっと	6
+card_frequency	1000500	チョット	チョット	7
+card_frequency	1000510	あした	あした	8
+card_frequency	1000500	鳥渡	ちょと	9
 sense_tag	1	2
 sense_tag	2	3
 sense_tag	22	3

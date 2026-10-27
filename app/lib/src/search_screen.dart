@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'kanji_page.dart';
+import 'study_screen.dart';
 import 'rust/api.dart' hide search;
 import 'rust/api.dart' as api show search;
 import 'word_page.dart';
@@ -358,6 +359,16 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Study',
+            icon: const Icon(Icons.school_outlined),
+            onPressed: () {
+              _focus.unfocus();
+              openStudyScreen(Navigator.of(context));
+            },
+          ),
+        ],
       ),
       body: _session.hasQuery
           ? _buildResults(theme)

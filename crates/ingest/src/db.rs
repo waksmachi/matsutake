@@ -18,7 +18,7 @@ pub struct Source {
     pub attribution: &'static str,
 }
 
-/// Rows of the 24 tables. Each character is a code point.
+/// Rows of the 26 tables. Each character is a code point.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Rows {
     /// Rows of `word`, the entry tables, and the tag tables.
@@ -46,12 +46,14 @@ pub struct Rows {
     pub reading_frequencies: Vec<(u32, u32)>,
     /// Each row as (character_id, rank, count).
     pub character_frequencies: Vec<(u32, u32, u32)>,
+    /// Each row as (word_id, spelling, reading, rank).
+    pub card_frequencies: Vec<(u32, String, String, u32)>,
     pub sources: Vec<Source>,
 }
 
 impl Rows {
     /// Number of rows in each table, in schema order.
-    pub fn counts(&self) -> [(&'static str, usize); 25] {
+    pub fn counts(&self) -> [(&'static str, usize); 26] {
         let e = &self.entries;
         [
             ("word", e.words.len()),
@@ -77,6 +79,7 @@ impl Rows {
             ),
             ("reading_frequency", self.reading_frequencies.len()),
             ("character_frequency", self.character_frequencies.len()),
+            ("card_frequency", self.card_frequencies.len()),
             ("tag", e.tags.len()),
             ("written_form_tag", e.written_form_tags.len()),
             ("reading_tag", e.reading_tags.len()),
@@ -173,6 +176,10 @@ fn insert_rows(tx: &Transaction, rows: &Rows) -> Result<()> {
     let mut insert = tx.prepare("INSERT INTO character_frequency VALUES (?1, ?2, ?3)")?;
     for (character_id, rank, count) in &rows.character_frequencies {
         insert.execute(params![character_id, rank, count])?;
+    }
+    let mut insert = tx.prepare("INSERT INTO card_frequency VALUES (?1, ?2, ?3, ?4)")?;
+    for (word_id, spelling, reading, rank) in &rows.card_frequencies {
+        insert.execute(params![word_id, spelling, reading, rank])?;
     }
     let mut insert = tx.prepare("INSERT INTO source VALUES (?1, ?2, ?3, ?4)")?;
     for s in &rows.sources {
@@ -332,6 +339,7 @@ mod tests {
             written_form_frequencies: vec![(1, 120)],
             reading_frequencies: vec![(1, 300)],
             character_frequencies: vec![(0x4F11, 412, 1830)],
+            card_frequencies: vec![(1000, "休む".into(), "やすむ".into(), 118)],
             sources: vec![Source {
                 name: "JMdict",
                 version: Some("2026-09-28".into()),
@@ -347,8 +355,8 @@ mod tests {
         write(&dir, &Rows::default()).unwrap();
         let conn = Connection::open(dir.join("content.db")).unwrap();
         let tables = names(&conn, "table");
-        assert_eq!(tables.len(), 25, "{tables:?}");
-        assert_eq!(names(&conn, "index").len(), 8);
+        assert_eq!(tables.len(), 26, "{tables:?}");
+        assert_eq!(names(&conn, "index").len(), 9);
         assert_eq!(columns(&conn, "mutant"), ["mutant_id", "base_id"]);
         assert_eq!(
             columns(&conn, "character_reading"),

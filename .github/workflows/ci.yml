@@ -63,7 +63,7 @@ jobs:
         run: ./fetch.sh && ./fetch-tatoeba.sh
       - name: Run a full build
         run: >-
-          cargo run --release -p ingest --
+          cargo run --release -p ingest --bin ingest --
           --jmdict sources/JMdict_e.gz
           --kanjivg sources/kanjivg-*.xml.gz
           --kanjidic sources/kanjidic2.xml.gz
@@ -123,5 +123,8 @@ jobs:
           git diff --exit-code -- lib/src/rust ../crates/jpdag-ffi/src/frb_generated.rs
       - name: Run the analyzer
         run: fvm flutter analyze
+      # The test of the study screen loads the Rust library from target/debug.
+      - name: Build the Rust library of the bridge
+        run: cargo build -p jpdag_ffi
       - name: Run the tests
         run: fvm flutter test
