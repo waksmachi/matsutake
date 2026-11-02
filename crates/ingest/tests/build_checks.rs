@@ -286,6 +286,20 @@ fn golden_character_details_exist() {
 
 #[test]
 #[ignore]
+fn kanji_have_their_nanori_apart() {
+    let conn = content_db();
+    let nanori = strings(
+        &conn,
+        "SELECT text FROM character_nanori WHERE character_id = ?1 ORDER BY position",
+        '信',
+    );
+    assert!(nanori.contains(&"のぶ".to_owned()), "{nanori:?}");
+    // A nanori is not a reading of the kanji page.
+    assert!(!readings(&conn, '信').iter().any(|r| r.ends_with(" のぶ")));
+}
+
+#[test]
+#[ignore]
 fn mutants_keep_their_radical_meanings() {
     let conn = content_db();
     assert!(meanings(&conn, '氵').contains(&"water".to_owned()));

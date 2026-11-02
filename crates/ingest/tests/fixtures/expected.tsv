@@ -73,6 +73,9 @@ character_reading	吾	4	kun	あ-	0	0
 character_reading	語	1	on	ゴ	0	0
 character_reading	語	2	kun	かた.る	2	1
 character_reading	語	3	kun	かた.らう	0	0
+# character_nanori: the <nanori> of 吾, apart from its readings.
+character_nanori	吾	1	あ
+character_nanori	吾	2	あが
 character_component	休	亻
 character_component	休	木
 character_component	吾	五

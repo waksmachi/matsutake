@@ -41,6 +41,8 @@ pub struct Entry {
     pub readings: Vec<(ReadingType, String)>,
     /// English meanings, in file order.
     pub meanings: Vec<String>,
+    /// Name readings (`<nanori>`), in file order.
+    pub nanori: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -59,6 +61,15 @@ impl Kanjidic {
         let rows = |(&c, entry): (&char, &Entry)| {
             let meanings = entry.meanings.clone().into_iter().enumerate();
             meanings.map(move |(i, text)| (c as u32, i as u32 + 1, text))
+        };
+        self.entries.iter().flat_map(rows).collect()
+    }
+
+    /// `character_nanori` rows, each as (character_id, position, text).
+    pub fn nanori_rows(&self) -> Vec<(u32, u32, String)> {
+        let rows = |(&c, entry): (&char, &Entry)| {
+            let nanori = entry.nanori.clone().into_iter().enumerate();
+            nanori.map(move |(i, text)| (c as u32, i as u32 + 1, text))
         };
         self.entries.iter().flat_map(rows).collect()
     }
@@ -171,6 +182,7 @@ pub fn parse(input: Source, characters: &BTreeSet<char>) -> Result<Kanjidic> {
                             e.meanings.push(value.to_owned());
                         }
                     }
+                    ("nanori", Some(e)) => e.nanori.push(value.to_owned()),
                     ("character", Some(_)) => {
                         let done = entry.take().expect("inside a character");
                         match literal.take() {
@@ -268,6 +280,7 @@ mod tests {
                 (ReadingType::Kun, "かた.らう".into()),
             ],
             meanings: vec!["word".into(), "speech".into(), "language".into()],
+            nanori: vec![],
         }
     }
 
@@ -326,13 +339,17 @@ mod tests {
     }
 
     #[test]
-    fn nanori_is_discarded() {
+    fn nanori_are_kept_apart_from_the_readings() {
         let body = "<character>\n<literal>生</literal>\n<reading_meaning>\n<rmgroup>\n\
                     <reading r_type=\"ja_on\">セイ</reading>\n</rmgroup>\n<nanori>あさ</nanori>\n\
-                    </reading_meaning>\n</character>";
+                    <nanori>いく</nanori>\n</reading_meaning>\n</character>";
+        let kanjidic = parse_in(body, &['生']).unwrap();
+        let e = &kanjidic.entries[&'生'];
+        assert_eq!(e.readings, vec![(ReadingType::On, "セイ".to_owned())]);
+        assert_eq!(e.nanori, ["あさ", "いく"]);
         assert_eq!(
-            entry(body, '生').readings,
-            vec![(ReadingType::On, "セイ".to_owned())]
+            kanjidic.nanori_rows(),
+            [(0x751F, 1, "あさ".into()), (0x751F, 2, "いく".into())]
         );
     }
 

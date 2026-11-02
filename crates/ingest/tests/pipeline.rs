@@ -9,11 +9,12 @@ use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 
 /// Tables of `content.db`, in schema order.
-const TABLES: [&str; 26] = [
+const TABLES: [&str; 27] = [
     "word",
     "character",
     "character_meaning",
     "character_reading",
+    "character_nanori",
     "character_component",
     "written_form_kanji",
     "mutant",
@@ -39,10 +40,11 @@ const TABLES: [&str; 26] = [
 ];
 
 /// Columns that hold a code point. The dump shows the character.
-const CHARACTER_COLUMNS: [(&str, &str); 10] = [
+const CHARACTER_COLUMNS: [(&str, &str); 11] = [
     ("character", "id"),
     ("character_meaning", "character_id"),
     ("character_reading", "character_id"),
+    ("character_nanori", "character_id"),
     ("character_component", "character_id"),
     ("character_component", "component_id"),
     ("written_form_kanji", "kanji_id"),
@@ -213,6 +215,7 @@ fn report_counts_match_the_fixtures() {
         "Mutants with no KANJIDIC2 entry: 7",
         "  亻 U+4EBB",
         "Characters with a KANJIDIC2 entry and no English meaning: 0",
+        "Characters with a name reading (<nanori>): 1",
         "  JmdictFurigana       2026-09-25",
         "JmdictFurigana lines: 5",
         "JmdictFurigana lines that are not a written form and a reading of 1 word: 1",

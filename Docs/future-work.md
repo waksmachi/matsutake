@@ -42,8 +42,8 @@ design says what it does, and an item moves from this list into a design when it
 ## 4. Characters
 
 - meaning and readings of each character on each character chip. The kanji page shows them.
-- the other data of a KANJIDIC2 entry: the name readings (`<nanori>`), the names of a radical
-  (`<rad_name>`), the radical number, the variants, the stroke count, and the dictionary references
+- the other data of a KANJIDIC2 entry: the names of a radical (`<rad_name>`), the radical number,
+  the variants, the stroke count, and the dictionary references
 - characters of KANJIDIC2 that no word and no component uses
 - stroke geometry of each KanjiVG entry, so the app can draw a character and show a tooltip for
   each component when the user points at its strokes

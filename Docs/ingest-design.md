@@ -32,7 +32,7 @@ The `ingest` crate builds the graph in stages.
 
 ## 2. Scope
 
-This design covers 25 tables in 5 groups.
+This design covers 27 tables in 5 groups.
 
 The graph:
 
@@ -50,6 +50,7 @@ The details of each character, from KANJIDIC2:
 | --- | --- |
 | `character_meaning` | English meanings of each character (`<meaning>`) |
 | `character_reading` | On readings and kun readings of each character (`<reading>`), with the number of words that use each reading (from JmdictFurigana) |
+| `character_nanori` | Readings of each character that occur only in names (`<nanori>`) |
 | `character_frequency` | The frequency rank of each kanji in the Japanese sentences of Tatoeba, and its count |
 
 The structure of each JMdict entry:
@@ -110,6 +111,7 @@ The provenance of the data:
 | Meaning | An English word or phrase for 1 character, for example "language" for 語. Each `<meaning>` element with no `m_lang` attribute gives 1 meaning. |
 | On reading | A reading of a character that comes from Chinese, in katakana, for example ゴ for 語 |
 | Kun reading | A native Japanese reading of a character, in hiragana, for example かた.る for 語. A `.` comes before the okurigana, and a `-` marks a prefix or a suffix. |
+| Nanori | A reading of a character that occurs only in names, for example のぶ for 信, as in 信長 (のぶなが) |
 | Mora | A unit of the rhythm of a reading. Each kana is 1 mora, except a small ゃ, ゅ, ょ, ぁ, ぃ, ぅ, ぇ, ぉ, or ゎ, which joins the kana before it: きょう is 2 morae, きょ and う. A small っ, ん, and ー are each 1 mora. `jpdag::kana::morae` splits a reading into its morae. |
 | Frequency rank | The place of a word in a list of words in order of use: rank 1 is the most frequent. Jiten counts a word in 1 written form, or in kana, so a word can have a rank for each written form and for each reading: 一寸 is rank 47988 as 一寸, and rank 46 as ちょっと. A kanji has a rank among the kanji of the sentences of Tatoeba. |
 | Common | A written form or a reading that JMdict marks with a priority element (`<ke_pri>` or `<re_pri>`), such as `spec1` or `news1` |
@@ -188,6 +190,13 @@ CREATE TABLE character_reading (
   word_count   INTEGER NOT NULL,                            -- words that use the reading
   common_word_count INTEGER NOT NULL,                       -- of those, the words with a rank
                                                             -- up to COMMON_RANK
+  PRIMARY KEY (character_id, position)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE character_nanori (                             -- readings that occur only in names
+  character_id INTEGER NOT NULL REFERENCES character(id),
+  position     INTEGER NOT NULL,
+  text         TEXT NOT NULL,
   PRIMARY KEY (character_id, position)
 ) STRICT, WITHOUT ROWID;
 
@@ -368,7 +377,8 @@ the cards in the order of their ranks.
 and a character whose entry has no meaning and no reading, look the same. `character_reading` has
 no index on `text`.
 
-This schema is `SCHEMA_VERSION` 9. Version 8 had no `card_frequency`, version 7 had no
+This schema is `SCHEMA_VERSION` 10. Version 9 had no `character_nanori`, version 8 had no
+`card_frequency`, version 7 had no
 `character_frequency`, version 6 had no
 `character_reading.common_word_count`,
 version 5 had no `written_form_frequency` and `reading_frequency`, version 4 had no `accent` and
@@ -437,7 +447,7 @@ as in 部. KanjiVG names the right one in each kanji, so they also stay 2 charac
 | 3. Parse KanjiVG | `kanjivg-*.xml.gz` | Direct components of each KanjiVG entry |
 | 4. Read the mutants | `data/mutants.tsv`, and the KanjiVG components of stage 3 | Candidate `mutant` rows |
 | 5. Complete the character set | Stages 2, 3, and 4 | `character`, `character_component`, and `mutant` rows |
-| 6. Read KANJIDIC2 | `kanjidic2.xml.gz`, and the character set of stage 5 | `character_meaning` and `character_reading` rows |
+| 6. Read KANJIDIC2 | `kanjidic2.xml.gz`, and the character set of stage 5 | `character_meaning`, `character_reading`, and `character_nanori` rows |
 | 7. Read the furigana | `JmdictFurigana-*.txt`, and the rows of stages 2 and 6 | `furigana` rows, and `character_reading.word_count` of each reading |
 | 8. Read the accents | `kanjium-accents-*.txt`, and the rows of stage 2 | `accent` and `accent_tag` rows, and the `pos` tags that no sense has |
 | 9. Read the ranks | `jiten-drama.zip`, and the rows of stage 2 | `written_form_frequency` and `reading_frequency` rows |
@@ -712,12 +722,14 @@ characters its details. This element shows the parts of the entry of 語 that st
 4. Keep the text of each `<reading>` whose `r_type` is `ja_on` or `ja_kun`, with the type `on` or
    `kun`.
 5. Keep the text of each `<meaning>` that has no `m_lang` attribute.
-6. Discard all other elements.
-7. If 2 elements give the same character, stop the build.
+6. Keep the text of each `<nanori>`.
+7. Discard all other elements.
+8. If 2 elements give the same character, stop the build.
 
 Stage 6 keeps the readings of an entry in file order, with 1 sequence of positions for the on
-readings and the kun readings together. It keeps the meanings in file order. Each reading gives 1
-`character_reading` row, and each meaning gives 1 `character_meaning` row.
+readings and the kun readings together. It keeps the meanings and the nanori in file order. Each
+reading gives 1 `character_reading` row, each meaning gives 1 `character_meaning` row, and each
+nanori gives 1 `character_nanori` row.
 
 Step 3 means that KANJIDIC2 adds no character. The words and their components decide the character
 set. A character that only KANJIDIC2 knows would have a page that no word and no component links
@@ -730,6 +742,13 @@ literal, 2 entries would give 神.
 
 **Kun readings.** Stage 6 keeps the text as KANJIDIC2 writes it, with the `.` and the `-`, for
 example かた.る and なま-. The dictionary decides how to show these marks.
+
+**Nanori.** The nanori are readings of the kanji in names, for example のぶ for 信, as in 信長
+(のぶなが). They let a check of a reading accept a name that no dictionary lists, kanji by kanji.
+They have a table of their own, and not the type `nanori` in `character_reading`: the kanji page
+lists the rows of `character_reading` as the readings of the kanji, and its word counts count
+words, which never read a kanji with a reading of names only. 1,279 kanji of the character set have
+nanori.
 
 **Meanings.** KANJIDIC2 also gives meanings in French, Spanish, and Portuguese. The app is in
 English, as its JMdict file is, so step 5 keeps the English meanings only. Some characters have an
@@ -745,7 +764,6 @@ of the base in their place, through `mutant`.
 
 | Element | Content | Reason |
 | --- | --- | --- |
-| `<nanori>` | Readings that occur only in names | Not useful to a learner until the app has names |
 | `<freq>` | Rank of a character in a count of newspaper text | No list uses it |
 | `<stroke_count>` | Number of strokes of a character | No page shows it, and no list uses it for its order |
 | `<grade>` | School list that holds a character: the year of elementary school, the other Jōyō kanji, or the kanji for names | No page shows it |
@@ -972,7 +990,7 @@ Stage 12 writes a new file and replaces `content.db` only after all checks pass.
 leaves the previous `content.db` unchanged.
 
 1. Open `content.db.tmp` in the output directory.
-2. Create the 26 tables and the indexes with the statements of `jpdag::schema`.
+2. Create the 27 tables and the indexes with the statements of `jpdag::schema`.
 3. Set `PRAGMA user_version` to `SCHEMA_VERSION`.
 4. Insert all rows in 1 transaction.
 5. Run `PRAGMA foreign_key_check`.
@@ -1012,6 +1030,7 @@ report shows what the sources gave and what the pipeline discarded:
 - each character with no KANJIDIC2 entry, in 3 lists: the kanji of a word, the mutants, and the
   other components
 - each character with a KANJIDIC2 entry and no English meaning
+- number of characters with a nanori
 - number of JmdictFurigana lines, and the number of lines that are not a written form and a
   reading of 1 word
 - number of parts of 1 kanji whose kana are none of its KANJIDIC2 readings
@@ -1064,6 +1083,7 @@ cargo test -p ingest --test build_checks -- --ignored
 | `sources_have_versions` | `source` holds JMdict, KanjiVG, Kanji alive, KANJIDIC2, JmdictFurigana, Kanjium, Jiten, and Tatoeba, and the rows of all but Kanji alive have a version |
 | `cards_have_ranks_by_their_readings` | 日本＝にほん and 一人＝ひとり are in the top 1,000, ahead of 日本＝にっぽん and far ahead of 一人＝いちにん; 言う＝いう is ahead of 言う＝ゆう; 一度＝いちど is far ahead of 一度＝ひとたび; きれい in kana is ahead of 綺麗; and no search-only form has a card |
 | `kanji_have_frequency_ranks` | 人, 日, and 一 are in the top 20, 道 has a better rank than 径, and 2,500 or more kanji have a rank |
+| `kanji_have_their_nanori_apart` | 信 has the nanori のぶ, which is not 1 of its readings |
 | `golden_character_details_exist` | 語 has the meanings word, speech, and language in that order, the on reading ゴ, and the kun readings かた.る and かた.らう |
 | `mutants_keep_their_radical_meanings` | 氵 has the meaning water, and ⻞, which has no KANJIDIC2 entry, has no meaning and no reading |
 | `readings_have_word_counts` | More words use ゴ of 語 than かた.る, かた.る has a count, and ガク of 学 has a count of 100 or more |
@@ -1204,7 +1224,7 @@ Each row gives the name of the test function of the case.
 | `other_reading_types_are_discarded` | Readings of the types `pinyin`, `korean_r`, `korean_h`, and `vietnam` | No readings |
 | `meanings_of_other_languages_are_discarded` | A `<meaning>` with `m_lang="fr"` between 2 English meanings | 2 English meanings, with the positions 1 and 2 |
 | `entry_without_readings_and_meanings` | An entry with a `<literal>` only | No readings and no meanings |
-| `nanori_is_discarded` | An entry with a `<nanori>` | No reading from the `<nanori>` |
+| `nanori_are_kept_apart_from_the_readings` | An entry of 生 with the on reading セイ and the nanori あさ and いく | 1 reading, セイ, and the nanori あさ and いく, as 2 `character_nanori` rows |
 | `character_outside_the_set_is_ignored` | An entry whose literal is not in the character set | No entry, and the build report counts it |
 | `literal_is_not_normalized` | Entry of U+FA19, a compatibility ideograph, with 神 in the set | No entry for U+FA19, and no details for 神 from it |
 | `entry_of_a_supplementary_plane` | Entry of 𠮟 (U+20B9F) | Details of U+20B9F |
@@ -1298,7 +1318,7 @@ Each row gives the name of the test function of the case.
 
 | Test | Input | Expected result |
 | --- | --- | --- |
-| `empty_build_creates_the_schema` | A build with no rows | 26 tables and the indexes of section 5. `PRAGMA user_version` equals `SCHEMA_VERSION`. |
+| `empty_build_creates_the_schema` | A build with no rows | 27 tables and the indexes of section 5. `PRAGMA user_version` equals `SCHEMA_VERSION`. |
 | `rows_round_trip` | A small set of rows | Same rows in each table |
 | `foreign_key_violation_fails_the_build` | A `written_form_kanji` row whose `kanji_id` has no `character` row | Build fails, and no `content.db` exists |
 | `failed_build_keeps_the_previous_db` | A failure after the insert, with a previous `content.db` | Previous `content.db` is unchanged, and no `content.db.tmp` exists |
@@ -1307,7 +1327,7 @@ Each row gives the name of the test function of the case.
 
 | Test | Input | Expected result |
 | --- | --- | --- |
-| `fixture_rows_equal_expected` | Fixture sources in `tests/fixtures/` | Rows of the 25 tables equal the rows in `tests/fixtures/expected.tsv` |
+| `fixture_rows_equal_expected` | Fixture sources in `tests/fixtures/` | Rows of the 27 tables equal the rows in `tests/fixtures/expected.tsv` |
 | `two_runs_give_the_same_rows` | 2 runs on the same fixtures | Same rows in each table |
 | `report_counts_match_the_fixtures` | Fixture sources | Counts in the build report that match the fixtures |
 
@@ -1321,7 +1341,8 @@ The fixtures hold:
 - 1 KanjiVG entry with the direct component ⻞
 - 1 kanji of a word with no KanjiVG entry
 - KANJIDIC2 entries of 語, 吾, and 休, 1 entry of a character that is not in the character set, and
-  1 entry of a compatibility ideograph. The other characters of the fixtures have no entry.
+  1 entry of a compatibility ideograph. The other characters of the fixtures have no entry. 吾 has
+  2 nanori.
 - JmdictFurigana lines for the JMdict entries 語る, 語り, 休み, and 吾人, and 1 line, 語学, that is
   not a word of the fixtures
 - Kanjium lines for the readings of 一寸 and 鳥渡 (one with the parts of speech 副 and 感), a line

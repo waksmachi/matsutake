@@ -339,6 +339,7 @@ mod tests {
                         .map(|&(kind, text)| (kind, text.to_owned()))
                         .collect(),
                     meanings: Vec::new(),
+                    nanori: Vec::new(),
                 },
             );
         }

@@ -1,7 +1,7 @@
 //! Schema of `content.db`.
 
 /// Value of `PRAGMA user_version` in a `content.db` with the tables of [`CREATE_TABLES`].
-pub const SCHEMA_VERSION: i32 = 9;
+pub const SCHEMA_VERSION: i32 = 10;
 
 /// The last frequency rank that orders words. Many words past it share a rank, because they occur
 /// a few times each in the dramas of Jiten, so their ranks are noise: lists treat them as 1 band of
@@ -38,6 +38,13 @@ CREATE TABLE character_reading (
   word_count   INTEGER NOT NULL,                            -- words that use the reading
   common_word_count INTEGER NOT NULL,                       -- of those, the words with a rank
                                                             -- up to COMMON_RANK
+  PRIMARY KEY (character_id, position)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE character_nanori (                             -- readings that occur only in names
+  character_id INTEGER NOT NULL REFERENCES character(id),
+  position     INTEGER NOT NULL,
+  text         TEXT NOT NULL,
   PRIMARY KEY (character_id, position)
 ) STRICT, WITHOUT ROWID;
 

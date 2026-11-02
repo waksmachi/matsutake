@@ -211,6 +211,7 @@ fn run(args: &Args) -> Result<String> {
         characters: set.characters.iter().map(|&c| c as u32).collect(),
         character_meanings: kanjidic.meaning_rows(),
         character_readings,
+        character_nanori: kanjidic.nanori_rows(),
         character_components: set.character_components.iter().map(pair).collect(),
         mutants: set.mutants.iter().map(pair).collect(),
         furigana: std::mem::take(&mut furigana.rows),
@@ -446,6 +447,9 @@ fn report_kanjidic(r: &mut String, findings: &Findings) {
             let _ = writeln!(r, "  {}", describe(c));
         }
     }
+
+    let nanori = entries.values().filter(|e| !e.nanori.is_empty()).count();
+    let _ = writeln!(r, "\nCharacters with a name reading (<nanori>): {nanori}");
 
     let no_meaning: Vec<char> = entries
         .iter()

@@ -18,7 +18,7 @@ pub struct Source {
     pub attribution: &'static str,
 }
 
-/// Rows of the 26 tables. Each character is a code point.
+/// Rows of the 27 tables. Each character is a code point.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Rows {
     /// Rows of `word`, the entry tables, and the tag tables.
@@ -30,6 +30,8 @@ pub struct Rows {
     pub character_meanings: Vec<(u32, u32, String)>,
     /// Each row as (character_id, position, type, text, word_count, common_word_count).
     pub character_readings: Vec<(u32, u32, &'static str, String, u32, u32)>,
+    /// Each row as (character_id, position, text).
+    pub character_nanori: Vec<(u32, u32, String)>,
     /// Each row as (character_id, component_id).
     pub character_components: Vec<(u32, u32)>,
     /// Each row as (mutant_id, base_id).
@@ -53,13 +55,14 @@ pub struct Rows {
 
 impl Rows {
     /// Number of rows in each table, in schema order.
-    pub fn counts(&self) -> [(&'static str, usize); 26] {
+    pub fn counts(&self) -> [(&'static str, usize); 27] {
         let e = &self.entries;
         [
             ("word", e.words.len()),
             ("character", self.characters.len()),
             ("character_meaning", self.character_meanings.len()),
             ("character_reading", self.character_readings.len()),
+            ("character_nanori", self.character_nanori.len()),
             ("character_component", self.character_components.len()),
             ("written_form_kanji", self.written_form_kanji.len()),
             ("mutant", self.mutants.len()),
@@ -144,6 +147,10 @@ fn insert_rows(tx: &Transaction, rows: &Rows) -> Result<()> {
             word_count,
             common
         ])?;
+    }
+    let mut insert = tx.prepare("INSERT INTO character_nanori VALUES (?1, ?2, ?3)")?;
+    for (character_id, position, text) in &rows.character_nanori {
+        insert.execute(params![character_id, position, text])?;
     }
     let mut insert = tx.prepare("INSERT INTO written_form VALUES (?1, ?2, ?3, ?4)")?;
     for k in &e.written_forms {
@@ -331,6 +338,7 @@ mod tests {
                 (0x4F11, 1, "on", "キュウ".into(), 3, 2),
                 (0x4F11, 2, "kun", "やす.む".into(), 1, 0),
             ],
+            character_nanori: vec![(0x4F11, 1, "よし".into())],
             character_components: vec![(0x4F11, 0x4EBB), (0x4F11, 0x6728)],
             mutants: vec![(0x4EBB, 0x4EBA)],
             furigana: vec![(1, 1, 1, 0, 1, "やす".into())],
@@ -355,7 +363,7 @@ mod tests {
         write(&dir, &Rows::default()).unwrap();
         let conn = Connection::open(dir.join("content.db")).unwrap();
         let tables = names(&conn, "table");
-        assert_eq!(tables.len(), 26, "{tables:?}");
+        assert_eq!(tables.len(), 27, "{tables:?}");
         assert_eq!(names(&conn, "index").len(), 9);
         assert_eq!(columns(&conn, "mutant"), ["mutant_id", "base_id"]);
         assert_eq!(
@@ -407,6 +415,10 @@ mod tests {
                 "SELECT type FROM character_reading ORDER BY position"
             ),
             ["on", "kun"]
+        );
+        assert_eq!(
+            strings(&conn, "SELECT text FROM character_nanori"),
+            ["よし"]
         );
         assert_eq!(strings(&conn, "SELECT version FROM source"), ["2026-09-28"]);
     }
