@@ -4,7 +4,7 @@
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 
-use super::{CardKey, Error, User};
+use super::{CardKey, Error, Now, User};
 
 /// The built-in decks: the first cards by rank, as (source_id, name, number of cards).
 const BUILTIN: [(&str, &str, u32); 2] = [
@@ -82,6 +82,62 @@ pub(super) fn add_builtin_decks(conn: &rusqlite::Connection) -> Result<(), Error
     Ok(())
 }
 
+/// Where a card of a deck is in learning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardProgress {
+    /// The user has not studied it.
+    New,
+    /// In its first steps, or relearning.
+    Learning,
+    /// A review card with an interval under 21 days.
+    Young,
+    /// A review card with an interval of 21 days or more.
+    Mature,
+    /// Marked known.
+    Known,
+}
+
+/// The interval from which a review card is mature, in seconds: 21 days.
+const MATURE: i64 = 21 * 86_400;
+
+/// A card of a deck, for the grid of the deck.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeckCard {
+    pub key: CardKey,
+    pub rank: Option<u32>,
+    pub progress: CardProgress,
+    /// The chance that the user recalls the card now, for a card the user studies.
+    pub retrievability: Option<f32>,
+}
+
+/// The cards of a deck by their progress, and the reviews due today.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DeckStats {
+    pub new: u32,
+    pub learning: u32,
+    pub young: u32,
+    pub mature: u32,
+    pub known: u32,
+    /// The cards of the deck due before the next day.
+    pub due_today: u32,
+    /// The mean chance that the user recalls the cards of the deck that they study, or `None` if
+    /// they study none.
+    pub retrievability: Option<f32>,
+}
+
+#[derive(Deserialize)]
+struct ItemRow {
+    word_id: u32,
+    spelling: String,
+    reading: String,
+    rank: Option<u32>,
+    state: Option<String>,
+    due: Option<i64>,
+    last_review: Option<i64>,
+    stability: Option<f64>,
+    known: bool,
+}
+
 #[derive(Deserialize)]
 struct DeckRow {
     id: i64,
@@ -116,11 +172,11 @@ impl DeckRow {
         )
     }
 
-    /// The SQL of the order of the cards of [`DeckRow::items`].
+    /// The SQL of the order of the cards of [`DeckRow::items`], whose rows the query calls `i`.
     fn order(&self) -> &'static str {
         match self.card_order {
-            CardOrder::Natural => "position",
-            CardOrder::Frequency => "rank IS NULL, rank, position",
+            CardOrder::Natural => "i.position",
+            CardOrder::Frequency => "i.rank IS NULL, i.rank, i.position",
         }
     }
 }
@@ -250,5 +306,191 @@ impl User {
             &format!("SELECT count(*) FROM ({union}) i WHERE {UNSEEN}"),
             [],
         )
+    }
+}
+
+impl User {
+    fn deck_row(&self, deck: i64) -> Result<DeckRow, Error> {
+        self.row(
+            "SELECT id, source, source_id, card_order FROM deck WHERE id = ?1",
+            [deck],
+        )?
+        .ok_or(Error::NoDeck(deck))
+    }
+
+    /// The deck `deck`, if the user made it.
+    fn own_deck(&self, deck: i64) -> Result<DeckRow, Error> {
+        let row = self.deck_row(deck)?;
+        if row.source != DeckSource::App {
+            return Err(Error::NotOwnDeck(deck));
+        }
+        Ok(row)
+    }
+
+    /// Makes an empty deck named `name`, out of focus, and gives its id.
+    pub fn create_deck(&mut self, name: &str) -> Result<i64, Error> {
+        self.conn.execute(
+            "INSERT INTO deck (name, source, card_order) VALUES (?1, 'app', 'natural')",
+            [name],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Renames a deck that the user made.
+    pub fn rename_deck(&mut self, deck: i64, name: &str) -> Result<(), Error> {
+        self.own_deck(deck)?;
+        self.conn.execute(
+            "UPDATE deck SET name = ?2 WHERE id = ?1",
+            params![deck, name],
+        )?;
+        Ok(())
+    }
+
+    /// Deletes a deck that the user made. Its cards keep their reviews.
+    pub fn delete_deck(&mut self, deck: i64) -> Result<(), Error> {
+        self.own_deck(deck)?;
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM deck WHERE id = ?1", [deck])?;
+        // The decks after it in focus move up.
+        let decks: Vec<i64> = {
+            let mut statement = tx.prepare("SELECT deck_id FROM focus ORDER BY priority")?;
+            let rows = statement.query_map([], |r| r.get(0))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        tx.execute("DELETE FROM focus", [])?;
+        for (priority, deck) in (1..).zip(decks) {
+            tx.execute(
+                "INSERT INTO focus (deck_id, priority) VALUES (?1, ?2)",
+                [deck, priority],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Adds the card `key` at the end of a deck that the user made. Gives `false` if the deck has
+    /// it already.
+    pub fn add_to_deck(&mut self, deck: i64, key: &CardKey) -> Result<bool, Error> {
+        self.own_deck(deck)?;
+        let has = self.count(
+            "SELECT count(*) FROM deck_item
+             WHERE deck_id = ?1 AND word_id = ?2 AND spelling = ?3 AND reading = ?4",
+            params![deck, key.word_id, key.spelling, key.reading],
+        )? > 0;
+        if has {
+            return Ok(false);
+        }
+        let text = if key.spelling == key.reading {
+            key.spelling.clone()
+        } else {
+            format!("{}＝{}", key.spelling, key.reading)
+        };
+        self.conn.execute(
+            "INSERT INTO deck_item (deck_id, position, word_id, spelling, reading, text)
+             VALUES (?1, (SELECT coalesce(max(position), 0) + 1 FROM deck_item WHERE deck_id = ?1),
+               ?2, ?3, ?4, ?5)",
+            params![deck, key.word_id, key.spelling, key.reading, text],
+        )?;
+        Ok(true)
+    }
+
+    /// Removes the card `key` from a deck that the user made. The card keeps its reviews.
+    pub fn remove_from_deck(&mut self, deck: i64, key: &CardKey) -> Result<(), Error> {
+        self.own_deck(deck)?;
+        self.conn.execute(
+            "DELETE FROM deck_item
+             WHERE deck_id = ?1 AND word_id = ?2 AND spelling = ?3 AND reading = ?4",
+            params![deck, key.word_id, key.spelling, key.reading],
+        )?;
+        Ok(())
+    }
+
+    /// The cards of a deck, in the order that it introduces them, with their progress.
+    pub fn deck_cards(&self, deck: i64, now: Now) -> Result<Vec<DeckCard>, Error> {
+        let row = self.deck_row(deck)?;
+        let items: Vec<ItemRow> = self.rows(
+            &format!(
+                "SELECT i.word_id, i.spelling, i.reading, i.rank, c.state, c.due, c.last_review,
+                   c.stability,
+                   EXISTS (SELECT 1 FROM mark m WHERE m.word_id = i.word_id
+                           AND m.spelling = i.spelling AND m.reading = i.reading) AS known
+                 FROM ({}) i
+                 LEFT JOIN card c ON c.word_id = i.word_id AND c.spelling = i.spelling
+                   AND c.reading = i.reading
+                 ORDER BY {}",
+                row.items(),
+                row.order()
+            ),
+            [],
+        )?;
+        Ok(items
+            .into_iter()
+            .map(|item| {
+                let progress = match (
+                    item.known,
+                    item.state.as_deref(),
+                    item.due,
+                    item.last_review,
+                ) {
+                    (true, _, _, _) => CardProgress::Known,
+                    (false, None, _, _) => CardProgress::New,
+                    (false, Some("review"), Some(due), Some(last)) if due - last >= MATURE => {
+                        CardProgress::Mature
+                    }
+                    (false, Some("review"), _, _) => CardProgress::Young,
+                    (false, Some(_), _, _) => CardProgress::Learning,
+                };
+                let studied = !matches!(progress, CardProgress::New | CardProgress::Known);
+                let retrievability = match (studied, item.stability, item.last_review) {
+                    (true, Some(stability), Some(last)) => {
+                        Some(self.retrievability(stability, last, now))
+                    }
+                    _ => None,
+                };
+                DeckCard {
+                    key: CardKey::new(item.word_id, &item.spelling, &item.reading),
+                    rank: item.rank,
+                    progress,
+                    retrievability,
+                }
+            })
+            .collect())
+    }
+
+    /// The cards of a deck by their progress, the reviews due today, and the mean chance of
+    /// recall of the cards that the user studies.
+    pub fn deck_stats(&self, deck: i64, now: Now) -> Result<DeckStats, Error> {
+        let cards = self.deck_cards(deck, now)?;
+        let clock = self.clock(now);
+        let tomorrow = clock.start(clock.day(now.time) + 1);
+        let mut stats = DeckStats::default();
+        let mut sum = 0.0;
+        let mut studied = 0;
+        for card in &cards {
+            match card.progress {
+                CardProgress::New => stats.new += 1,
+                CardProgress::Learning => stats.learning += 1,
+                CardProgress::Young => stats.young += 1,
+                CardProgress::Mature => stats.mature += 1,
+                CardProgress::Known => stats.known += 1,
+            }
+            if let Some(r) = card.retrievability {
+                sum += r;
+                studied += 1;
+            }
+        }
+        stats.due_today = self.count(
+            &format!(
+                "SELECT count(*) FROM ({}) i
+                 JOIN card ON card.word_id = i.word_id AND card.spelling = i.spelling
+                   AND card.reading = i.reading
+                 WHERE card.due < ?1 AND {}",
+                self.deck_row(deck)?.items(),
+                super::queue::NOT_KNOWN
+            ),
+            [tomorrow],
+        )?;
+        stats.retrievability = (studied > 0).then(|| sum / studied as f32);
+        Ok(stats)
     }
 }

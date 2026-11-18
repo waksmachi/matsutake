@@ -11,17 +11,21 @@ use serde::{Deserialize, Serialize};
 use crate::schema::SCHEMA_VERSION;
 
 mod deck;
+mod known;
 mod migrations;
 mod queue;
 mod schedule;
 mod stats;
+mod status;
 #[cfg(test)]
 mod tests;
 
-pub use deck::{CardOrder, Deck, DeckSource};
+pub use deck::{CardOrder, CardProgress, Deck, DeckCard, DeckSource, DeckStats};
+pub use known::BASICS;
 pub use queue::{QueueCounts, ReviewCard};
 pub use schedule::{Rating, State};
 pub use stats::ReviewDays;
+pub use status::{CardStatus, ReviewEntry};
 
 /// Number of prepared statements that the connection keeps.
 const STATEMENT_CACHE: usize = 32;
@@ -44,6 +48,8 @@ pub enum Error {
     Setting { key: String, value: String },
     #[error("no deck has the id {0}")]
     NoDeck(i64),
+    #[error("the deck {0} is not one the user made")]
+    NotOwnDeck(i64),
     #[error("cannot read the card of a review: {0}")]
     Json(#[from] serde_json::Error),
 }
@@ -122,6 +128,8 @@ pub struct Settings {
     pub rollover_hour: u32,
     /// The 21 parameters of FSRS-6, or none for the defaults.
     pub fsrs_parameters: Vec<f32>,
+    /// Whether the basics ([`BASICS`]) are marked known.
+    pub skip_basics: bool,
 }
 
 impl Default for Settings {
@@ -134,12 +142,13 @@ impl Default for Settings {
             relearning_steps: vec![600],
             rollover_hour: 4,
             fsrs_parameters: Vec::new(),
+            skip_basics: false,
         }
     }
 }
 
 /// The keys of the `setting` table.
-pub const SETTING_KEYS: [&str; 7] = [
+pub const SETTING_KEYS: [&str; 8] = [
     "new_per_day",
     "review_limit",
     "desired_retention",
@@ -147,6 +156,7 @@ pub const SETTING_KEYS: [&str; 7] = [
     "relearning_steps",
     "rollover_hour",
     "fsrs_parameters",
+    "skip_basics",
 ];
 
 impl Settings {
@@ -178,6 +188,13 @@ impl Settings {
                     return Err(bad());
                 }
                 self.rollover_hour = hour;
+            }
+            "skip_basics" => {
+                self.skip_basics = match value {
+                    "1" | "true" => true,
+                    "0" | "false" => false,
+                    _ => return Err(bad()),
+                }
             }
             "fsrs_parameters" => {
                 let parameters: Vec<f32> = list(value).ok_or_else(bad)?;
@@ -231,7 +248,11 @@ impl User {
             [key, value],
         )?;
         self.fsrs = fsrs::FSRS::new(&settings.fsrs_parameters)?;
+        let basics = settings.skip_basics;
         self.settings = settings;
+        if key == "skip_basics" {
+            self.apply_basics(basics)?;
+        }
         Ok(())
     }
 

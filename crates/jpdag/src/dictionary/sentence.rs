@@ -2,18 +2,26 @@
 //! as `Docs/bundle-design.md` gives them. Each bundle keeps its own tables in its own schema, so a
 //! query runs once in each bundle, and the results merge.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::Deserialize;
 
-use super::{Dictionary, Error, FuriganaPart, WordSummary, sql_count};
+use super::{Dictionary, Error, FuriganaPart, WordSummary, sql_count, word_rank};
 use crate::kana::is_kana;
 use crate::schema::{BUNDLE_APPLICATION_ID, BUNDLE_SCHEMA_VERSION};
 
 /// The most bundles that a dictionary attaches. SQLite attaches 10 databases at most.
 pub const MAX_BUNDLES: usize = 10;
+
+/// How many times the cost of the card's own word the unseen words of a sentence can cost, for
+/// [`Dictionary::card_sentence`] to choose it.
+pub const SENTENCE_BUDGET: f64 = 2.0;
+
+/// The rank that an unseen word with no rank costs as, in [`Dictionary::card_sentence`]: past the
+/// last rank, which is about 160,000.
+const UNRANKED: u32 = 200_000;
 
 /// How many of the shortest sentences of a word each bundle gives to choose the sentence of a
 /// card from.
@@ -307,17 +315,89 @@ impl Dictionary {
     }
 
     /// A sentence of the word `word_id` that has the spelling `spelling` of a card, or `None` if
-    /// the bundles have none. The sentence covers the spelling at `word_start..word_end`. The
-    /// choice prefers a sentence that is not in `avoid`, as (bundle, sentence id), then 1 that a
-    /// person marked as a good example of the word, then `seed` chooses among the shortest.
+    /// the bundles have none. The sentence covers the spelling at `word_start..word_end`.
+    ///
+    /// `seed` chooses among the sentences that are not in `avoid`, as (bundle, sentence id), and
+    /// whose cost is within the budget: [`SENTENCE_BUDGET`] times the cost of the card's word.
+    /// A rare word has a bigger budget than a common one, as it has fewer sentences. If no sentence
+    /// is within the budget, the choice is among the cheapest, with the ones that a person marked
+    /// as good examples of the word first. If every sentence is in `avoid`, they all are in the
+    /// choice.
+    ///
+    /// The cost of a sentence is that of its other words that the user has not seen: `familiar`
+    /// holds the entries that the user has a card of or marked known. A word costs
+    /// [`word_cost`] of its rank, so 1 rare word costs more than 1 common one, and each unseen
+    /// word adds to it. With no `familiar`, every sentence costs nothing.
     pub fn card_sentence(
         &self,
         word_id: u32,
         spelling: &str,
         avoid: &[(String, i64)],
+        familiar: Option<&HashSet<u32>>,
         seed: u64,
     ) -> Result<Option<Sentence>, Error> {
-        let mut found = Vec::new();
+        let ranked = self.ranked_card_sentences(word_id, spelling, avoid, familiar, seed)?;
+        let Some((_, first, cheapest)) = ranked.first() else {
+            return Ok(None);
+        };
+        let budget = SENTENCE_BUDGET * self.word_cost_of(word_id)?;
+        // The ranked sentences sort by cost, so the ones within the budget come first. Else the
+        // cheapest come first, and the ones marked good first among them.
+        let within = ranked.iter().filter(|(_, _, cost)| *cost <= budget).count();
+        let choices = if within > 0 {
+            within
+        } else {
+            let (cheapest, checked) = (*cheapest, first.checked);
+            ranked
+                .iter()
+                .take_while(|(_, row, cost)| *cost == cheapest && row.checked == checked)
+                .count()
+        };
+        let (bundle, row, _) = ranked
+            .into_iter()
+            .nth((seed % choices as u64) as usize)
+            .expect("the choice is among the ranked sentences");
+        Ok(Some(self.build(bundle, row, &mut HashMap::new())?))
+    }
+
+    /// The sentences of a card, as [`Dictionary::card_sentence`] orders them, each as its
+    /// sentence id and its cost.
+    #[cfg(test)]
+    pub(crate) fn card_sentence_costs(
+        &self,
+        word_id: u32,
+        spelling: &str,
+        avoid: &[(String, i64)],
+        familiar: Option<&HashSet<u32>>,
+        seed: u64,
+    ) -> Result<Vec<(i64, f64)>, Error> {
+        Ok(self
+            .ranked_card_sentences(word_id, spelling, avoid, familiar, seed)?
+            .into_iter()
+            .map(|(_, row, cost)| (row.id, cost))
+            .collect())
+    }
+
+    /// The cost of the word `word_id`, from its rank.
+    fn word_cost_of(&self, word_id: u32) -> Result<f64, Error> {
+        let rank: Option<(Option<u32>,)> =
+            self.row(&format!("SELECT {}", word_rank("?1")), [word_id])?;
+        Ok(word_cost(rank.and_then(|(rank,)| rank)))
+    }
+
+    /// The sentences of a card that are not in `avoid` (or all of them, if every one is), sorted
+    /// by their cost, then with the ones that a person marked as good examples first, then in an
+    /// order that `seed` gives. Each has its bundle and its cost, and the span of the spelling as
+    /// its word.
+    fn ranked_card_sentences(
+        &self,
+        word_id: u32,
+        spelling: &str,
+        avoid: &[(String, i64)],
+        familiar: Option<&HashSet<u32>>,
+        seed: u64,
+    ) -> Result<Vec<(&Attached, SentenceRow, f64)>, Error> {
+        let mut found: Vec<(&Attached, SentenceRow)> = Vec::new();
         for bundle in &self.bundles {
             let s = &bundle.schema;
             let rows: Vec<SentenceRow> = self.rows(
@@ -331,43 +411,69 @@ impl Dictionary {
                 (word_id, sql_count(CARD_SENTENCES)),
             )?;
             for row in rows {
-                let duplicate = found.iter().any(|(b, r, _): &(&Attached, SentenceRow, _)| {
-                    b.schema == *s && r.id == row.id
-                });
+                let duplicate = found.iter().any(|(b, r)| b.schema == *s && r.id == row.id);
                 if duplicate {
                     continue;
                 }
-                if let Some(span) = spelling_span(&row.text, row.start, row.end, spelling) {
-                    found.push((bundle, row, span));
+                if let Some((start, end)) = spelling_span(&row.text, row.start, row.end, spelling) {
+                    let row = SentenceRow {
+                        start: Some(start),
+                        end: Some(end),
+                        ..row
+                    };
+                    found.push((bundle, row));
                 }
             }
         }
-        let fresh: Vec<_> = found
-            .iter()
-            .filter(|(b, row, _)| !avoid.iter().any(|(id, s)| *id == b.info.id && *s == row.id))
-            .collect();
-        let pool = if fresh.is_empty() {
-            found.iter().collect()
-        } else {
-            fresh
+        let is_fresh = |(b, row): &(&Attached, SentenceRow)| {
+            !avoid.iter().any(|(id, s)| *id == b.info.id && *s == row.id)
         };
-        let checked: Vec<_> = pool
-            .iter()
-            .copied()
-            .filter(|(_, row, _)| row.checked)
-            .collect();
-        let pool = if checked.is_empty() { pool } else { checked };
-        if pool.is_empty() {
-            return Ok(None);
+        if found.iter().any(is_fresh) {
+            found.retain(is_fresh);
         }
-        let index = (seed % pool.len() as u64) as usize;
-        let &&(bundle, ref row, (start, end)) = &pool[index];
-        let row = SentenceRow {
-            start: Some(start),
-            end: Some(end),
-            ..row.clone()
-        };
-        Ok(Some(self.build(bundle, row, &mut HashMap::new())?))
+        let mut ranked = Vec::with_capacity(found.len());
+        for (bundle, row) in found {
+            let cost = match familiar {
+                Some(familiar) => self.cost(bundle, row.id, word_id, familiar)?,
+                None => 0.0,
+            };
+            let order = mix(seed ^ mix(row.id as u64));
+            ranked.push((bundle, row, cost, order));
+        }
+        ranked.sort_by(|a, b| {
+            a.2.total_cmp(&b.2)
+                .then(b.1.checked.cmp(&a.1.checked))
+                .then(a.3.cmp(&b.3))
+        });
+        Ok(ranked
+            .into_iter()
+            .map(|(bundle, row, cost, _)| (bundle, row, cost))
+            .collect())
+    }
+
+    /// The cost of the sentence `id` of `bundle` for a card of the word `word_id`, as
+    /// [`Dictionary::card_sentence`] gives it.
+    fn cost(
+        &self,
+        bundle: &Attached,
+        id: i64,
+        word_id: u32,
+        familiar: &HashSet<u32>,
+    ) -> Result<f64, Error> {
+        let s = &bundle.schema;
+        let words: Vec<(u32, Option<u32>)> = self.rows(
+            &format!(
+                "SELECT DISTINCT w.word_id, {} FROM {s}.sentence_word w
+                 WHERE w.sentence_id = ?1 AND w.word_id != ?2",
+                word_rank("w.word_id")
+            ),
+            (id, word_id),
+        )?;
+        Ok(words
+            .iter()
+            .filter(|(word, _)| !familiar.contains(word))
+            .map(|(_, rank)| word_cost(*rank))
+            .sum())
     }
 
     /// The sentence of `row` in `bundle`, with its furigana, its translations, and its words.
@@ -446,4 +552,19 @@ impl Dictionary {
             words,
         })
     }
+}
+
+/// The cost of a word of rank `rank` in a sentence, for [`Dictionary::card_sentence`]:
+/// log2(rank + 1). Rank 100 costs about 6.7, and rank 20,000 about 14.3. A word with no rank
+/// costs as rank [`UNRANKED`].
+pub fn word_cost(rank: Option<u32>) -> f64 {
+    f64::from(rank.unwrap_or(UNRANKED)).ln_1p() / std::f64::consts::LN_2
+}
+
+/// Mixes the bits of `x` (splitmix64), for an order of sentences that a seed gives.
+fn mix(x: u64) -> u64 {
+    let mut z = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
 }

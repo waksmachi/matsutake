@@ -88,8 +88,24 @@ CREATE TABLE setting (
 ) STRICT;
 ";
 
+/// Known is the only mark, and a mark says who set it: the user, or the setting `skip_basics`. No
+/// build set a mark before, so the old table is empty.
+const V2: &str = "
+DROP TABLE mark;
+
+CREATE TABLE mark (                                   -- the cards the user knows
+  word_id      INTEGER NOT NULL,
+  spelling     TEXT NOT NULL,
+  reading      TEXT NOT NULL,
+  source       TEXT NOT NULL CHECK (source IN ('user', 'basics')),
+                                                      -- the user, or the setting skip_basics
+  marked_at    INTEGER NOT NULL,
+  PRIMARY KEY (word_id, spelling, reading)
+) STRICT, WITHOUT ROWID;
+";
+
 pub(super) fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(V1)])
+    Migrations::new(vec![M::up(V1), M::up(V2)])
 }
 
 #[cfg(test)]

@@ -86,6 +86,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CardState dco_decode_box_autoadd_card_state(dynamic raw);
 
   @protected
+  double dco_decode_box_autoadd_f_32(dynamic raw);
+
+  @protected
+  double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -113,7 +119,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CardOrder dco_decode_card_order(dynamic raw);
 
   @protected
+  CardProgress dco_decode_card_progress(dynamic raw);
+
+  @protected
   CardState dco_decode_card_state(dynamic raw);
+
+  @protected
+  CardStatus dco_decode_card_status(dynamic raw);
 
   @protected
   CharacterLink dco_decode_character_link(dynamic raw);
@@ -125,10 +137,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Deck dco_decode_deck(dynamic raw);
 
   @protected
+  DeckCard dco_decode_deck_card(dynamic raw);
+
+  @protected
   DeckSource dco_decode_deck_source(dynamic raw);
 
   @protected
+  DeckStats dco_decode_deck_stats(dynamic raw);
+
+  @protected
   double dco_decode_f_32(dynamic raw);
+
+  @protected
+  double dco_decode_f_64(dynamic raw);
 
   @protected
   Form dco_decode_form(dynamic raw);
@@ -167,6 +188,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BundleInfo> dco_decode_list_bundle_info(dynamic raw);
 
   @protected
+  List<CardStatus> dco_decode_list_card_status(dynamic raw);
+
+  @protected
   List<CharacterLink> dco_decode_list_character_link(dynamic raw);
 
   @protected
@@ -174,6 +198,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Deck> dco_decode_list_deck(dynamic raw);
+
+  @protected
+  List<DeckCard> dco_decode_list_deck_card(dynamic raw);
 
   @protected
   List<Form> dco_decode_list_form(dynamic raw);
@@ -198,6 +225,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Reading> dco_decode_list_reading(dynamic raw);
+
+  @protected
+  List<ReviewEntry> dco_decode_list_review_entry(dynamic raw);
 
   @protected
   List<Sense> dco_decode_list_sense(dynamic raw);
@@ -233,6 +263,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CardState? dco_decode_opt_box_autoadd_card_state(dynamic raw);
 
   @protected
+  double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -264,6 +300,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewDays dco_decode_review_days(dynamic raw);
+
+  @protected
+  ReviewEntry dco_decode_review_entry(dynamic raw);
 
   @protected
   SearchResults dco_decode_search_results(dynamic raw);
@@ -362,6 +401,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CardState sse_decode_box_autoadd_card_state(SseDeserializer deserializer);
 
   @protected
+  double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -389,7 +434,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CardOrder sse_decode_card_order(SseDeserializer deserializer);
 
   @protected
+  CardProgress sse_decode_card_progress(SseDeserializer deserializer);
+
+  @protected
   CardState sse_decode_card_state(SseDeserializer deserializer);
+
+  @protected
+  CardStatus sse_decode_card_status(SseDeserializer deserializer);
 
   @protected
   CharacterLink sse_decode_character_link(SseDeserializer deserializer);
@@ -401,10 +452,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Deck sse_decode_deck(SseDeserializer deserializer);
 
   @protected
+  DeckCard sse_decode_deck_card(SseDeserializer deserializer);
+
+  @protected
   DeckSource sse_decode_deck_source(SseDeserializer deserializer);
 
   @protected
+  DeckStats sse_decode_deck_stats(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_32(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   Form sse_decode_form(SseDeserializer deserializer);
@@ -443,6 +503,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BundleInfo> sse_decode_list_bundle_info(SseDeserializer deserializer);
 
   @protected
+  List<CardStatus> sse_decode_list_card_status(SseDeserializer deserializer);
+
+  @protected
   List<CharacterLink> sse_decode_list_character_link(
     SseDeserializer deserializer,
   );
@@ -454,6 +517,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Deck> sse_decode_list_deck(SseDeserializer deserializer);
+
+  @protected
+  List<DeckCard> sse_decode_list_deck_card(SseDeserializer deserializer);
 
   @protected
   List<Form> sse_decode_list_form(SseDeserializer deserializer);
@@ -480,6 +546,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Reading> sse_decode_list_reading(SseDeserializer deserializer);
+
+  @protected
+  List<ReviewEntry> sse_decode_list_review_entry(SseDeserializer deserializer);
 
   @protected
   List<Sense> sse_decode_list_sense(SseDeserializer deserializer);
@@ -519,6 +588,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -552,6 +627,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewDays sse_decode_review_days(SseDeserializer deserializer);
+
+  @protected
+  ReviewEntry sse_decode_review_entry(SseDeserializer deserializer);
 
   @protected
   SearchResults sse_decode_search_results(SseDeserializer deserializer);
@@ -662,6 +740,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -695,7 +779,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_card_order(CardOrder self, SseSerializer serializer);
 
   @protected
+  void sse_encode_card_progress(CardProgress self, SseSerializer serializer);
+
+  @protected
   void sse_encode_card_state(CardState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_card_status(CardStatus self, SseSerializer serializer);
 
   @protected
   void sse_encode_character_link(CharacterLink self, SseSerializer serializer);
@@ -710,10 +800,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_deck(Deck self, SseSerializer serializer);
 
   @protected
+  void sse_encode_deck_card(DeckCard self, SseSerializer serializer);
+
+  @protected
   void sse_encode_deck_source(DeckSource self, SseSerializer serializer);
 
   @protected
+  void sse_encode_deck_stats(DeckStats self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_form(Form self, SseSerializer serializer);
@@ -755,6 +854,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_card_status(
+    List<CardStatus> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_character_link(
     List<CharacterLink> self,
     SseSerializer serializer,
@@ -768,6 +873,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_deck(List<Deck> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_deck_card(List<DeckCard> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_form(List<Form> self, SseSerializer serializer);
@@ -807,6 +915,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_reading(List<Reading> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_review_entry(
+    List<ReviewEntry> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_sense(List<Sense> self, SseSerializer serializer);
@@ -860,6 +974,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
     SseSerializer serializer,
@@ -900,6 +1020,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_review_days(ReviewDays self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_entry(ReviewEntry self, SseSerializer serializer);
 
   @protected
   void sse_encode_search_results(SearchResults self, SseSerializer serializer);

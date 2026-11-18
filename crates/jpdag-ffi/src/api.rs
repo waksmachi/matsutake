@@ -337,6 +337,8 @@ pub struct Settings {
     pub learning_steps: Vec<u32>,
     pub relearning_steps: Vec<u32>,
     pub rollover_hour: u32,
+    /// Whether the basics (は, が, を, …, だ, です) are marked known.
+    pub skip_basics: bool,
 }
 
 fn now(time: i64, utc_offset: i32) -> jpdag::user::Now {
@@ -406,6 +408,153 @@ pub fn review_days(user: &UserStore, time: i64, utc_offset: i32, days: u32) -> R
         first_day: found.first_day,
         today: found.today,
         counts: found.counts,
+    })
+}
+
+/// Marks a card known: it leaves review, and no deck introduces it.
+pub fn mark_known(user: &UserStore, key: CardKey) -> Result<()> {
+    Ok(user.lock().mark_known(&key.into())?)
+}
+
+/// Unmarks a card: it goes back to where it left off.
+pub fn unmark(user: &UserStore, key: CardKey) -> Result<()> {
+    Ok(user.lock().unmark(&key.into())?)
+}
+
+/// A card of a word, and what the user did with it.
+pub struct CardStatus {
+    pub key: CardKey,
+    pub rank: Option<u32>,
+    pub known: bool,
+    /// `None` for a card the user has not studied.
+    pub state: Option<CardState>,
+    pub due: Option<i64>,
+    pub interval_days: Option<f64>,
+    pub retrievability: Option<f32>,
+    pub reviews: Vec<ReviewEntry>,
+    pub in_dictionary: bool,
+}
+
+pub struct ReviewEntry {
+    pub reviewed_at: i64,
+    /// 1 Again, 2 Hard, 3 Good, or 4 Easy.
+    pub rating: u32,
+}
+
+/// The cards of a word, with their status.
+pub fn word_cards(
+    user: &UserStore,
+    word_id: u32,
+    time: i64,
+    utc_offset: i32,
+) -> Result<Vec<CardStatus>> {
+    let cards = user.lock().word_cards(word_id, now(time, utc_offset))?;
+    Ok(cards
+        .into_iter()
+        .map(|card| CardStatus {
+            key: card.key.into(),
+            rank: card.rank,
+            known: card.known,
+            state: card.state.map(CardState::from),
+            due: card.due,
+            interval_days: card.interval_days,
+            retrievability: card.retrievability,
+            reviews: card
+                .reviews
+                .into_iter()
+                .map(|r| ReviewEntry {
+                    reviewed_at: r.reviewed_at,
+                    rating: r.rating,
+                })
+                .collect(),
+            in_dictionary: card.in_dictionary,
+        })
+        .collect())
+}
+
+/// Makes an empty deck, and gives its id.
+pub fn create_deck(user: &UserStore, name: String) -> Result<i64> {
+    Ok(user.lock().create_deck(&name)?)
+}
+
+pub fn rename_deck(user: &UserStore, deck: i64, name: String) -> Result<()> {
+    Ok(user.lock().rename_deck(deck, &name)?)
+}
+
+pub fn delete_deck(user: &UserStore, deck: i64) -> Result<()> {
+    Ok(user.lock().delete_deck(deck)?)
+}
+
+/// Adds a card to a deck that the user made. Gives `false` if the deck has it already.
+pub fn add_to_deck(user: &UserStore, deck: i64, key: CardKey) -> Result<bool> {
+    Ok(user.lock().add_to_deck(deck, &key.into())?)
+}
+
+pub fn remove_from_deck(user: &UserStore, deck: i64, key: CardKey) -> Result<()> {
+    Ok(user.lock().remove_from_deck(deck, &key.into())?)
+}
+
+pub enum CardProgress {
+    New,
+    Learning,
+    Young,
+    Mature,
+    Known,
+}
+
+pub struct DeckCard {
+    pub key: CardKey,
+    pub rank: Option<u32>,
+    pub progress: CardProgress,
+    pub retrievability: Option<f32>,
+}
+
+pub struct DeckStats {
+    pub new_cards: u32,
+    pub learning: u32,
+    pub young: u32,
+    pub mature: u32,
+    pub known: u32,
+    pub due_today: u32,
+    pub retrievability: Option<f32>,
+}
+
+/// The cards of a deck, in the order that it introduces them.
+pub fn deck_cards(
+    user: &UserStore,
+    deck: i64,
+    time: i64,
+    utc_offset: i32,
+) -> Result<Vec<DeckCard>> {
+    let cards = user.lock().deck_cards(deck, now(time, utc_offset))?;
+    Ok(cards
+        .into_iter()
+        .map(|card| DeckCard {
+            key: card.key.into(),
+            rank: card.rank,
+            progress: match card.progress {
+                jpdag::user::CardProgress::New => CardProgress::New,
+                jpdag::user::CardProgress::Learning => CardProgress::Learning,
+                jpdag::user::CardProgress::Young => CardProgress::Young,
+                jpdag::user::CardProgress::Mature => CardProgress::Mature,
+                jpdag::user::CardProgress::Known => CardProgress::Known,
+            },
+            retrievability: card.retrievability,
+        })
+        .collect())
+}
+
+/// The cards of a deck by their progress, and the reviews due today.
+pub fn deck_stats(user: &UserStore, deck: i64, time: i64, utc_offset: i32) -> Result<DeckStats> {
+    let stats = user.lock().deck_stats(deck, now(time, utc_offset))?;
+    Ok(DeckStats {
+        new_cards: stats.new,
+        learning: stats.learning,
+        young: stats.young,
+        mature: stats.mature,
+        known: stats.known,
+        due_today: stats.due_today,
+        retrievability: stats.retrievability,
     })
 }
 
@@ -765,6 +914,7 @@ impl From<jpdag::user::Settings> for Settings {
             learning_steps: settings.learning_steps,
             relearning_steps: settings.relearning_steps,
             rollover_hour: settings.rollover_hour,
+            skip_basics: settings.skip_basics,
         }
     }
 }

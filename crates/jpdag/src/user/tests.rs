@@ -1,6 +1,7 @@
 //! Tests of the user's store. Each test builds a small `content.db`, a bundle, and a `user.db` in
 //! temporary files.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -63,7 +64,11 @@ const WORDS: &[(u32, &[&str], &[&str], &str)] = &[
     (2, &["鳥"], &["とり", "トリ"], "bird"),
     (3, &["一人", "独り"], &["ひとり"], "one person"),
     (4, &["行く"], &["いく"], "to go"),
+    (DOG, &["犬"], &["いぬ"], "dog"),
 ];
+
+/// A word with no rank, whose sentences have other words, to score them.
+const DOG: u32 = 6;
 
 const CARDS: &[(u32, &str, &str, u32)] = &[
     (4, "行く", "いく", 1),
@@ -144,6 +149,10 @@ fn bundle(path: &Path) {
         (12, "トリを見た。", 2, (0, 2)),
         (13, "あの鳥は青い。", 2, (2, 3)),
         (20, "一人で行った。", 4, (3, 5)),
+        (30, "犬と一人で行く。", DOG, (0, 1)),
+        (31, "日本の一人の犬。", DOG, (6, 7)),
+        (32, "犬で行く。", DOG, (0, 1)),
+        (33, "犬。", DOG, (0, 1)),
     ];
     for &(id, text, word_id, (start, end)) in sentences {
         conn.execute(
@@ -159,6 +168,21 @@ fn bundle(path: &Path) {
         conn.execute(
             "INSERT INTO sentence_word VALUES (?1, ?2, 1, NULL, ?3, ?4, 0)",
             params![word_id, id, start, end],
+        )
+        .unwrap();
+    }
+    // The other words of the sentences of 犬, each as (sentence, word, span).
+    let others: &[(i64, u32, (u32, u32))] = &[
+        (30, 3, (2, 4)),
+        (30, 4, (5, 7)),
+        (31, 1, (0, 2)),
+        (31, 3, (3, 5)),
+        (32, 4, (2, 4)),
+    ];
+    for (position, &(id, word_id, (start, end))) in (2..).zip(others) {
+        conn.execute(
+            "INSERT INTO sentence_word VALUES (?1, ?2, ?3, NULL, ?4, ?5, 0)",
+            params![word_id, id, position, start, end],
         )
         .unwrap();
     }
@@ -389,6 +413,24 @@ fn the_least_recalled_review_comes_first() {
 }
 
 #[test]
+fn new_cards_spread_evenly_among_the_reviews() {
+    let mut fixture = Fixture::new();
+    for _ in 0..4 {
+        fixture.answer(NOON, Rating::Easy);
+    }
+    fixture.user.set_setting("new_per_day", "2").unwrap();
+    // A month later, the 4 cards are due, with 2 new cards: a new card after every 2 reviews or
+    // so, starting with a review.
+    let later = NOON + 30 * DAY_SECONDS;
+    let mut kinds = String::new();
+    while let Some(card) = fixture.next(later) {
+        kinds.push(if card.state.is_none() { 'N' } else { 'R' });
+        fixture.answer(later, Rating::Easy);
+    }
+    assert_eq!(kinds, "RNRRNR");
+}
+
+#[test]
 fn learning_cards_due_later_today_come_when_nothing_else_is_left() {
     let mut fixture = Fixture::new();
     fixture.user.set_setting("new_per_day", "1").unwrap();
@@ -451,11 +493,15 @@ fn a_card_shows_a_sentence_with_its_own_spelling() {
 #[test]
 fn a_card_with_no_sentence_shows_none() {
     let fixture = Fixture::new();
-    // The sentence of 行く has it as 行った.
+    // 行く has 3 sentences, and 一人で行った。 has it as 行った, with no other word.
     let card = fixture.next(NOON).unwrap();
     assert_eq!(card.key, key(4, "行く", "いく"));
     assert_eq!(card.sentence.unwrap().text, "一人で行った。");
-    let sentence = fixture.dictionary.card_sentence(1, "日本", &[], 0).unwrap();
+    // The sentences of 一人 write it 一人, never 独り.
+    let sentence = fixture
+        .dictionary
+        .card_sentence(3, "独り", &[], None, 0)
+        .unwrap();
     assert_eq!(sentence, None);
 }
 
@@ -515,4 +561,218 @@ fn review_days_count_the_answers_of_each_day() {
     assert_eq!(days.today - days.first_day, 3);
     // Day numbers count days since 1970-01-01: 2026-10-26 is day 20,752.
     assert_eq!(days.today, 20_752);
+}
+
+#[test]
+fn a_known_card_leaves_review_and_comes_back_where_it_left_off() {
+    let mut fixture = Fixture::new();
+    let first = fixture.answer(NOON, Rating::Again);
+    fixture.user.mark_known(&first).unwrap();
+    // Due again in 1 minute, but known: the next card is new.
+    assert_eq!(
+        fixture.next(NOON + MINUTE).unwrap().key,
+        key(1, "日本", "にほん")
+    );
+    assert_eq!(fixture.next(NOON + MINUTE).unwrap().counts.learning, 0);
+    fixture.user.unmark(&first).unwrap();
+    let back = fixture.next(NOON + MINUTE).unwrap();
+    assert_eq!(back.key, first);
+    assert_eq!(back.state, Some(State::Learning));
+}
+
+#[test]
+fn a_known_card_is_never_introduced() {
+    let mut fixture = Fixture::new();
+    fixture.user.mark_known(&key(4, "行く", "いく")).unwrap();
+    assert_eq!(fixture.next(NOON).unwrap().key, key(1, "日本", "にほん"));
+}
+
+#[test]
+fn the_basics_setting_marks_them_and_unmarks_its_own() {
+    let mut fixture = Fixture::new();
+    let ha = key(BASICS[0].0, BASICS[0].1, BASICS[0].2);
+    let ga = key(BASICS[1].0, BASICS[1].1, BASICS[1].2);
+    fixture.user.mark_known(&ga).unwrap();
+    fixture.user.set_setting("skip_basics", "1").unwrap();
+    assert!(fixture.user.settings().skip_basics);
+    assert!(fixture.user.is_known(&ha).unwrap());
+    // Off again, the setting removes its marks, and the user's own mark of が stays.
+    fixture.user.set_setting("skip_basics", "0").unwrap();
+    assert!(!fixture.user.is_known(&ha).unwrap());
+    assert!(fixture.user.is_known(&ga).unwrap());
+    assert!(fixture.user.set_setting("skip_basics", "yes").is_err());
+}
+
+#[test]
+fn a_word_lists_its_cards_with_their_status() {
+    let mut fixture = Fixture::new();
+    let mine = fixture.deck("Mine", &[(3, "独り", "ひとり")]);
+    fixture.user.set_focus(&[mine]).unwrap();
+    fixture.answer(NOON, Rating::Easy);
+    fixture
+        .user
+        .mark_known(&key(3, "ひとり", "ひとり"))
+        .unwrap();
+    let cards = fixture.user.word_cards(3, at(NOON + HOUR)).unwrap();
+    let keys: Vec<_> = cards.iter().map(|c| c.key.clone()).collect();
+    assert_eq!(
+        keys,
+        [
+            key(3, "一人", "ひとり"),
+            key(3, "独り", "ひとり"),
+            key(3, "ひとり", "ひとり")
+        ]
+    );
+    assert_eq!(cards[0].rank, Some(3));
+    assert_eq!((cards[0].state, cards[0].known), (None, false));
+    assert_eq!(cards[1].state, Some(State::Review));
+    assert_eq!(cards[1].reviews.len(), 1);
+    assert_eq!(cards[1].reviews[0].rating, 4);
+    assert!(cards[1].interval_days.unwrap() > 1.0);
+    assert!(cards[1].retrievability.unwrap() > 0.9);
+    assert!(cards[2].known);
+    assert!(cards.iter().all(|c| c.in_dictionary));
+}
+
+#[test]
+fn the_user_makes_edits_and_deletes_decks() {
+    let mut fixture = Fixture::new();
+    let deck = fixture.user.create_deck("Birds").unwrap();
+    assert!(
+        fixture
+            .user
+            .add_to_deck(deck, &key(2, "鳥", "とり"))
+            .unwrap()
+    );
+    assert!(
+        fixture
+            .user
+            .add_to_deck(deck, &key(2, "トリ", "トリ"))
+            .unwrap()
+    );
+    assert!(
+        !fixture
+            .user
+            .add_to_deck(deck, &key(2, "鳥", "とり"))
+            .unwrap()
+    );
+    fixture.user.rename_deck(deck, "Birds and more").unwrap();
+    fixture.user.set_focus(&[deck]).unwrap();
+    let decks = fixture.user.decks().unwrap();
+    assert_eq!(
+        (decks[0].name.as_str(), decks[0].size),
+        ("Birds and more", 2)
+    );
+    let cards = fixture.user.deck_cards(deck, at(NOON)).unwrap();
+    assert_eq!(cards.len(), 2);
+    assert_eq!(fixture.user.deck_stats(deck, at(NOON)).unwrap().new, 2);
+    fixture
+        .user
+        .remove_from_deck(deck, &key(2, "鳥", "とり"))
+        .unwrap();
+    assert_eq!(fixture.next(NOON).unwrap().key, key(2, "トリ", "トリ"));
+    // A built-in deck is not the user's to change.
+    let builtin = fixture.deck_id("jiten-dr-2k");
+    assert!(matches!(
+        fixture.user.add_to_deck(builtin, &key(2, "鳥", "とり")),
+        Err(Error::NotOwnDeck(_))
+    ));
+    fixture.user.delete_deck(deck).unwrap();
+    assert_eq!(fixture.user.decks().unwrap().len(), 2);
+    assert!(
+        fixture
+            .user
+            .decks()
+            .unwrap()
+            .iter()
+            .all(|d| d.priority.is_none())
+    );
+}
+
+#[test]
+fn a_deck_counts_its_cards_by_progress() {
+    let mut fixture = Fixture::new();
+    fixture.answer(NOON, Rating::Easy);
+    fixture.answer(NOON, Rating::Again);
+    fixture.user.mark_known(&key(3, "一人", "ひとり")).unwrap();
+    let builtin = fixture.deck_id("jiten-dr-2k");
+    let stats = fixture.user.deck_stats(builtin, at(NOON + MINUTE)).unwrap();
+    assert_eq!(
+        (
+            stats.new,
+            stats.learning,
+            stats.young,
+            stats.mature,
+            stats.known
+        ),
+        (4, 1, 1, 0, 1)
+    );
+    // The learning card is due today.
+    assert_eq!(stats.due_today, 1);
+    assert!(stats.retrievability.is_some());
+    let cards = fixture.user.deck_cards(builtin, at(NOON + MINUTE)).unwrap();
+    assert_eq!(cards[0].key, key(4, "行く", "いく"));
+    assert_eq!(cards[0].progress, CardProgress::Young);
+    assert_eq!(cards[2].progress, CardProgress::Known);
+}
+
+#[test]
+fn a_sentence_costs_the_ranks_of_its_unseen_words() {
+    let fixture = Fixture::new();
+    let costs = |familiar: &[u32], avoid: &[i64], seed: u64| {
+        let familiar = familiar.iter().copied().collect();
+        let avoid: Vec<_> = avoid.iter().map(|&id| (String::from("test"), id)).collect();
+        fixture
+            .dictionary
+            .card_sentence_costs(DOG, "犬", &avoid, Some(&familiar), seed)
+            .unwrap()
+            .into_iter()
+            .map(|(id, cost)| (id, (cost * 1000.0).round() / 1000.0))
+            .collect::<Vec<_>>()
+    };
+    // Knowing nothing: 犬。 has no other word, 犬で行く。 has 行く of rank 1, 犬と一人で行く。 adds
+    // 一人 of rank 3, and 日本の一人の犬。 has 一人 and 日本, of rank 2. A word costs log2(rank + 1).
+    assert_eq!(
+        costs(&[], &[], 0),
+        [(33, 0.0), (32, 1.0), (30, 3.0), (31, 3.585)]
+    );
+    // Knowing 行く, 犬で行く。 costs nothing too, and the seed orders the 2.
+    let first = |seed| costs(&[4], &[], seed)[0].0;
+    assert!((0..20).any(|seed| first(seed) == 33));
+    assert!((0..20).any(|seed| first(seed) == 32));
+    assert_eq!(costs(&[4], &[], 0)[2..], [(30, 2.0), (31, 3.585)]);
+    // A sentence shown lately is left out, unless every sentence was.
+    assert_eq!(costs(&[], &[33], 0), [(32, 1.0), (30, 3.0), (31, 3.585)]);
+    assert_eq!(costs(&[], &[30, 31, 32, 33], 0).len(), 4);
+}
+
+#[test]
+fn a_sentence_is_chosen_within_twice_the_cost_of_the_word() {
+    let fixture = Fixture::new();
+    let texts = |word_id, spelling, avoid: &[i64]| {
+        let avoid: Vec<_> = avoid.iter().map(|&id| (String::from("test"), id)).collect();
+        let mut texts: Vec<String> = (0..40)
+            .map(|seed| {
+                fixture
+                    .dictionary
+                    .card_sentence(word_id, spelling, &avoid, Some(&HashSet::new()), seed)
+                    .unwrap()
+                    .unwrap()
+                    .text
+            })
+            .collect();
+        texts.sort();
+        texts.dedup();
+        texts
+    };
+    // 犬 has no rank, so its budget takes every sentence.
+    assert_eq!(
+        texts(DOG, "犬", &[]),
+        ["日本の一人の犬。", "犬。", "犬で行く。", "犬と一人で行く。"]
+    );
+    // 行く, of rank 1, costs 1: only 一人で行った。, with no other word, is within 2.
+    assert_eq!(texts(4, "行く", &[]), ["一人で行った。"]);
+    // With it shown lately, none is within the budget, and the cheapest comes: 犬で行く。 has
+    // only 犬 unseen.
+    assert_eq!(texts(4, "行く", &[20]), ["犬で行く。"]);
 }

@@ -1,5 +1,9 @@
 //! The daily queue: the learning cards that are due, then the review cards due today, the least
-//! likely to be recalled first, then the new cards of the decks in focus.
+//! likely to be recalled first, with the new cards of the decks in focus spread evenly among
+//! them.
+
+use std::collections::HashSet;
+use std::sync::LazyLock;
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -82,18 +86,30 @@ SELECT word_id, spelling, reading, state, step, stability, difficulty, due, last
   lapses, introduced, deck_id
 FROM card WHERE word_id = ?1 AND spelling = ?2 AND reading = ?3";
 
+/// The condition of a card of the table `card` that the user has not marked known. A known card
+/// is never reviewed, and keeps its state for the day that the user unmarks it.
+pub(super) const NOT_KNOWN: &str = "NOT EXISTS (
+  SELECT 1 FROM mark m
+  WHERE m.word_id = card.word_id AND m.spelling = card.spelling AND m.reading = card.reading)";
+
 /// The learning and relearning cards due by `?1`, the first due first.
-const LEARNING_DUE: &str = "
-SELECT word_id, spelling, reading, state, step, stability, difficulty, due, last_review, reps,
-  lapses, introduced, deck_id
-FROM card WHERE state IN ('learning', 'relearning') AND due <= ?1
-ORDER BY due, word_id, spelling, reading LIMIT 1";
+static LEARNING_DUE: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT word_id, spelling, reading, state, step, stability, difficulty, due, last_review,
+           reps, lapses, introduced, deck_id
+         FROM card WHERE state IN ('learning', 'relearning') AND due <= ?1 AND {NOT_KNOWN}
+         ORDER BY due, word_id, spelling, reading LIMIT 1"
+    )
+});
 
 /// The review cards due before `?1`.
-const REVIEWS_DUE: &str = "
-SELECT word_id, spelling, reading, state, step, stability, difficulty, due, last_review, reps,
-  lapses, introduced, deck_id
-FROM card WHERE state = 'review' AND due < ?1";
+static REVIEWS_DUE: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT word_id, spelling, reading, state, step, stability, difficulty, due, last_review,
+           reps, lapses, introduced, deck_id
+         FROM card WHERE state = 'review' AND due < ?1 AND {NOT_KNOWN}"
+    )
+});
 
 /// The fuzz of a review of `key` after `reps` reviews.
 fn seed(key: &CardKey, reps: u32, purpose: &[u8]) -> u64 {
@@ -124,11 +140,16 @@ impl User {
         let clock = self.clock(now);
         let tomorrow = clock.start(clock.day(now.time) + 1);
         let learning = self.count(
-            "SELECT count(*) FROM card WHERE state IN ('learning', 'relearning') AND due < ?1",
+            &format!(
+                "SELECT count(*) FROM card
+                 WHERE state IN ('learning', 'relearning') AND due < ?1 AND {NOT_KNOWN}"
+            ),
             [tomorrow],
         )?;
         let review = self.count(
-            "SELECT count(*) FROM card WHERE state = 'review' AND due < ?1",
+            &format!(
+                "SELECT count(*) FROM card WHERE state = 'review' AND due < ?1 AND {NOT_KNOWN}"
+            ),
             [tomorrow],
         )?;
         Ok(QueueCounts {
@@ -163,18 +184,26 @@ impl User {
         let tomorrow = clock.start(clock.day(now.time) + 1);
         let counts = self.queue_counts(now)?;
         let next: Option<(CardKey, Option<CardRow>, Option<i64>)> =
-            if let Some(card) = self.row::<CardRow>(LEARNING_DUE, [now.time])? {
+            if let Some(card) = self.row::<CardRow>(&LEARNING_DUE, [now.time])? {
                 Some((card.key(), Some(card), None))
-            } else if let Some(card) = self.most_forgotten(now, tomorrow)? {
-                Some((card.key(), Some(card), None))
-            } else if counts.new > 0
-                && let Some((key, deck)) = self.next_new_card()?
-            {
-                Some((key, None, Some(deck)))
             } else {
-                // The learning cards due later today come early, as the day has nothing else.
-                self.row::<CardRow>(LEARNING_DUE, [tomorrow - 1])?
-                    .map(|card| (card.key(), Some(card), None))
+                let review = self.most_forgotten(now, tomorrow)?;
+                let new = if counts.new > 0 {
+                    self.next_new_card()?
+                } else {
+                    None
+                };
+                match (review, new) {
+                    (Some(review), Some(_)) if !self.new_turn(now, &counts)? => {
+                        Some((review.key(), Some(review), None))
+                    }
+                    (_, Some((key, deck))) => Some((key, None, Some(deck))),
+                    (Some(review), None) => Some((review.key(), Some(review), None)),
+                    // The learning cards due later today come early, as the day has nothing else.
+                    (None, None) => self
+                        .row::<CardRow>(&LEARNING_DUE, [tomorrow - 1])?
+                        .map(|card| (card.key(), Some(card), None)),
+                }
             };
         let Some((key, card, deck_id)) = next else {
             return Ok(None);
@@ -195,10 +224,19 @@ impl User {
              ORDER BY id DESC LIMIT ?4",
             params![key.word_id, key.spelling, key.reading, RECENT_SENTENCES],
         )?;
+        let familiar: HashSet<u32> = self
+            .rows::<(u32,)>(
+                "SELECT word_id FROM card UNION SELECT word_id FROM mark",
+                [],
+            )?
+            .into_iter()
+            .map(|(word_id,)| word_id)
+            .collect();
         let sentence = dictionary.card_sentence(
             key.word_id,
             &key.spelling,
             &avoid,
+            Some(&familiar),
             seed(&key, reps, b"sentence"),
         )?;
         Ok(Some(ReviewCard {
@@ -212,23 +250,46 @@ impl User {
         }))
     }
 
-    /// The review card due before `tomorrow` that the user is least likely to recall now.
-    fn most_forgotten(&self, now: Now, tomorrow: i64) -> Result<Option<CardRow>, Error> {
+    /// The chance that the user recalls a card with `stability` and `last_review` at `now`, as
+    /// FSRS estimates it.
+    pub(super) fn retrievability(&self, stability: f64, last_review: i64, now: Now) -> f32 {
         let decay = self
             .settings
             .fsrs_parameters
             .get(20)
             .copied()
             .unwrap_or(fsrs::FSRS6_DEFAULT_DECAY);
-        let cards: Vec<CardRow> = self.rows(REVIEWS_DUE, [tomorrow])?;
-        let retrievability = |card: &CardRow| {
-            let memory = fsrs::MemoryState {
-                stability: card.stability as f32,
-                difficulty: card.difficulty as f32,
-            };
-            let days = (now.time - card.last_review).max(0) as f32 / 86_400.0;
-            fsrs::current_retrievability(memory, days, decay)
+        let memory = fsrs::MemoryState {
+            stability: stability as f32,
+            difficulty: 5.0,
         };
+        let days = (now.time - last_review).max(0) as f32 / 86_400.0;
+        fsrs::current_retrievability(memory, days, decay)
+    }
+
+    /// The review card due before `tomorrow` that the user is least likely to recall now.
+    /// Whether a new card comes next rather than a review, with `counts` left today. The new
+    /// cards spread evenly among the reviews: a new card comes when the share of today's new
+    /// cards done is behind the share of today's reviews done. On a tie, the review comes, so
+    /// the day starts with one.
+    fn new_turn(&self, now: Now, counts: &QueueCounts) -> Result<bool, Error> {
+        let clock = self.clock(now);
+        let today = clock.start(clock.day(now.time));
+        let new_done = self.count("SELECT count(*) FROM card WHERE introduced >= ?1", [today])?;
+        let reviews_done = self.count(
+            "SELECT count(*) FROM review WHERE reviewed_at >= ?1 AND kind = 'review'",
+            [today],
+        )?;
+        let new_total = u64::from(new_done + counts.new);
+        let reviews_total = u64::from(reviews_done + counts.review);
+        // new_done / new_total < reviews_done / reviews_total, in whole numbers.
+        Ok(u64::from(new_done) * reviews_total < u64::from(reviews_done) * new_total)
+    }
+
+    fn most_forgotten(&self, now: Now, tomorrow: i64) -> Result<Option<CardRow>, Error> {
+        let cards: Vec<CardRow> = self.rows(&REVIEWS_DUE, [tomorrow])?;
+        let retrievability =
+            |card: &CardRow| self.retrievability(card.stability, card.last_review, now);
         Ok(cards.into_iter().min_by(|a, b| {
             retrievability(a)
                 .total_cmp(&retrievability(b))

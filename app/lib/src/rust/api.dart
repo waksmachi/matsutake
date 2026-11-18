@@ -149,6 +149,88 @@ Future<ReviewDays> reviewDays({
   days: days,
 );
 
+/// Marks a card known: it leaves review, and no deck introduces it.
+Future<void> markKnown({required UserStore user, required CardKey key}) =>
+    RustLib.instance.api.crateApiMarkKnown(user: user, key: key);
+
+/// Unmarks a card: it goes back to where it left off.
+Future<void> unmark({required UserStore user, required CardKey key}) =>
+    RustLib.instance.api.crateApiUnmark(user: user, key: key);
+
+/// The cards of a word, with their status.
+Future<List<CardStatus>> wordCards({
+  required UserStore user,
+  required int wordId,
+  required PlatformInt64 time,
+  required int utcOffset,
+}) => RustLib.instance.api.crateApiWordCards(
+  user: user,
+  wordId: wordId,
+  time: time,
+  utcOffset: utcOffset,
+);
+
+/// Makes an empty deck, and gives its id.
+Future<PlatformInt64> createDeck({
+  required UserStore user,
+  required String name,
+}) => RustLib.instance.api.crateApiCreateDeck(user: user, name: name);
+
+Future<void> renameDeck({
+  required UserStore user,
+  required PlatformInt64 deck,
+  required String name,
+}) =>
+    RustLib.instance.api.crateApiRenameDeck(user: user, deck: deck, name: name);
+
+Future<void> deleteDeck({
+  required UserStore user,
+  required PlatformInt64 deck,
+}) => RustLib.instance.api.crateApiDeleteDeck(user: user, deck: deck);
+
+/// Adds a card to a deck that the user made. Gives `false` if the deck has it already.
+Future<bool> addToDeck({
+  required UserStore user,
+  required PlatformInt64 deck,
+  required CardKey key,
+}) => RustLib.instance.api.crateApiAddToDeck(user: user, deck: deck, key: key);
+
+Future<void> removeFromDeck({
+  required UserStore user,
+  required PlatformInt64 deck,
+  required CardKey key,
+}) => RustLib.instance.api.crateApiRemoveFromDeck(
+  user: user,
+  deck: deck,
+  key: key,
+);
+
+/// The cards of a deck, in the order that it introduces them.
+Future<List<DeckCard>> deckCards({
+  required UserStore user,
+  required PlatformInt64 deck,
+  required PlatformInt64 time,
+  required int utcOffset,
+}) => RustLib.instance.api.crateApiDeckCards(
+  user: user,
+  deck: deck,
+  time: time,
+  utcOffset: utcOffset,
+);
+
+/// The cards of a deck by their progress, and the reviews due today.
+Future<DeckStats> deckStats({
+  required UserStore user,
+  required PlatformInt64 deck,
+  required PlatformInt64 time,
+  required int utcOffset,
+}) => RustLib.instance.api.crateApiDeckStats(
+  user: user,
+  deck: deck,
+  time: time,
+  utcOffset: utcOffset,
+);
+
 /// Undoes the last review, and gives its card, or `None` if there is none.
 Future<CardKey?> undo({required UserStore user}) =>
     RustLib.instance.api.crateApiUndo(user: user);
@@ -272,7 +354,63 @@ class CardKey {
 
 enum CardOrder { natural, frequency }
 
+enum CardProgress { new_, learning, young, mature, known }
+
 enum CardState { learning, review, relearning }
+
+/// A card of a word, and what the user did with it.
+class CardStatus {
+  final CardKey key;
+  final int? rank;
+  final bool known;
+
+  /// `None` for a card the user has not studied.
+  final CardState? state;
+  final PlatformInt64? due;
+  final double? intervalDays;
+  final double? retrievability;
+  final List<ReviewEntry> reviews;
+  final bool inDictionary;
+
+  const CardStatus({
+    required this.key,
+    this.rank,
+    required this.known,
+    this.state,
+    this.due,
+    this.intervalDays,
+    this.retrievability,
+    required this.reviews,
+    required this.inDictionary,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      rank.hashCode ^
+      known.hashCode ^
+      state.hashCode ^
+      due.hashCode ^
+      intervalDays.hashCode ^
+      retrievability.hashCode ^
+      reviews.hashCode ^
+      inDictionary.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CardStatus &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          rank == other.rank &&
+          known == other.known &&
+          state == other.state &&
+          due == other.due &&
+          intervalDays == other.intervalDays &&
+          retrievability == other.retrievability &&
+          reviews == other.reviews &&
+          inDictionary == other.inDictionary;
+}
 
 /// A link to a character. Each character is a `String` of 1 character.
 class CharacterLink {
@@ -358,7 +496,81 @@ class Deck {
           size == other.size;
 }
 
+class DeckCard {
+  final CardKey key;
+  final int? rank;
+  final CardProgress progress;
+  final double? retrievability;
+
+  const DeckCard({
+    required this.key,
+    this.rank,
+    required this.progress,
+    this.retrievability,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      rank.hashCode ^
+      progress.hashCode ^
+      retrievability.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DeckCard &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          rank == other.rank &&
+          progress == other.progress &&
+          retrievability == other.retrievability;
+}
+
 enum DeckSource { builtin, bundle, app, import_ }
+
+class DeckStats {
+  final int newCards;
+  final int learning;
+  final int young;
+  final int mature;
+  final int known;
+  final int dueToday;
+  final double? retrievability;
+
+  const DeckStats({
+    required this.newCards,
+    required this.learning,
+    required this.young,
+    required this.mature,
+    required this.known,
+    required this.dueToday,
+    this.retrievability,
+  });
+
+  @override
+  int get hashCode =>
+      newCards.hashCode ^
+      learning.hashCode ^
+      young.hashCode ^
+      mature.hashCode ^
+      known.hashCode ^
+      dueToday.hashCode ^
+      retrievability.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DeckStats &&
+          runtimeType == other.runtimeType &&
+          newCards == other.newCards &&
+          learning == other.learning &&
+          young == other.young &&
+          mature == other.mature &&
+          known == other.known &&
+          dueToday == other.dueToday &&
+          retrievability == other.retrievability;
+}
 
 class Form {
   final String mutant;
@@ -686,6 +898,26 @@ class ReviewDays {
           counts == other.counts;
 }
 
+class ReviewEntry {
+  final PlatformInt64 reviewedAt;
+
+  /// 1 Again, 2 Hard, 3 Good, or 4 Easy.
+  final int rating;
+
+  const ReviewEntry({required this.reviewedAt, required this.rating});
+
+  @override
+  int get hashCode => reviewedAt.hashCode ^ rating.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReviewEntry &&
+          runtimeType == other.runtimeType &&
+          reviewedAt == other.reviewedAt &&
+          rating == other.rating;
+}
+
 class SearchResults {
   final List<CharacterLink> characters;
   final List<WordSummary> words;
@@ -831,6 +1063,9 @@ class Settings {
   final Uint32List relearningSteps;
   final int rolloverHour;
 
+  /// Whether the basics (は, が, を, …, だ, です) are marked known.
+  final bool skipBasics;
+
   const Settings({
     required this.newPerDay,
     required this.reviewLimit,
@@ -838,6 +1073,7 @@ class Settings {
     required this.learningSteps,
     required this.relearningSteps,
     required this.rolloverHour,
+    required this.skipBasics,
   });
 
   @override
@@ -847,7 +1083,8 @@ class Settings {
       desiredRetention.hashCode ^
       learningSteps.hashCode ^
       relearningSteps.hashCode ^
-      rolloverHour.hashCode;
+      rolloverHour.hashCode ^
+      skipBasics.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -859,7 +1096,8 @@ class Settings {
           desiredRetention == other.desiredRetention &&
           learningSteps == other.learningSteps &&
           relearningSteps == other.relearningSteps &&
-          rolloverHour == other.rolloverHour;
+          rolloverHour == other.rolloverHour &&
+          skipBasics == other.skipBasics;
 }
 
 class Tag {
