@@ -55,6 +55,10 @@ the file name of the library from the package name:
 | `answer(user, key, deck_id, rating, sentence_bundle, sentence_id, duration_ms, time, utc_offset)` | `User::answer` |
 | `undo(user)` | `User::undo` |
 | `review_days(user, time, utc_offset, days)` | `User::review_days` |
+| `mark_known(user, key)`, `unmark(user, key)` | `User::mark_known`, `User::unmark` |
+| `word_cards(user, word_id, time, utc_offset)` | `User::word_cards` |
+| `create_deck`, `rename_deck`, `delete_deck`, `add_to_deck`, `remove_from_deck` | The same calls of `User` |
+| `deck_cards(user, deck, time, utc_offset)`, `deck_stats(user, deck, time, utc_offset)` | `User::deck_cards`, `User::deck_stats` |
 | `decks(user)`, `set_focus(user, decks)`, `set_card_order(user, deck, order)` | `User::decks`, `User::set_focus`, `User::set_card_order` |
 | `settings(user)`, `set_setting(user, key, value)` | `User::settings`, `User::set_setting` |
 
@@ -93,6 +97,8 @@ app/
                               attachment, and user.db
   lib/src/study_screen.dart   the decks, and the study session
   lib/src/heatmap.dart        the calendar heatmap of the reviews
+  lib/src/deck_page.dart      the page of a deck, and the progress bar of a deck
+  lib/src/settings_screen.dart  the settings of studying
   lib/src/search_screen.dart  the search screen, and the search session that its instances share
   lib/src/word_page.dart      the word page, and the header and tabs of each page
   lib/src/kanji_page.dart
@@ -110,8 +116,8 @@ a state or routing package.
 
 ### 5.2 Screens and pages
 
-The app has 3 kinds of screen: **the search screen**, **a page** for a word or a kanji, and **the
-study screen**. The search screen is the first screen. A page goes on top of the screen that opens it, and the back
+The app has 4 kinds of screen: **the search screen**, **a page** for a word, a kanji, or a deck,
+**the study screen**, and **the settings**. The search screen is the first screen. A page goes on top of the screen that opens it, and the back
 arrow of a page walks back through the pages, to the search screen. A page uses the full width of
 the window.
 
@@ -282,6 +288,13 @@ The app does not show `Kanji.used_in` and `Kanji.forms`: the kanji that use a ka
 Each link opens a new page on top of the page, so the back arrow walks back through the chain, for
 example 語 → 吾 → 口.
 
+**The settings**
+
+The gear at the right of the search field opens the settings: a checkbox that skips the basics
+(は, が, を, に, で, と, も, の, へ, か, よ, ね, だ, です: it marks them known), and small fields for the
+new cards of a day, the review limit, and the desired retention in percent. A change applies at
+once; a number out of range goes back to the setting.
+
 **The study screen**
 
 The button with the mortarboard at the right of the search field opens the study screen. It shows
@@ -302,15 +315,25 @@ A deck in focus has a tint of the accent colour and a slightly darker border; a 
 has a muted name. The change fades. The order of the list is the order of the focus: new cards come from the first
 deck in focus, then the next. A tap never moves a deck. Its drag handle does, and the list opens
 with the decks in focus first. A deck that is not built in has a menu of its order: the deck's
-order, or the order of frequency.
+order, or the order of frequency. Under its name and size, a deck has a thin bar of its cards (new,
+learning, young, mature, and known, in the shades of the heatmap) and a line of their counts, the
+cards due today, and the mean chance of recall. A chevron opens the page of the deck, and "New deck"
+below the decks makes an empty one and opens it.
+
+The page of a built-in deck shows its cards as a grid of small squares, in the order of the deck,
+in the shades of the heatmap by their chance of recall. The page of a deck the user made lists its
+cards, each with a button that removes it, under a field that searches for words; a tap on a word
+opens a dialog of its cards, each with a button that adds it. The menu of its app bar renames or
+deletes the deck. A tap on a card opens its word page.
 
 Study shows the cards of the day. The front of a card is a sentence with the spelling of the card, with no
-furigana, and the spelling in the accent colour, or the spelling alone if no sentence has it. The
-back adds the sentence with furigana, its translation, and its source, as on the word page, then
-the spelling, the reading with its pitch accent, the senses of the entry, and a link to the word
-page. 2 equal buttons answer, Again and Good, each with the interval it gives; below them, Easy is
-a small muted link with its interval, off the main path. Hard is not on the screen. Space shows
-the back, 1 is Again, 2 is Good, 3 is Easy, and U undoes the last answer. When no card is due before the next day, the
+furigana, and the spelling in the accent colour, or the spelling alone if no sentence has it. On the
+back, the sentence with furigana replaces it, at the same size and with its text in the same
+place, then come its translation and its source, as on the word page, then the spelling, the reading with its pitch accent, the senses of the entry, and a link to the word
+page. 2 equal buttons answer, Again and Good, each with the interval it gives. Hard and Easy are not
+on the screen. Space shows the back, 1 is Again, 2 is Good, and U undoes the last answer. Below
+the buttons, a small muted "Skip" link marks the card known, which takes it out of study; a snack bar can undo it. The session
+takes the focus back after each card, so the keys work after a click on a button. When no card is due before the next day, the
 screen says so.
 
 ### 5.3 Shipping `content.db`

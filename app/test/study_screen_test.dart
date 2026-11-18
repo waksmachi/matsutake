@@ -49,13 +49,15 @@ void main() {
     if (_missing.isEmpty) temp.deleteSync(recursive: true);
   });
 
-  /// Lets the calls to the store finish, and draws the next frame.
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 5; i++) {
+  /// Lets the calls to the store finish, and draws the frames, until `until` finds a widget, or
+  /// for half a second with no `until`. A debug build of the library can take a few seconds.
+  Future<void> settle(WidgetTester tester, [Finder? until]) async {
+    for (var i = 0; i < (until == null ? 5 : 100); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );
       await tester.pump();
+      if (until != null && until.evaluate().isNotEmpty) return;
     }
   }
 
@@ -71,13 +73,13 @@ void main() {
         ),
       ),
     );
-    await settle(tester);
+    await settle(tester, find.text('Jiten dramas 2k'));
     expect(find.text('Jiten dramas 2k'), findsOneWidget);
     expect(find.byType(ReviewHeatmap), findsOneWidget);
     expect(find.textContaining('20 new', findRichText: true), findsOneWidget);
 
     await tester.tap(find.text('Study'));
-    await settle(tester);
+    await settle(tester, find.text('Show answer  (Space)'));
     expect(find.text('Show answer  (Space)'), findsOneWidget);
     // は is the most frequent card.
     expect(find.textContaining('は', findRichText: true), findsWidgets);
@@ -85,11 +87,11 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await settle(tester);
     expect(find.text('Good  (2)'), findsOneWidget);
-    expect(find.textContaining('Easy · '), findsOneWidget);
+    expect(find.textContaining('Easy'), findsNothing);
     expect(find.text('10m'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
-    await settle(tester);
+    await settle(tester, find.textContaining('19 new', findRichText: true));
     expect(find.text('Show answer  (Space)'), findsOneWidget);
     expect(find.textContaining('19 new', findRichText: true), findsOneWidget);
     expect(
@@ -97,9 +99,32 @@ void main() {
       findsOneWidget,
     );
 
+    // Skip marks the card known: it leaves study, and the snack bar says so.
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await settle(tester, find.text('Skip'));
+    await tester.ensureVisible(find.text('Skip'));
+    await tester.pump();
+    await tester.tap(find.text('Skip'));
+    await settle(tester, find.textContaining('Marked ', findRichText: true));
+    expect(find.textContaining('Marked ', findRichText: true), findsOneWidget);
+    // The next card comes.
+    await settle(tester, find.text('Show answer  (Space)'));
+    await settle(tester);
+    await tester.runAsync(() async {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final cards = await wordCards(
+        user: user,
+        wordId: 2028990,
+        time: now,
+        utcOffset: 0,
+      );
+      // に is the second card, after は.
+      expect(cards.any((c) => c.known), isTrue);
+    });
+
     // U undoes the answer, and the first card comes back.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
-    await settle(tester);
+    await settle(tester, find.textContaining('20 new', findRichText: true));
     expect(find.textContaining('20 new', findRichText: true), findsOneWidget);
   }, skip: _missing.isNotEmpty);
 }

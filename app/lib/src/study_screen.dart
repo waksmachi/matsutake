@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 
+import 'deck_page.dart';
 import 'dictionary.dart';
 import 'heatmap.dart';
 import 'pitch.dart';
@@ -16,7 +19,7 @@ void openStudyScreen(NavigatorState navigator) {
 }
 
 /// The time now, as the store reads it: unix time in seconds, and the offset of the time zone.
-({int time, int utcOffset}) _now() {
+({int time, int utcOffset}) studyNow() {
   final now = DateTime.now();
   return (
     time: now.millisecondsSinceEpoch ~/ 1000,
@@ -72,6 +75,7 @@ class _DecksState extends State<_Decks> {
   List<Deck>? _decks;
   QueueCounts? _counts;
   ReviewDays? _days;
+  Map<int, DeckStats> _stats = const {};
 
   /// The ids of the decks in focus.
   final Set<int> _focus = {};
@@ -85,7 +89,7 @@ class _DecksState extends State<_Decks> {
   /// Loads the decks and the counts. The first load takes the order of the store, those in focus
   /// first; later loads keep the order on screen.
   Future<void> _load() async {
-    final now = _now();
+    final now = studyNow();
     final found = await decks(user: _user);
     final counts = await queueCounts(
       user: _user,
@@ -98,6 +102,15 @@ class _DecksState extends State<_Decks> {
       utcOffset: now.utcOffset,
       days: heatmapDays,
     );
+    final stats = {
+      for (final deck in found)
+        deck.id: await deckStats(
+          user: _user,
+          deck: deck.id,
+          time: now.time,
+          utcOffset: now.utcOffset,
+        ),
+    };
     if (!mounted) return;
     final shown = [for (final deck in _decks ?? const <Deck>[]) deck.id];
     int place(Deck deck) {
@@ -112,6 +125,7 @@ class _DecksState extends State<_Decks> {
       _decks = found;
       _counts = counts;
       _days = days;
+      _stats = stats;
       _focus
         ..clear()
         ..addAll([
@@ -146,6 +160,21 @@ class _DecksState extends State<_Decks> {
     decks.insert(to, decks.removeAt(from));
     setState(() => _decks = decks);
     _saveFocus();
+  }
+
+  Future<void> _open(Deck deck) async {
+    await openDeckPage(Navigator.of(context), deck);
+    await _load();
+  }
+
+  /// Makes a deck, and opens it to add words.
+  Future<void> _create() async {
+    final name = await askName(context, title: 'New deck');
+    if (name == null) return;
+    final id = await createDeck(user: _user, name: name);
+    await _load();
+    final deck = _decks?.where((d) => d.id == id).firstOrNull;
+    if (deck != null && mounted) await _open(deck);
   }
 
   Future<void> _setOrder(Deck deck, CardOrder order) async {
@@ -187,14 +216,27 @@ class _DecksState extends State<_Decks> {
             padding: const EdgeInsets.symmetric(vertical: 10),
             itemCount: decks.length,
             onReorderItem: _reorder,
+            footer: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _create,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('New deck'),
+                ),
+              ),
+            ),
             itemBuilder: (context, index) {
               final deck = decks[index];
               return _DeckCard(
                 key: ValueKey(deck.id),
                 deck: deck,
+                stats: _stats[deck.id],
                 index: index,
                 focused: _focus.contains(deck.id),
                 onTap: () => _toggle(deck),
+                onOpen: () => _open(deck),
                 onOrder: (order) => _setOrder(deck, order),
               );
             },
@@ -211,13 +253,19 @@ class _DeckCard extends StatelessWidget {
   const _DeckCard({
     super.key,
     required this.deck,
+    required this.stats,
     required this.index,
     required this.focused,
     required this.onTap,
+    required this.onOpen,
     required this.onOrder,
   });
 
   final Deck deck;
+  final DeckStats? stats;
+
+  /// Opens the page of the deck.
+  final VoidCallback onOpen;
 
   /// The place of the deck in the list, for its drag handle.
   final int index;
@@ -268,6 +316,10 @@ class _DeckCard extends StatelessWidget {
                           color: muted,
                         ),
                       ),
+                      if (stats case final stats?) ...[
+                        const SizedBox(height: 6),
+                        DeckProgress(stats: stats),
+                      ],
                     ],
                   ),
                 ),
@@ -289,6 +341,11 @@ class _DeckCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                IconButton(
+                  tooltip: 'Open the deck',
+                  icon: Icon(Icons.chevron_right, color: muted),
+                  onPressed: onOpen,
+                ),
                 ReorderableDragStartListener(
                   index: index,
                   child: Padding(
@@ -344,7 +401,7 @@ class _CountsText extends StatelessWidget {
 }
 
 /// The study session: the front of a card, then its back, then the answers. Space shows the back,
-/// 1 is Again, 2 is Good, 3 is Easy, and U undoes the last answer.
+/// 1 is Again, 2 is Good, and U undoes the last answer.
 class _Session extends StatefulWidget {
   const _Session();
 
@@ -355,7 +412,7 @@ class _Session extends StatefulWidget {
 class _SessionState extends State<_Session> {
   late final UserStore _user = UserScope.of(context);
   late final Dictionary _dictionary = DictionaryScope.of(context);
-  final FocusNode _focus = FocusNode();
+  final FocusNode _focus = FocusNode(debugLabel: 'study session');
   final Stopwatch _shown = Stopwatch();
 
   ReviewCard? _card;
@@ -377,7 +434,7 @@ class _SessionState extends State<_Session> {
   }
 
   Future<void> _next() async {
-    final now = _now();
+    final now = studyNow();
     try {
       final card = await nextCard(
         user: _user,
@@ -395,6 +452,8 @@ class _SessionState extends State<_Session> {
       _shown
         ..reset()
         ..start();
+      // A click on a button takes the focus; the keys of the session need it back.
+      _focus.requestFocus();
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);
     }
@@ -409,7 +468,7 @@ class _SessionState extends State<_Session> {
     final card = _card;
     if (card == null || !_revealed || _busy) return;
     _busy = true;
-    final now = _now();
+    final now = studyNow();
     try {
       await answer(
         user: _user,
@@ -422,6 +481,37 @@ class _SessionState extends State<_Session> {
         time: now.time,
         utcOffset: now.utcOffset,
       );
+      await _next();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Marks the card known, and goes on to the next card. The snack bar can unmark it.
+  Future<void> _markKnown() async {
+    final card = _card;
+    if (card == null || _busy) return;
+    _busy = true;
+    try {
+      await markKnown(user: _user, key: card.key);
+      if (mounted) {
+        final key = card.key;
+        final name = key.spelling == key.reading
+            ? key.spelling
+            : '${key.spelling}＝${key.reading}';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Marked $name known'),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () async {
+                await unmark(user: _user, key: key);
+                await _next();
+              },
+            ),
+          ),
+        );
+      }
       await _next();
     } finally {
       _busy = false;
@@ -454,15 +544,13 @@ class _SessionState extends State<_Session> {
     return KeyEventResult.handled;
   }
 
-  /// The keys of the answers, in their order on the screen: Again, Good, and Easy. Hard has no
-  /// key. The values are the ratings of the store: 1 Again, 3 Good, and 4 Easy.
+  /// The keys of the answers, in their order on the screen: Again and Good. Hard and Easy have no
+  /// key. The values are the ratings of the store: 1 Again and 3 Good.
   static final _ratingKeys = {
     LogicalKeyboardKey.digit1: _again,
     LogicalKeyboardKey.digit2: _good,
-    LogicalKeyboardKey.digit3: _easy,
     LogicalKeyboardKey.numpad1: _again,
     LogicalKeyboardKey.numpad2: _good,
-    LogicalKeyboardKey.numpad3: _easy,
   };
 
   @override
@@ -496,7 +584,10 @@ class _SessionState extends State<_Session> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _Front(card: card),
+                        if (_revealed && card.sentence != null)
+                          _Annotated(sentence: card.sentence!)
+                        else
+                          _Front(card: card),
                         if (_revealed) ...[
                           const Divider(height: 32),
                           _Back(card: card),
@@ -509,7 +600,11 @@ class _SessionState extends State<_Session> {
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: _revealed
-                      ? _Answers(card: card, onAnswer: _answer)
+                      ? _Answers(
+                          card: card,
+                          onAnswer: _answer,
+                          onMarkKnown: _markKnown,
+                        )
                       : Center(
                           child: FilledButton.tonal(
                             onPressed: _reveal,
@@ -530,7 +625,13 @@ class _Front extends StatelessWidget {
 
   final ReviewCard card;
 
-  static const double _fontSize = 26;
+  static const double fontSize = 26;
+
+  /// The height of a line of the sentence, as a share of [fontSize].
+  static const double lineHeight = 1.5;
+
+  /// The space above and below the sentence.
+  static const double padding = 16;
 
   @override
   Widget build(BuildContext context) {
@@ -551,12 +652,12 @@ class _Front extends StatelessWidget {
     String part(int from, int to) =>
         String.fromCharCodes(runes.sublist(from, to.clamp(from, runes.length)));
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: padding),
       child: Text.rich(
         TextSpan(
           style: const TextStyle(
-            fontSize: _fontSize,
-            height: 1.5,
+            fontSize: fontSize,
+            height: lineHeight,
             fontFeatures: [FontFeature.enable('palt')],
           ),
           children: [
@@ -573,8 +674,32 @@ class _Front extends StatelessWidget {
   }
 }
 
-/// The back of a card: the sentence with furigana and its translation, then the spelling with
-/// the reading and its pitch accent, then each sense of the entry, and a link to its word page.
+/// The sentence of a card once the answer shows, in place of the front: with furigana, at the
+/// size of the front, and with its translation. The text stays where the front had it, and the
+/// furigana go in the space above it.
+class _Annotated extends StatelessWidget {
+  const _Annotated({required this.sentence});
+
+  final Sentence sentence;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = _Front.fontSize;
+    // The front puts half its extra line height above the text; the furigana take the place of
+    // that, and of part of the padding.
+    final top =
+        _Front.padding +
+        size * (_Front.lineHeight - SentenceView.lineHeight) / 2 -
+        SentenceView.kanaHeight(size);
+    return Padding(
+      padding: EdgeInsets.only(top: math.max(0, top), bottom: _Front.padding),
+      child: SentenceView(sentence: sentence, fontSize: size),
+    );
+  }
+}
+
+/// The back of a card: the spelling with the reading and its pitch accent, then each sense of
+/// the entry, and a link to its word page.
 class _Back extends StatelessWidget {
   const _Back({required this.card});
 
@@ -584,7 +709,6 @@ class _Back extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final word = card.word;
-    final sentence = card.sentence;
     final reading = word?.readings
         .where((r) => r.text == card.key.reading)
         .firstOrNull;
@@ -593,10 +717,6 @@ class _Back extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (sentence != null) ...[
-          SentenceView(sentence: sentence),
-          const SizedBox(height: 24),
-        ],
         Wrap(
           spacing: 16,
           crossAxisAlignment: WrapCrossAlignment.end,
@@ -636,20 +756,25 @@ class _Back extends StatelessWidget {
   }
 }
 
-/// The 4 answers, each with the interval that it gives.
 /// The ratings of the store that the study screen gives.
 const _again = 1;
 const _good = 3;
-const _easy = 4;
 
-/// The answers: Again and Good as 2 equal buttons, each with the interval that it gives, and
-/// below them, Easy as a small muted link with its interval, off the main path. Hard is not on
-/// the screen.
+/// The answers: Again and Good as 2 equal buttons, each with the interval that it gives. Hard and
+/// Easy are not on the screen. Below the buttons, a small muted link, Skip, marks the card known,
+/// if the dictionary still has it.
 class _Answers extends StatelessWidget {
-  const _Answers({required this.card, required this.onAnswer});
+  const _Answers({
+    required this.card,
+    required this.onAnswer,
+    required this.onMarkKnown,
+  });
 
   final ReviewCard card;
   final void Function(int rating) onAnswer;
+
+  /// Marks the card known: it leaves study.
+  final VoidCallback onMarkKnown;
 
   @override
   Widget build(BuildContext context) {
@@ -677,16 +802,18 @@ class _Answers extends StatelessWidget {
             button('Good', 2, _good, card.intervals.good),
           ],
         ),
-        const SizedBox(height: 4),
-        TextButton(
-          onPressed: () => onAnswer(_easy),
-          style: TextButton.styleFrom(
-            foregroundColor: theme.colorScheme.onSurfaceVariant,
-            textStyle: theme.textTheme.bodySmall,
-            visualDensity: VisualDensity.compact,
+        if (card.word != null) ...[
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: onMarkKnown,
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.onSurfaceVariant,
+              textStyle: theme.textTheme.bodySmall,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: const Text('Skip'),
           ),
-          child: Text('Easy · ${interval(card.intervals.easy)}  (3)'),
-        ),
+        ],
       ],
     );
   }

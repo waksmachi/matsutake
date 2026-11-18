@@ -4,6 +4,13 @@ import 'package:flutter/material.dart';
 
 import 'rust/api.dart';
 
+/// The 5 shades of the heatmap, from none (a faint square) to the most, in the theme of
+/// `context`. The grids of decks use them too.
+List<Color> heatShades(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.light
+    ? ReviewHeatmap._light
+    : ReviewHeatmap._dark;
+
 /// The number of weeks of the heatmap.
 const heatmapWeeks = 26;
 

@@ -267,13 +267,21 @@ card's memory state, the desired retention, and the days since its last review.
 
 ## 8. The daily queue
 
-Each day's queue, in order:
+Each day's queue:
 
-1. Due learning and relearning cards, since their steps are minutes long.
-2. Review cards due before the next rollover, most overdue (lowest retrievability) first.
-3. New cards, up to `new_per_day` minus those already introduced today. If more than
+1. Due learning and relearning cards come first, since their steps are minutes long.
+2. Then review cards due before the next rollover, most overdue (lowest retrievability) first,
+   with new cards spread evenly among them.
+3. New cards number up to `new_per_day` minus those already introduced today. If more than
    `review_limit` reviews are due today, no new cards are shown: a backlog pauses new words, never
    reviews.
+
+**Spreading new cards.** The next card is new when the share of today's new cards already
+introduced is behind the share of today's reviews already answered; on a tie, a review comes, so
+the day starts with one. Each share counts what is done today over what is done plus what is
+left. With 100 reviews and 20 new cards, a new card comes after every 5 reviews. The rule needs
+no state of its own: it reads the day's `review` rows and the cards introduced today, so it holds
+across sessions and after undo.
 
 A learning card rejoins the queue when its step ends. The session ends when nothing is due before
 the next rollover.
@@ -287,7 +295,8 @@ highlighted in the accent colour. The user recalls the word's reading and meanin
 
 **Back.**
 
-- the sentence with furigana, the word highlighted as on the word page
+- the sentence with furigana takes the place of the front's sentence, at the same size and in the
+  same place, so only the furigana appear above it; the word is highlighted as on the word page
 - the translation, and the sentence's source in small, faint text
 - a compact entry: the reading with its pitch accent, then every sense, in JMdict order
 - a link to the word page
@@ -298,34 +307,40 @@ with 一人＝ひとり never stands in for 独り＝ひとり, and one that wri
 sentence (`sentence_word.spelling` and `sentence_word.reading`, bundle schema 2), using the
 word's text and furigana. Until then, the app matches the sentence text against the spelling: the
 text must start with the spelling up to its last kanji (行った matches 行く by 行), and a kana
-spelling must match text that starts with the same kana in the same script. Among matching
-sentences, the app prefers, in order:
+spelling must match text that starts with the same kana in the same script.
 
-1. one not shown in the card's last 5 reviews
-2. the one with the best score for the user (below), from phase 2
-3. one a person marked as a good example of the word
+The card shows a matching sentence not shown in its last 5 reviews (any of them, if every one
+was), at random among those whose cost for the user (below) is within the card's budget: twice
+the cost of the card's own word. A rare word has a bigger budget, as it has fewer sentences and
+the user meets it later. If no sentence is within the budget, the card shows one of the cheapest,
+preferring one a person marked as a good example of the word.
 
-**Scoring a sentence.** A sentence scores by the other words it links to (its `sentence_word`
-rows), leaving out the card's own word. Particles and the copula count as words.
+**The cost of a sentence.** A sentence costs what its unseen words cost. Its words are the
+other words it links to (its `sentence_word` rows), leaving out the card's own word. Particles
+and the copula count as words.
 
 - A word is **familiar** if the user has a card of its entry, in any spelling, reading, or state,
-  or marked one known, as the basics are with `skip_basics` (section 6.2).
-- A word is **unseen** if the user has no card of its entry and no mark.
-- `score = familiar − unseen`, plus a bonus of 2 if exactly 1 word is unseen.
+  or marked one known, as the basics are with `skip_basics` (section 6.2). It costs nothing.
+- A word is **unseen** if the user has no card of its entry and no mark. It costs log2(rank + 1),
+  from the word's rank (its best card rank); a word with no rank costs as rank 200,000.
 
-The bonus makes the sentence with one new word (i+1) win over one whose words are all familiar,
-when they have as many familiar words. A sentence with 2 more familiar words still wins over an
-i+1 sentence, so the bonus biases the choice without forcing it. Sentences with the same score
-stay in a random order for each review, so a card does not always show the same one.
+So each unseen word adds to the cost, and a rare one adds more: rank 100 costs about 6.7, rank
+20,000 about 14.3. Two common unseen words can cost less than one rare one. Familiar words add
+nothing, so a long sentence of familiar words costs no more than a short one. For a new card, a
+sentence with no unseen word but the card's own has one new thing to learn (i+1).
+
+With the user's words after a first week, けど (rank 35, budget 10.4) has 7 of its 318 sentences
+within budget, such as 話があるんだけど。; 猫 (rank 2,088, budget 22) has 38 of 291, such as
+私は猫が好きだ。 and 好奇心が猫を殺した。.
 
 A card with no matching sentence shows its spelling alone. Tatoeba has sentences for 94.5% of
 the 2,000 most frequent words, 91.6% of the top 5,000, and 84.3% of the top 10,000. Those figures
 count any spelling of a word; a rare spelling such as 独り has fewer.
 
-**Answers.** Two buttons, Again and Good, each labelled with the interval it would give. Easy is a
-small muted link below them, on the back only: a rating for a card the user knew at once, off the
-main path. Hard is not on the screen; the scheduler keeps it for imported histories. Keys: Space
-shows the back and does nothing else, 1 is Again, 2 is Good, 3 is Easy, and U undoes.
+**Answers.** Two buttons, Again and Good, each labelled with the interval it would give. Hard and
+Easy are not on the screen; the scheduler keeps them for imported histories. A card the user
+knows at once is skipped (marked known) instead. Keys: Space shows the back and does nothing else,
+1 is Again, 2 is Good, and U undoes.
 
 ## 10. Imports
 
@@ -355,14 +370,26 @@ Each answer is 1 review, and a day starts at the rollover hour.
 
 For each deck:
 
-- a bar of its cards by state: unseen, learning, young, mature, and known
+- a bar of its cards by state: new, learning, young, mature, and known
 - the number of cards due today, and their average retrievability
 - a focus switch, and a handle to drag the deck to its priority
 - its order: natural or frequency
+- a button that opens it
 
-Opening a deck shows a grid of its cards, coloured by retrievability. Each card links to its word
-page, which lists every card of the word (each spelling and reading) with its state, due date,
-interval, and review history.
+Below the decks, "New deck" makes an empty deck and opens it.
+
+Opening a built-in deck shows a grid of its cards, coloured by retrievability: a faint square for a
+new card, the darkest shade for a known card. Opening a deck the user made lists its cards, each
+with a button that removes it, under a field that searches for words: a word lists its cards, each
+with a button that adds it. Its menu renames or deletes the deck; a deleted deck's cards keep their
+reviews. Each card links to its word page.
+
+Once a study card's answer shows, a muted "Skip" link below the answers marks it known; a snack
+bar can undo it.
+
+**To do: reviewing a deck, and unmarking cards.** Beyond that snack bar, nothing in the app
+unmarks a known card. The deck page will let the user review the contents of a deck: its cards,
+and where the user is with each. Unmarking will happen there. Its design is open.
 
 ## 12. Architecture
 
@@ -387,7 +414,8 @@ crates/jpdag
 | `undo()` | Undoes the last review |
 | `decks()`, `deck_stats(deck)`, `deck_cards(deck)` | Data for the decks screen |
 | `review_days(days)` | The reviews of each of the last days, for the heatmap |
-| `create_deck(name)`, `add_to_deck(deck, card)`, `remove_from_deck(deck, card)` | Decks made in the app |
+| `create_deck(name)`, `rename_deck(deck, name)`, `delete_deck(deck)`, `add_to_deck(deck, card)`, `remove_from_deck(deck, card)` | Decks made in the app |
+| `word_cards(word)` | The cards of a word with their status, for its word page |
 | `set_focus(decks)`, `set_card_order(deck, order)` | Focus and ordering |
 | `mark_known(card)`, `unmark(card)` | Known cards |
 | `import_text(path)`, `import_apkg(path, fields, history)` | Imports |
@@ -397,8 +425,8 @@ crates/jpdag
 
 1. **Reviews:** ranks of spellings and readings (section 6.1), `user.db`, `jpdag::user`,
    scheduling, the daily queue, the built-in decks, focus, and the study screen.
-2. **Knowledge:** the decks screen, decks made in the app, known cards and the basics, card status
-   on the word page, and scoring sentences by the words the user knows (section 9).
+2. **Knowledge:** the decks screen, decks made in the app, known cards and the basics, and
+   scoring sentences by the words the user knows (section 9).
 3. **Imports:** bundle schema 2 (decks, and the spelling and reading of sentence words), Kaishi as
    a bundle, text files, and `.apkg` decks with their history.
 4. **Tuning:** fitting FSRS parameters.

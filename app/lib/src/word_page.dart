@@ -942,13 +942,24 @@ InlineSpan wordTooltip(
 /// sentence opens its word page, as a [_SentenceWordLink]. The word of the page is in the accent
 /// colour, and is not a link.
 class SentenceView extends StatelessWidget {
-  const SentenceView({super.key, required this.sentence});
+  const SentenceView({
+    super.key,
+    required this.sentence,
+    this.fontSize = formFontSize,
+  });
 
   final Sentence sentence;
 
-  /// The size of the text: the size of the written forms, so that the furigana are half of it,
-  /// as furigana are in print, and no smaller than [_smallestKana].
-  static const double _fontSize = formFontSize;
+  /// The size of the text: the size of the written forms unless given, so that the furigana are
+  /// half of it, as furigana are in print, and no smaller than [_smallestKana].
+  final double fontSize;
+
+  /// The height of a line of the text, as a share of [fontSize].
+  static const double lineHeight = 1.2;
+
+  /// The height of the furigana over a line of text of size [fontSize].
+  static double kanaHeight(double fontSize) =>
+      math.max(fontSize * 0.5, _smallestKana) * 1.1;
 
   @override
   Widget build(BuildContext context) {
@@ -957,14 +968,14 @@ class SentenceView extends StatelessWidget {
     // punctuation away, as Japanese text sets them; kanji keep their full width.
     const proportional = [FontFeature.enable('palt')];
     final kanaStyle = TextStyle(
-      fontSize: math.max(_fontSize * 0.5, _smallestKana),
+      fontSize: math.max(fontSize * 0.5, _smallestKana),
       height: 1.1,
       color: colors.onSurfaceVariant,
       fontFeatures: proportional,
     );
-    const textStyle = TextStyle(
-      fontSize: _fontSize,
-      height: 1.2,
+    final textStyle = TextStyle(
+      fontSize: fontSize,
+      height: lineHeight,
       fontFeatures: proportional,
     );
     final start = sentence.wordStart;
