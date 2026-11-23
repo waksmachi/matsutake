@@ -6,7 +6,8 @@ Files of WORK:
   checks.jsonl        for each sentence, why each of its readings fails the check, or null
   escalate.jsonl      the sentences whose readings both fail: to review by hand
   review.jsonl        {"id", "reading"} of the reviewed sentences (written by hand), optional
-  links.jsonl         the reading, furigana and words of each sentence
+  links.jsonl         the reading, furigana and words of each sentence: each word as [entry, how,
+                      start, end, text, reading, candidates, checked]
   homographs.jsonl    the prompts for the words that only their meaning can tell
   choose/             the batches of the model that chooses among them
   bundle.db, report.txt
@@ -28,7 +29,7 @@ from .numbers import kanji_texts
 from .llm import clean_reading
 
 BUNDLE_APPLICATION_ID = 0x4D545342
-BUNDLE_SCHEMA_VERSION = 1
+BUNDLE_SCHEMA_VERSION = 3
 CREATE_BUNDLE_TABLES = """
 CREATE TABLE bundle (
   id           TEXT NOT NULL,
@@ -37,7 +38,8 @@ CREATE TABLE bundle (
   licence      TEXT NOT NULL,
   attribution  TEXT NOT NULL,
   url          TEXT,
-  sentence_url TEXT
+  sentence_url TEXT,
+  role         TEXT NOT NULL CHECK (role IN ('core', 'supplementary'))
 ) STRICT;
 CREATE TABLE sentence (
   id       INTEGER PRIMARY KEY,
@@ -64,6 +66,12 @@ CREATE TABLE sentence_word (
   PRIMARY KEY (word_id, sentence_id, position)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX sentence_word_sentence_id ON sentence_word(sentence_id, position);
+CREATE TABLE sentence_name (
+  sentence_id INTEGER NOT NULL REFERENCES sentence(id),
+  start       INTEGER NOT NULL,
+  end         INTEGER NOT NULL,
+  PRIMARY KEY (sentence_id, start)
+) STRICT, WITHOUT ROWID;
 """                                                 # as jpdag::schema::CREATE_BUNDLE_TABLES
 
 HOMOGRAPH_PROMPT = """Sentence: {marked}
@@ -121,13 +129,20 @@ TRANSLATOR_NAME = "GPT-6 Luna"
 
 
 def model_translations(work):
-    """{id: the model's English translation} of the rounds of the translate stage."""
+    """{id: the model's English translation} of the rounds of the translate stage, without
+    square brackets."""
     from .llm import folder_answers
     out = {}
     for folder in TRANSLATION_ROUNDS:
         for k, v in folder_answers(os.path.join(work, folder)).items():
-            out.setdefault(k, " ".join(v.split()))
+            out.setdefault(k, unbracket(" ".join(v.split())))
     return out
+
+
+def unbracket(text):
+    """text without the square brackets of the words that an earlier prompt had the model put in
+    them, where the Japanese leaves them unsaid: [I] went to the park."""
+    return text.replace("[", "").replace("]", "")
 
 
 CHECK_VERSION = 4                                       # a cached verdict of an older check is redone
@@ -276,15 +291,58 @@ def _link(args):
     if not cut:
         return dict(id=row["id"], reading=reading, cut=False, furigana=row.get("furigana"), links=[])
     t, ms, pieces = cut
-    links = [[L.word_id, L.how, L.start, L.end, L.text, L.reading, L.candidates] for L in en.links(t, ms, pieces)]
+    links = [[L.word_id, L.how, L.start, L.end, L.text, L.reading, L.candidates, False]
+             for L in en.links(t, ms, pieces)]
     names = row.get("names") or []                  # a word in a name is not linked: the name is
     links = [x for x in links if not any(x[2] < e and s < x[3] for s, e, _ in names)]
-    links = sorted(links + [[None, "name", s, e, n, None, None] for s, e, n in names], key=lambda x: (x[2], -x[3]))
+    links = sorted(links + [[None, "name", s, e, n, None, None, False] for s, e, n in names], key=lambda x: (x[2], -x[3]))
     furigana = row.get("furigana") or fg.sentence(text, pieces)
     return dict(id=row["id"], reading=reading, cut=True, furigana=furigana, links=links)
 
 
-def link(work, content, jmnedict):
+def index_links(path):
+    """{sentence id: (text, [(entry, start, end, checked)])} of an index bundle: the links that the
+    people of the Tanaka Corpus made, where they have the characters."""
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    out = {i: (text, []) for i, text in con.execute("SELECT id, text FROM sentence")}
+    for w, i, s, e, checked in con.execute(
+            "SELECT word_id, sentence_id, start, end, checked FROM sentence_word WHERE start IS NOT NULL"):
+        out[i][1].append((w, s, e, bool(checked)))
+    con.close()
+    return out
+
+
+def add_index_links(out, texts, index):
+    """Adds to the links of each sentence of out the links of the index for the entries that no
+    link of the bundler names: the words that Sudachi's dictionary cannot make one word (では,
+    ために, 一緒に). A link that partly overlaps a word of the bundler, or overlaps a name, is
+    left out; one that holds words of the bundler, or lies in one, stays. Gives the number added
+    and the number left out."""
+    linked = {x[0] for o in out for x in o["links"] if x[0] is not None}
+    added = left = 0
+    for o in out:
+        text, links = index.get(o["id"], (None, []))
+        if text != texts[o["id"]]:
+            continue
+        words = [(x[2], x[3]) for x in o["links"] if x[1] != "name" and x[2] is not None]
+        names = [(x[2], x[3]) for x in o["links"] if x[1] == "name"]
+        new = []
+        for w, s, e, checked in links:
+            if w in linked:
+                continue
+            crosses = any(s < e2 and s2 < e and not (s <= s2 and e2 <= e) and not (s2 <= s and e <= e2)
+                          for s2, e2 in words)
+            if crosses or any(s < e2 and s2 < e for s2, e2 in names):
+                left += 1
+                continue
+            new.append([w, "tatoeba index", s, e, text[s:e], None, None, checked])
+        if new:
+            o["links"] = sorted(o["links"] + new, key=lambda x: (x[2], -x[3]))
+            added += len(new)
+    return added, left
+
+
+def link(work, content, jmnedict, index=None):
     rows = S.read(os.path.join(work, "sentences.jsonl"))
     checks = jsonl(os.path.join(work, "checks.jsonl"))
     review = jsonl(os.path.join(work, "review.jsonl"))
@@ -302,6 +360,10 @@ def link(work, content, jmnedict):
     print(f"linked in {time.time() - t:.0f}s", flush=True)
     for x in out:
         x["source"] = sources[x["id"]]
+    if index:
+        added, left = add_index_links(out, {r["id"]: r["text"] for r in rows}, index_links(index))
+        print(f"index links of the entries the bundler does not link: {added} added, {left} left out "
+              f"as they cross a word or a name")
     S.write(os.path.join(work, "links.jsonl"), out)
     # the words that only their meaning can tell: a prompt for each
     con = d["en"].con
@@ -314,13 +376,14 @@ def link(work, content, jmnedict):
                                      "where s.word_id = ? order by s.position, g.position", (w,)):
                 ss[sp].append(g)
             forms = [f for (f,) in con.execute("select text from written_form where word_id = ? order by position", (w,))]
-            gloss[w] = ("/".join(forms[:3]), " | ".join("; ".join(v[:3]) for _, v in sorted(ss.items())[:4]),
+            # Every gloss of a sense: its last can be the one that fits (to think that, of なんて).
+            gloss[w] = ("/".join(forms[:3]), " | ".join("; ".join(v) for _, v in sorted(ss.items())[:4]),
                         sorted(d["en"].pos.get(w, ())))
         return gloss[w]
     by_id = {r["id"]: r for r in rows}
     homs = []
     for x in out:
-        for n, (w, how, s, e, text, rd, cands) in enumerate(x["links"]):
+        for w, how, s, e, text, rd, cands, checked in x["links"]:
             if how != "homograph":
                 continue
             sentence = by_id[x["id"]]["text"]
@@ -331,12 +394,18 @@ def link(work, content, jmnedict):
                 lines.append(f"{i}. {forms} ({', '.join(pos)}): {ss}")
             prompt = HOMOGRAPH_PROMPT.format(marked=marked, reading=x["reading"], word=sentence[s:e],
                                              word_reading=rd, candidates="\n".join(lines))
-            homs.append(dict(id=f"{x['id']}:{n}", candidates=cands, prompt=prompt))
+            homs.append(dict(id=homograph_key(x["id"], s, e), candidates=cands, prompt=prompt))
     S.write(os.path.join(work, "homographs.jsonl"), homs)
     c = collections.Counter(x["source"] for x in out)
     print("readings:", dict(c))
     print("no cut:", sum(not x["cut"] for x in out))
     print("homographs:", len(homs))
+
+
+def homograph_key(sentence_id, start, end):
+    """The key of the homograph at start..end of a sentence: by its characters, which other
+    links of the sentence do not move."""
+    return f"{sentence_id}:{start}-{end}"
 
 
 def homograph_prompts(work):
@@ -356,8 +425,8 @@ def build(work, content, a):
         os.remove(tmp)
     con = sqlite3.connect(tmp)
     con.executescript(CREATE_BUNDLE_TABLES)
-    con.execute("INSERT INTO bundle VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (a.id, a.title, a.version, a.licence, a.attribution, a.url, a.sentence_url))
+    con.execute("INSERT INTO bundle VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (a.id, a.title, a.version, a.licence, a.attribution, a.url, a.sentence_url, a.role))
     c = collections.Counter()
     for r in rows:
         x = links.get(r["id"])
@@ -380,9 +449,9 @@ def build(work, content, a):
                         (r["id"], i, t["language"], t["text"], t.get("author")))
             c["translations"] += 1
         position = 0
-        for n, (w, how, s, e, text, rd, cands) in enumerate(x["links"]):
+        for w, how, s, e, text, rd, cands, checked in x["links"]:
             if how == "homograph":
-                k = f"{r['id']}:{n}"
+                k = homograph_key(r["id"], s, e)
                 ans = (chosen.get(k) or "").strip()
                 if ans.isdigit() and 1 <= int(ans) <= len(cands):
                     w, how = cands[int(ans) - 1], "homograph, chosen"
@@ -391,11 +460,15 @@ def build(work, content, a):
                 else:
                     how = "homograph, not chosen: most frequent"
             c[f"words: {how}"] += 1
+            if how == "name":
+                con.execute("INSERT OR IGNORE INTO sentence_name VALUES (?, ?, ?)", (r["id"], s, e))
+                c["names"] += 1
+                continue
             if w is None:
                 continue
             position += 1
-            con.execute("INSERT INTO sentence_word VALUES (?, ?, ?, NULL, ?, ?, 0)",
-                        (w, r["id"], position, s, e))
+            con.execute("INSERT INTO sentence_word VALUES (?, ?, ?, NULL, ?, ?, ?)",
+                        (w, r["id"], position, s, e, int(checked)))
             c["links"] += 1
         c["sentences with no link"] += position == 0
     con.commit()
@@ -426,6 +499,47 @@ def name_prompts(rows, before=8, after=2):
         out[str(r["id"])] = NAMES_PROMPT.format(before="\n".join(near(rows[max(0, n - before):n])),
                                                 line=r["text"], after="\n".join(near(rows[n + 1:n + 1 + after])))
     return out
+
+
+def translation_prompt(text, names=(), genders=None):
+    """The translation prompt of the sentence text, with its proper names, as [[start, end, name]],
+    between ［ and ］ and the rule that says what they are, and the genders of those that the cast
+    gives as female or male ({name: gender}). With no names, the prompt is the sentence alone."""
+    from .llm import NAMES_RULE, TRANSLATION_PROMPT
+    marked = text
+    for start, end, _ in sorted(names, reverse=True):
+        marked = marked[:start] + "［" + marked[start:end] + "］" + marked[end:]
+    known = []
+    for _, _, name in names:
+        gender = (genders or {}).get(name)
+        if gender in ("female", "male") and f"{name} {gender}" not in known:
+            known.append(f"{name} {gender}")
+    return TRANSLATION_PROMPT.format(sentence=marked, names=NAMES_RULE if names else "",
+                                     genders=f"Genders: {', '.join(known)}\n" if known else "")
+
+
+CAST_LINES = 8                                          # lines of a name that the cast prompt shows
+CAST_GENDERS = ("female", "male", "person", "other")
+
+
+def cast_prompts(rows, names):
+    """{name: the cast prompt}: for each proper name of names ({id: [[start, end, name]]}), its
+    first lines (rows: {id: sentence}), with the name marked and the speaker where known."""
+    from .llm import CAST_PROMPT
+    lines = collections.defaultdict(list)
+    for i in sorted(names):
+        for start, end, name in names[i]:
+            if len(lines[name]) < CAST_LINES:
+                r = rows[i]
+                line = r["text"][:start] + "［" + name + "］" + r["text"][end:]
+                lines[name].append(f"- {r.get('speaker') or '(not said)'}: {line}")
+    return {name: CAST_PROMPT.format(name=name, lines="\n".join(ls)) for name, ls in lines.items()}
+
+
+def cast_gender(answer):
+    """The gender of a cast answer, or None if it is not one of CAST_GENDERS."""
+    word = (answer or "").strip().strip(".").lower()
+    return word if word in CAST_GENDERS else None
 
 
 def name_spans(text, answer):

@@ -30,13 +30,22 @@ READING_PROMPT = """次の日本語の文章について、文脈に合う読み
 TRANSLATION_PROMPT = """Translate this Japanese sentence into English for a learner who reads the two side by side and wants to see what the Japanese actually says.
 
 - Stay as close to the Japanese as natural English allows. Keep the meanings of its words, its subject and object, its tense and negation, and how certain or polite it sounds where English can show it. Follow the Japanese order of ideas when English can.
-- Add nothing the Japanese does not say, and leave nothing out. Where English needs a word that the Japanese leaves unsaid, such as a subject or object, supply the most likely one in square brackets: [I] went to the park.
+- Add nothing the Japanese does not say, and leave nothing out. Where English needs a word that the Japanese leaves unsaid, such as a subject or object, supply the most likely one.
 - Where a word-for-word rendering of an idiom, set phrase or proverb would mislead or make no sense, translate its meaning instead.
 - Write English, not a gloss: no slashes, notes or alternatives.
-- Output only the translation, on one line.
+{names}- Output only the translation, on one line.
 
 Japanese: {sentence}
-English:"""
+{genders}English:"""
+
+# The rule of the translation prompt for a sentence with its proper names marked.
+NAMES_RULE = "- Words between ［ and ］ are proper names: what a person, place, group or work is called. Translate each as a name, never as what its words mean: use its usual English form where it has one (［イギリス］ → Britain, ［日本］ → Japan, ［ジョン］ → John), and romanize it otherwise (［ひとり］ → Hitori). Leave out the brackets. Where English needs a pronoun for a person named in the sentence, use the one that fits the gender given for them.\n"
+
+CAST_PROMPT = """Below are lines from the Japanese subtitles of a show, each with the proper name ［{name}］ marked, and who says the line where the subtitles say.
+
+{lines}
+
+What is ［{name}］? Answer with one word: female or male, for a person or animal whose sex the lines or the name make clear; person, for a person whose sex they do not make clear; other, for anything else (a place, group, work, or product)."""
 
 NAMES_PROMPT = """Mark the proper names in a line of the Japanese subtitles of a show.
 
@@ -106,11 +115,14 @@ def live(env, folder, model, items, cap, effort=None, workers=12):
                 "usage": {"include": True}, **({"reasoning": {"effort": effort}} if effort else {})}
         for attempt in range(3):
             st, res = call(key, "POST", "/chat/completions", body)
-            if st == 200 and res.get("choices") and (res["choices"][0].get("message") or {}).get("content"):
+            choice = (res.get("choices") or [{}])[0] if st == 200 else {}
+            if choice.get("finish_reason") == "length":
+                break                                       # the cap ran out: asking again won't help,
+                                                            # and a cut answer is not kept, so a run
+                                                            # with a bigger cap asks again
+            if (choice.get("message") or {}).get("content"):
                 json.dump(res, open(path(k), "w"), ensure_ascii=False)
                 return k, res
-            if st == 200 and res.get("choices") and res["choices"][0].get("finish_reason") == "length":
-                break                                       # the cap ran out: asking again won't help
             time.sleep(5 * (attempt + 1))
         print(f"{k}: no answer ({st}): {str(res)[:200]}")
         return k, None

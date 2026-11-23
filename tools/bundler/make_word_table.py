@@ -6,7 +6,8 @@ Sudachi's parse (mode C) at exactly those characters; an auxiliary also matches 
 word of the index that starts with it and is read as its dictionary form, as the index spans
 だった for だっ (but not ですか for です). For each (text, dictionary form, part of
 speech, subcategory) of the parse, the entry chosen most often, if it is chosen 3 times or more
-and in 80% of the links or more. Lines with text * give the same for each dictionary form of an
+and in 80% of the links or more, and the other entries that people chose, with how often. Lines
+with text * give the same for each dictionary form of an
 auxiliary, over all its texts (でし for です). The bundler takes an entry of the table only among
 the entries that fit the text and reading of a word, and for a particle or an auxiliary. An
 auxiliary has a link only where the index links it in 10% of its places or more: not ます, た.
@@ -57,7 +58,7 @@ for sid, text in old.execute("select id, text from sentence"):
 rows = 0
 with open(OUT, "w") as f:
     f.write("# text, dictionary form, part of speech, subcategory, JMdict entry, links to it, share of the\n"
-            "# links, words of the parse (linked or not): the entries\n"
+            "# links, words of the parse (linked or not), the other entries chosen as entry:links: the entries\n"
             "# that the Japanese index of Tatoeba (Tanaka Corpus) gives the words of Sudachi's parse, from\n"
             "# the old bundle of the ingest crate (export 2026-10-17); make_word_table.py\n")
     for key, cnt in sorted(c.items(), key=lambda kv: (-sum(kv[1].values()), kv[0])):
@@ -67,6 +68,7 @@ with open(OUT, "w") as f:
         w, n = max(linked.items(), key=lambda x: (x[1], -x[0]))
         share = n / sum(linked.values())
         if n >= 3 and share >= 0.8:
-            f.write("\t".join([*key, str(w), str(n), f"{share:.2f}", str(sum(cnt.values()))]) + "\n")
+            others = ",".join(f"{o}:{k}" for o, k in sorted(linked.items(), key=lambda x: (-x[1], x[0])) if o != w)
+            f.write("\t".join([*key, str(w), str(n), f"{share:.2f}", str(sum(cnt.values())), others]) + "\n")
             rows += 1
 print(rows, "rows")

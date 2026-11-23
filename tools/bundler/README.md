@@ -33,11 +33,17 @@ $B check   work/tatoeba                      # the dictionary checks each readin
 $B reread  work/tatoeba --budget 3           # paid: the second model (GPT-6.1 Sol) reads the failures
 $B check   work/tatoeba                      # checks the new readings; lists what still fails
 #            review work/tatoeba/escalate.jsonl by hand into work/tatoeba/review.jsonl
-$B link    work/tatoeba                      # the words, furigana and homographs
+$B link    work/tatoeba --index ../../crates/ingest/out/tatoeba.db
+                                             # the words, furigana and homographs
 $B choose  work/tatoeba                      # paid, small: Luna picks the entry of each homograph
 $B build   work/tatoeba --id tatoeba --title "..." --version 2026-10-17 --licence "CC BY 2.0 FR" \
-           --attribution "..." --url https://tatoeba.org --sentence-url "https://tatoeba.org/sentences/show/{id}"
+           --attribution "..." --url https://tatoeba.org --sentence-url "https://tatoeba.org/sentences/show/{id}" \
+           --role core
 ```
+
+`build --role` is `core` for a bundle of sentences of as many words as it can, such as Tatoeba,
+and `supplementary` (the default) for one that a card takes its sentence from first, such as a
+show's captions.
 
 `read` skips sentences that come with a person's reading, unless `--all` is given. `--all` is
 how the first model is measured against people.
@@ -86,6 +92,10 @@ how the first model is measured against people.
      links only its parts.
    - The 105 written forms and readings that JMdict gives to several entries with the same part
      of speech (妻 つま: wife, gable, "my dear") go to a model (`choose`).
+   - An entry that no sentence links this way takes the links of the Tatoeba index (`--index`,
+     the old bundle), with their good-example marks. These are mostly words that Sudachi's
+     dictionary cannot make one word: では is always で + は to Sudachi, and ために ため + に. A
+     link of the index that partly overlaps a word or a name is left out.
 4. **Furigana** (`furigana.py`). Each word's reading is shared out among its runs of kanji. Where
    JmdictFurigana splits a run, each kanji gets its own reading, as in `[場所|ば|しょ]`. A
    person's furigana is kept as it is.

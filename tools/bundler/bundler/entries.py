@@ -30,6 +30,10 @@ from .dictcheck import is_kana, is_kanji
 from .words import R, particles, inflect
 
 INDEX_WORDS = os.path.join(os.path.dirname(__file__), "..", "data", "index_words.tsv")
+# A particle or an auxiliary is a homograph where the people of the index chose another entry
+# for it this often: in this share of its links, and in this many links at least.
+DISPUTED_SHARE = 0.03
+DISPUTED_LINKS = 10
 BAD_FORM = ("sK", "rK", "iK", "oK", "ik", "io")
 BAD_READING = ("sk", "ok", "ik")
 NAMES = {"company", "organization", "person", "place", "product", "work", "given", "surname",
@@ -101,12 +105,18 @@ class Entries:
             self.rank[wid] = min(rank, self.rank.get(wid, rank))
         self.homographs = self._homographs()
         self.index = {}                         # (text, dictionary form, pos, sub) -> (entry, share linked)
+        self.disputed = {}                      # (text, dictionary form, pos, sub) -> [other entries]
         with open(INDEX_WORDS) as f:
             for line in f:
                 if line.startswith("#") or not line.strip():
                     continue
-                text, df, p0, p1, w, n, share, total = line.rstrip("\n").split("\t")
+                text, df, p0, p1, w, n, share, total, others = line.rstrip("\n").split("\t")
                 self.index[(text, df, p0, p1)] = (int(w), int(n) / int(total))
+                others = {int(o): int(k) for o, k in (x.split(":") for x in others.split(",") if x)}
+                if text != "*":                 # a line of all the texts of an auxiliary mixes words
+                    found = disputed(int(n), others)
+                    if found:
+                        self.disputed[(text, df, p0, p1)] = found
 
     def _homographs(self):
         """(form, R(reading)) -> "name", "grammar" or "meaning", for the forms and readings of 2
@@ -228,10 +238,15 @@ class Entries:
         table of function words; an auxiliary that the table lacks has none ("auxiliary")."""
         pos = m.part_of_speech()
         if pos[0] in ("助詞", "助動詞"):
-            hit = self.index.get((m.surface(), m.dictionary_form(), pos[0], pos[1]))
+            key = (m.surface(), m.dictionary_form(), pos[0], pos[1])
+            hit = self.index.get(key)
             if not hit and pos[0] == "助動詞":
                 hit = self.index.get(("*", m.dictionary_form(), pos[0], pos[1]))
-            if pos[0] == "助動詞" and (not hit or hit[1] < 0.1):
+            unlinked = pos[0] == "助動詞" and (not hit or hit[1] < 0.1)
+            if key in self.disputed:                # people chose between entries: a model chooses
+                # An auxiliary that the index does not link keeps no link if none of the others fits.
+                return set(self.disputed[key]) | (set() if unlinked or not hit else {hit[0]}), "homograph"
+            if unlinked:
                 return set(), "auxiliary"           # the index does not link it: ます, た
             if hit:
                 return {hit[0]}, "index"
@@ -334,10 +349,19 @@ class Entries:
                     continue                        # a part is no place to ask a model
             else:
                 e, how = self.kana(x, r)
+                if how == "homograph":
+                    continue                        # a part is no place to ask a model
             if how and how != "auxiliary" and e:
                 word = min(e, key=lambda w: (self.rank.get(w, 10**9), w))
                 out.append(Link(word, "part" if nested else how, start, end, sub_text, r, None))
         return out
+
+
+def disputed(top, others):
+    """The entries other than the index's choice that people chose often enough to make the word
+    a homograph: top links to the index's choice, others {entry: links} to the rest."""
+    total = top + sum(others.values())
+    return sorted(w for w, n in others.items() if n >= DISPUTED_LINKS and n / total >= DISPUTED_SHARE)
 
 
 def _u(df):

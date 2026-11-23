@@ -12,12 +12,19 @@ Stages, in order. Each reads and writes files in the folder WORK, so a stage can
   names   WORK [--live]                     a model marks the proper names of each sentence, in
                                             the context of the lines around it (WORK/names.jsonl);
                                             --live: through the live API, not a batch
-  translate WORK [--live]                   a model translates each sentence into literal English;
-                                            --live: what the batches left, through the live API
+  cast    WORK                              a model says whether each proper name is female, male,
+                                            a person, or other, from its lines (WORK/cast.jsonl),
+                                            through the live API
+  translate WORK [--live]                   a model translates each sentence into literal English,
+                                            with the proper names of WORK/names.jsonl marked, if
+                                            the names stage ran, and their genders of the cast; --live: what the batches left,
+                                            through the live API
   reread  WORK [--live]                     the second model (Sol) reads the sentences that fail again;
                                             --live: through the live API, not a batch
-  link    WORK                              the words of each sentence (WORK/links.jsonl), and
-                                            the homographs to ask about
+  link    WORK [--index BUNDLE]             the words of each sentence (WORK/links.jsonl), and
+                                            the homographs to ask about; --index: the old Tatoeba
+                                            bundle, whose links of the people of the Tanaka Corpus
+                                            serve for the entries that the bundler never links
   choose  WORK                              a model chooses the entry of each homograph
   build   WORK --title T --id ID ...        the bundle (WORK/bundle.db) and WORK/report.txt
 
@@ -47,6 +54,7 @@ def main(argv=None):
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--min-words", type=int)
     ap.add_argument("--live", action="store_true")
+    ap.add_argument("--index")
     ap.add_argument("--env", default=os.path.join(REPO, ".env"))
     ap.add_argument("--budget", type=float)
     ap.add_argument("--content", default=os.path.join(REPO, "app", "assets", "content.db"))
@@ -58,6 +66,8 @@ def main(argv=None):
     ap.add_argument("--attribution")
     ap.add_argument("--url")
     ap.add_argument("--sentence-url")
+    ap.add_argument("--role", choices=("core", "supplementary"), default="supplementary",
+                    help="core: sentences of as many words as it can; supplementary: sentences a card takes first")
     a = ap.parse_args(argv)
     os.makedirs(a.work, exist_ok=True)
     path = lambda name: os.path.join(a.work, name)
@@ -99,11 +109,30 @@ def main(argv=None):
         print(f"{len(out)} of {len(items)} sentences marked, {sum(bool(x['names']) for x in out)} with a name")
         return
 
+    if a.stage == "cast":
+        import hashlib
+        from .llm import live
+        from .pipeline import cast_gender, cast_prompts
+        rows = {r["id"]: r for r in S.read(path("sentences.jsonl"))}
+        names = {r["id"]: r["names"] for r in S.read(path("names.jsonl")) if r["names"]}
+        prompts = cast_prompts(rows, names)
+        key = lambda name: hashlib.sha1(name.encode()).hexdigest()[:12]   # a file name for any name
+        model, cap, effort = NAMER
+        got = live(a.env, path("cast-live"), model, {key(n): p for n, p in prompts.items()}, cap, effort)
+        out = []
+        for name in sorted(prompts):
+            out.append(dict(name=name, gender=cast_gender(got.get(key(name)))))
+        S.write(path("cast.jsonl"), out)
+        print(collections.Counter(x["gender"] for x in out))
+        return
+
     if a.stage == "translate":
-        from .llm import Batch, TRANSLATION_PROMPT, live
-        from .pipeline import TRANSLATION_ROUNDS, model_translations
+        from .llm import Batch, live
+        from .pipeline import TRANSLATION_ROUNDS, model_translations, translation_prompt
         rows = S.read(path("sentences.jsonl"))
-        items = {str(r["id"]): TRANSLATION_PROMPT.format(sentence=r["text"]) for r in rows}
+        names = {r["id"]: r["names"] for r in S.read(path("names.jsonl"))} if os.path.exists(path("names.jsonl")) else {}
+        genders = {r["name"]: r["gender"] for r in S.read(path("cast.jsonl"))} if os.path.exists(path("cast.jsonl")) else {}
+        items = {str(r["id"]): translation_prompt(r["text"], names.get(r["id"], ()), genders) for r in rows}
         model, cap, effort = TRANSLATOR
         if a.live:                                  # what the batches left, now
             done = model_translations(a.work)
@@ -156,7 +185,7 @@ def main(argv=None):
     if a.stage == "check":
         pipeline.check(a.work, a.content, a.jmnedict)
     elif a.stage == "link":
-        pipeline.link(a.work, a.content, a.jmnedict)
+        pipeline.link(a.work, a.content, a.jmnedict, a.index)
     elif a.stage == "build":
         pipeline.build(a.work, a.content, a)
     else:

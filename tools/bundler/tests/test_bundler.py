@@ -97,6 +97,68 @@ class Cut(unittest.TestCase):
         self.assertEqual(ws[0][:2], ("良い", 1605820))
 
 
+class TranslationPrompt(unittest.TestCase):
+    def test_the_names_of_a_sentence_are_marked_with_the_rule_of_names(self):
+        from bundler.pipeline import translation_prompt
+        prompt = translation_prompt("はなこ！　準備はいい？", [[0, 3, "はなこ"]])
+        self.assertIn("Japanese: ［はなこ］！　準備はいい？\n", prompt)
+        self.assertIn("are proper names", prompt)
+
+    def test_the_genders_of_the_names_come_under_the_sentence(self):
+        from bundler.pipeline import translation_prompt
+        prompt = translation_prompt("はなことロンドン", [[0, 3, "はなこ"], [4, 8, "ロンドン"]],
+                                    {"はなこ": "female", "ロンドン": "other"})
+        self.assertIn("Japanese: ［はなこ］と［ロンドン］\nGenders: はなこ female\nEnglish:", prompt)
+
+    def test_a_sentence_with_no_names_has_the_prompt_of_the_sentence_alone(self):
+        from bundler.pipeline import translation_prompt
+        prompt = translation_prompt("猫が好き。")
+        self.assertNotIn("proper names", prompt)
+        self.assertIn("alternatives.\n- Output only", prompt)
+
+
+class Disputed(unittest.TestCase):
+    def test_a_word_is_a_homograph_where_people_chose_another_entry_often_enough(self):
+        from bundler.entries import disputed
+        self.assertEqual(disputed(396, {1188370: 65}), [1188370])     # なんて: 何て, 14%
+        self.assertEqual(disputed(437, {2029110: 29}), [2029110])     # な of だ: な, 6%
+        self.assertEqual(disputed(62, {1188270: 2}), [])              # 2 links: a slip
+        self.assertEqual(disputed(13600, {2089020: 9}), [])           # 0.1%: a slip
+
+
+class Unbracket(unittest.TestCase):
+    def test_the_words_in_brackets_stay_without_them(self):
+        from bundler.pipeline import unbracket
+        self.assertEqual(unbracket("[I] went to [the] park."), "I went to the park.")
+
+
+class Cast(unittest.TestCase):
+    def test_a_name_is_asked_about_once_with_its_lines_and_their_speakers(self):
+        from bundler.pipeline import cast_gender, cast_prompts
+        rows = {1: {"text": "はなこ！　準備はいい？", "speaker": "太郎"}, 2: {"text": "はなこちゃん"}}
+        prompts = cast_prompts(rows, {1: [[0, 3, "はなこ"]], 2: [[0, 3, "はなこ"]]})
+        self.assertEqual(list(prompts), ["はなこ"])
+        self.assertIn("- 太郎: ［はなこ］！　準備はいい？\n- (not said): ［はなこ］ちゃん", prompts["はなこ"])
+        self.assertEqual(cast_gender(" Female."), "female")
+        self.assertIsNone(cast_gender("a girl"))
+
+
+class IndexLinks(unittest.TestCase):
+    def test_the_index_links_the_entries_the_bundler_never_links(self):
+        from bundler.pipeline import add_index_links
+        text = "では、山田さんに会う。"
+        link = lambda w, how, s, e: [w, how, s, e, text[s:e], None, None, False]
+        out = [dict(id=1, links=[link(2028980, "index", 0, 1), link(2028920, "index", 1, 2),
+                                 link(None, "name", 3, 5), link(1, "1 entry", 8, 10)])]
+        index = {1: (text, [(1008450, 0, 2, True),      # では over で + は: added
+                            (2, 9, 11, False),          # crosses 会う: left out
+                            (3, 3, 5, False),           # the name: left out
+                            (1, 8, 10, False)])}        # the bundler links it: left alone
+        self.assertEqual(add_index_links(out, {1: text}, index), (1, 2))
+        self.assertIn([1008450, "tatoeba index", 0, 2, "では", None, None, True], out[0]["links"])
+        self.assertEqual(len(out[0]["links"]), 5)
+
+
 class Furigana(unittest.TestCase):
     def test_per_kanji_and_okurigana(self):
         s = "明日電話を待ってるよ。"
