@@ -54,6 +54,12 @@ Future<BundleInfo> attachBundle({
   path: path,
 );
 
+/// Detaches the sentence bundle with the id `id`.
+Future<void> detachBundle({
+  required Dictionary dictionary,
+  required String id,
+}) => RustLib.instance.api.crateApiDetachBundle(dictionary: dictionary, id: id);
+
 /// The bundles that the dictionary attached, for the attribution of their sentences.
 Future<List<BundleInfo>> bundles({required Dictionary dictionary}) =>
     RustLib.instance.api.crateApiBundles(dictionary: dictionary);
@@ -143,6 +149,36 @@ Future<ReviewDays> reviewDays({
   required int utcOffset,
   required int days,
 }) => RustLib.instance.api.crateApiReviewDays(
+  user: user,
+  time: time,
+  utcOffset: utcOffset,
+  days: days,
+);
+
+/// Logs a request of Explain to `model` at `time`, with what OpenRouter said it cost and used.
+Future<void> logExplainRequest({
+  required UserStore user,
+  required PlatformInt64 time,
+  required String model,
+  double? cost,
+  int? promptTokens,
+  int? completionTokens,
+}) => RustLib.instance.api.crateApiLogExplainRequest(
+  user: user,
+  time: time,
+  model: model,
+  cost: cost,
+  promptTokens: promptTokens,
+  completionTokens: completionTokens,
+);
+
+/// The requests of Explain of each of the last `days` days, today the last, and what they cost.
+Future<ExplainDays> explainDays({
+  required UserStore user,
+  required PlatformInt64 time,
+  required int utcOffset,
+  required int days,
+}) => RustLib.instance.api.crateApiExplainDays(
   user: user,
   time: time,
   utcOffset: utcOffset,
@@ -256,7 +292,8 @@ Future<void> setCardOrder({
 Settings settings({required UserStore user}) =>
     RustLib.instance.api.crateApiSettings(user: user);
 
-/// Changes a setting. Steps are seconds, separated by spaces.
+/// Changes a setting. Steps are seconds, separated by spaces, as are the ids of `bundles_off`.
+/// An empty `explain_reasoning` is the model's own effort.
 Future<void> setSetting({
   required UserStore user,
   required String key,
@@ -572,6 +609,42 @@ class DeckStats {
           retrievability == other.retrievability;
 }
 
+/// The requests of Explain of each day of a span of days that ends today, and what they cost.
+class ExplainDays {
+  /// The first day, as days since 1970-01-01: its date in UTC is the user's date of the day.
+  final PlatformInt64 firstDay;
+
+  /// Today, as days since 1970-01-01.
+  final PlatformInt64 today;
+
+  /// The requests of each day, from the first day to today.
+  final Uint32List requests;
+
+  /// What the requests of each day cost, in US dollars.
+  final Float64List costs;
+
+  const ExplainDays({
+    required this.firstDay,
+    required this.today,
+    required this.requests,
+    required this.costs,
+  });
+
+  @override
+  int get hashCode =>
+      firstDay.hashCode ^ today.hashCode ^ requests.hashCode ^ costs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExplainDays &&
+          runtimeType == other.runtimeType &&
+          firstDay == other.firstDay &&
+          today == other.today &&
+          requests == other.requests &&
+          costs == other.costs;
+}
+
 class Form {
   final String mutant;
   final List<CharacterLink> usedIn;
@@ -750,6 +823,25 @@ class KanjiWords {
           starting == other.starting &&
           ending == other.ending &&
           inside == other.inside;
+}
+
+/// The characters `start..end` of a sentence that a proper name covers.
+class NameSpan {
+  final int start;
+  final int end;
+
+  const NameSpan({required this.start, required this.end});
+
+  @override
+  int get hashCode => start.hashCode ^ end.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NameSpan &&
+          runtimeType == other.runtimeType &&
+          start == other.start &&
+          end == other.end;
 }
 
 /// The cards left today.
@@ -984,6 +1076,9 @@ class Sentence {
   final int? wordEnd;
   final List<SentenceWord> words;
 
+  /// The proper names of the sentence, as the characters of `text` that each covers.
+  final List<NameSpan> names;
+
   const Sentence({
     required this.bundle,
     required this.id,
@@ -996,6 +1091,7 @@ class Sentence {
     this.wordStart,
     this.wordEnd,
     required this.words,
+    required this.names,
   });
 
   @override
@@ -1010,7 +1106,8 @@ class Sentence {
       checked.hashCode ^
       wordStart.hashCode ^
       wordEnd.hashCode ^
-      words.hashCode;
+      words.hashCode ^
+      names.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1027,7 +1124,8 @@ class Sentence {
           checked == other.checked &&
           wordStart == other.wordStart &&
           wordEnd == other.wordEnd &&
-          words == other.words;
+          words == other.words &&
+          names == other.names;
 }
 
 class SentenceWord {
@@ -1063,8 +1161,17 @@ class Settings {
   final Uint32List relearningSteps;
   final int rolloverHour;
 
-  /// Whether the basics (は, が, を, …, だ, です) are marked known.
-  final bool skipBasics;
+  /// The ids of the sentence bundles that the user turned off.
+  final List<String> bundlesOff;
+
+  /// The OpenRouter id of the model of Explain.
+  final String explainModel;
+
+  /// The reasoning effort that Explain asks of its model, or none for the model's own.
+  final String? explainReasoning;
+
+  /// The most that a request of Explain can cost, in US dollars.
+  final double explainMaxCost;
 
   const Settings({
     required this.newPerDay,
@@ -1073,7 +1180,10 @@ class Settings {
     required this.learningSteps,
     required this.relearningSteps,
     required this.rolloverHour,
-    required this.skipBasics,
+    required this.bundlesOff,
+    required this.explainModel,
+    this.explainReasoning,
+    required this.explainMaxCost,
   });
 
   @override
@@ -1084,7 +1194,10 @@ class Settings {
       learningSteps.hashCode ^
       relearningSteps.hashCode ^
       rolloverHour.hashCode ^
-      skipBasics.hashCode;
+      bundlesOff.hashCode ^
+      explainModel.hashCode ^
+      explainReasoning.hashCode ^
+      explainMaxCost.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1097,7 +1210,10 @@ class Settings {
           learningSteps == other.learningSteps &&
           relearningSteps == other.relearningSteps &&
           rolloverHour == other.rolloverHour &&
-          skipBasics == other.skipBasics;
+          bundlesOff == other.bundlesOff &&
+          explainModel == other.explainModel &&
+          explainReasoning == other.explainReasoning &&
+          explainMaxCost == other.explainMaxCost;
 }
 
 class Tag {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'dictionary.dart';
 import 'heatmap.dart';
+import 'settings_screen.dart';
 import 'rust/api.dart';
 import 'rust/api.dart' as api show search;
 import 'study_screen.dart' show studyNow;
@@ -187,6 +188,7 @@ class _DeckPageState extends State<DeckPage> {
                 PopupMenuItem(value: _delete, child: const Text('Delete')),
               ],
             ),
+          const SettingsButton(),
         ],
       ),
       body: cards == null || stats == null

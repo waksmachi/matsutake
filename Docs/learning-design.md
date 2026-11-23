@@ -138,8 +138,8 @@ CREATE TABLE mark (                                   -- the cards the user know
   word_id      INTEGER NOT NULL,
   spelling     TEXT NOT NULL,
   reading      TEXT NOT NULL,
-  source       TEXT NOT NULL CHECK (source IN ('user', 'basics')),
-                                                      -- the user, or the setting skip_basics
+  source       TEXT NOT NULL CHECK (source IN ('user', 'grammar')),
+                                                      -- the user, or the grammar words
   marked_at    INTEGER NOT NULL,
   PRIMARY KEY (word_id, spelling, reading)
 ) STRICT, WITHOUT ROWID;
@@ -164,13 +164,12 @@ FSRS parameters reads it (section 7), and imports add to it (section 10).
 | `relearning_steps` | 10 minutes |
 | `rollover_hour` | 4 |
 | `fsrs_parameters` | the FSRS-6 defaults, until the user fits their own |
-| `skip_basics` | off: whether the basics (section 6.2) are marked known |
 
 ## 6. Decks and focus
 
 | Source | Decks | Cards |
 | --- | --- | --- |
-| Built in | jiten-dr-2k, jiten-dr-5k | The first 2,000 or 5,000 cards by rank (section 6.1), particles included. 日本＝にほん (about 650) comes long before 日本＝にっぽん (about 34,000). A query generates them, so they have no `deck_item` rows. |
+| Built in | jiten-dr-2k, jiten-dr-5k | The first 2,000 or 5,000 cards by rank (section 6.1). The grammar words (section 6.2) are left out and the next cards take their place, so the 2k reaches rank 2,133. 日本＝にほん (about 650) comes long before 日本＝にっぽん (about 34,000). A query generates them, so they have no `deck_item` rows. |
 | Bundle | Kaishi 1.5k, and other decks shipped as content | Bundle schema 2 adds `deck` and `deck_item` tables. `ingest` builds Kaishi into a bundle. |
 | Made in the app | Decks the user puts together | `deck_item` rows, added from word pages |
 | Imported | `.apkg` decks (section 10) and text files | `deck_item` rows, each resolved to a JMdict entry |
@@ -237,16 +236,40 @@ never count words such as 一度 or その他. After Tatoeba, it decided 39 form
 it agreed with JMdict's first reading in 35, and was wrong in 3 of the other 4. Its licence is
 also non-commercial.
 
-### 6.2 The basics
+### 6.2 Grammar words
 
-The basics are 14 words that a learner past the first lessons knows, and that are in nearly every
-sentence: the particles は, が, を, に, で, と, も, の, へ, か, よ, and ね, and the copulas だ and です,
-each as its card in kana (`jpdag::user::BASICS`, by entry: は is 2028920, の is 1469800).
+A word of vocabulary (a noun, a verb, an adjective, most adverbs) has senses close to each other,
+so each sentence of its card teaches the same thing. A grammar word does many jobs, each in a
+construction of its own: なんて is "such a thing as", "to think that…!", and, as 何て, "what". One
+sentence of it teaches little about the next, so a card of it gets answers that mean nothing.
 
-The setting `skip_basics` marks them known (source `basics`), and turning it off removes those
-marks again; a mark the user set stays. So with the setting on, the built-in decks never
-introduce them, and sentence scoring counts them as familiar (section 9). A checkbox in the
-settings changes it.
+The grammar entries are those whose every sense is a particle, an auxiliary, a copula, or a
+conjunction (JMdict's `prt`, `aux`, `aux-v`, `aux-adj`, `cop`, `conj`), and one sense at least is
+not a conjunction alone (`jpdag::user::GRAMMAR_ENTRIES`). A sense can be an adverb or an
+interjection too, as なんて and とか are. The verbs that also help other verbs (する, ある, いる)
+have senses of their own, so they stay vocabulary; so do the conjunctions alone (しかし, そして),
+which each have 1 meaning. With the basics, 14 words in nearly every sentence that the rule does not
+all catch (`jpdag::user::BASICS`: は, が, を, に, で, と, も, の, へ, か, よ, ね, だ, です; の and よ
+have a sense of another kind), the grammar entries are 63 cards of Jiten's top 2,000.
+
+A card spelled with 1 kana is grammar too, whatever its entry: な, や, わ, and さ are particles with
+an interjection sense, え and あ are interjections, お and ご are prefixes. What 1 kana means is in
+its sentence, and the bundler cannot tell it from a stutter (わ…私) or a part of another word
+(かなあ, いいや). The rule goes by the card, so あっ and はい stay.
+
+The fillers are grammar too (`jpdag::user::FILLERS`): the interjections of the top 5,000 that are a
+sound and no word, as hesitations (えっと, あの), reactions (えっ, ほら, うわっ), laughs (ハハハ),
+pain (痛っ), and calls (おーい, こら). What they mean is in the voice. JMdict tags them as it tags
+the interjections with a meaning to learn (はい, ありがとう, 頑張って), so the 54 fillers were read
+and chosen one by one. With them, the grammar words are 130 cards of the top 2,000, and 187 of the
+top 5,000.
+
+Each open of `user.db` marks their cards known (source `grammar`): each card of a grammar entry,
+or of 1 kana, that content.db ranks, that a deck has, or that the user studied. It does so again
+at every open, as a new content.db can change the entries, and removes the marks of a card that is
+no longer grammar; a mark the user set stays. So decks never introduce them, and sentence scoring
+counts them as familiar (section 9). The learner meets them in the sentences, where a tap and
+Explain give their use.
 
 ## 7. Scheduling
 
@@ -304,23 +327,29 @@ highlighted in the accent colour. The user recalls the word's reading and meanin
 **Choosing a sentence.** A sentence must use the card's exact spelling and reading. A sentence
 with 一人＝ひとり never stands in for 独り＝ひとり, and one that writes とり is never used for
 トリ. From phase 3, the bundle builder records the spelling and reading of each word in each
-sentence (`sentence_word.spelling` and `sentence_word.reading`, bundle schema 2), using the
+sentence (`sentence_word.spelling` and `sentence_word.reading`, bundle schema 4), using the
 word's text and furigana. Until then, the app matches the sentence text against the spelling: the
 text must start with the spelling up to its last kanji (行った matches 行く by 行), and a kana
 spelling must match text that starts with the same kana in the same script.
 
-The card shows a matching sentence not shown in its last 5 reviews (any of them, if every one
-was), at random among those whose cost for the user (below) is within the card's budget: twice
-the cost of the card's own word. A rare word has a bigger budget, as it has fewer sentences and
-the user meets it later. If no sentence is within the budget, the card shows one of the cheapest,
-preferring one a person marked as a good example of the word.
+The card shows a matching sentence, at random among those whose cost for the user (below) is
+within the card's budget: twice the cost of the card's own word. A rare word has a bigger budget,
+as it has fewer sentences and the user meets it later. Within the budget, the card takes the first
+of these that has a sentence: those not shown in its last 5 reviews from a supplementary bundle,
+those not shown in its last 5 reviews, those from a supplementary bundle, and all of them. So a
+sentence shown lately comes again before one over the budget. If no sentence is within the
+budget, the card shows one of the cheapest.
+
+A bundle is **core** or **supplementary** (`bundle.role`, bundle schema 2). A core bundle, such
+as Tatoeba, has sentences of as many words as it can; a supplementary one, such as the captions of
+a show, has the sentences that the user chose to study with, so a card takes them first.
 
 **The cost of a sentence.** A sentence costs what its unseen words cost. Its words are the
 other words it links to (its `sentence_word` rows), leaving out the card's own word. Particles
 and the copula count as words.
 
 - A word is **familiar** if the user has a card of its entry, in any spelling, reading, or state,
-  or marked one known, as the basics are with `skip_basics` (section 6.2). It costs nothing.
+  or marked one known, as the grammar words are (section 6.2). It costs nothing.
 - A word is **unseen** if the user has no card of its entry and no mark. It costs log2(rank + 1),
   from the word's rank (its best card rank); a word with no rank costs as rank 200,000.
 

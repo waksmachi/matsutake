@@ -168,6 +168,14 @@ pub struct Sentence {
     pub word_start: Option<u32>,
     pub word_end: Option<u32>,
     pub words: Vec<SentenceWord>,
+    /// The proper names of the sentence, as the characters of `text` that each covers.
+    pub names: Vec<NameSpan>,
+}
+
+/// The characters `start..end` of a sentence that a proper name covers.
+pub struct NameSpan {
+    pub start: u32,
+    pub end: u32,
 }
 
 pub struct SentenceWord {
@@ -234,6 +242,11 @@ pub fn character(
 pub fn attach_bundle(dictionary: &Dictionary, path: String) -> Result<BundleInfo> {
     let info = dictionary.lock().attach_bundle(Path::new(&path))?;
     Ok(info.into())
+}
+
+/// Detaches the sentence bundle with the id `id`.
+pub fn detach_bundle(dictionary: &Dictionary, id: String) -> Result<()> {
+    Ok(dictionary.lock().detach_bundle(&id)?)
 }
 
 /// The bundles that the dictionary attached, for the attribution of their sentences.
@@ -337,8 +350,14 @@ pub struct Settings {
     pub learning_steps: Vec<u32>,
     pub relearning_steps: Vec<u32>,
     pub rollover_hour: u32,
-    /// Whether the basics (は, が, を, …, だ, です) are marked known.
-    pub skip_basics: bool,
+    /// The ids of the sentence bundles that the user turned off.
+    pub bundles_off: Vec<String>,
+    /// The OpenRouter id of the model of Explain.
+    pub explain_model: String,
+    /// The reasoning effort that Explain asks of its model, or none for the model's own.
+    pub explain_reasoning: Option<String>,
+    /// The most that a request of Explain can cost, in US dollars.
+    pub explain_max_cost: f64,
 }
 
 fn now(time: i64, utc_offset: i32) -> jpdag::user::Now {
@@ -408,6 +427,48 @@ pub fn review_days(user: &UserStore, time: i64, utc_offset: i32, days: u32) -> R
         first_day: found.first_day,
         today: found.today,
         counts: found.counts,
+    })
+}
+
+/// The requests of Explain of each day of a span of days that ends today, and what they cost.
+pub struct ExplainDays {
+    /// The first day, as days since 1970-01-01: its date in UTC is the user's date of the day.
+    pub first_day: i64,
+    /// Today, as days since 1970-01-01.
+    pub today: i64,
+    /// The requests of each day, from the first day to today.
+    pub requests: Vec<u32>,
+    /// What the requests of each day cost, in US dollars.
+    pub costs: Vec<f64>,
+}
+
+/// Logs a request of Explain to `model` at `time`, with what OpenRouter said it cost and used.
+pub fn log_explain_request(
+    user: &UserStore,
+    time: i64,
+    model: String,
+    cost: Option<f64>,
+    prompt_tokens: Option<u32>,
+    completion_tokens: Option<u32>,
+) -> Result<()> {
+    Ok(user
+        .lock()
+        .log_explain_request(time, &model, cost, prompt_tokens, completion_tokens)?)
+}
+
+/// The requests of Explain of each of the last `days` days, today the last, and what they cost.
+pub fn explain_days(
+    user: &UserStore,
+    time: i64,
+    utc_offset: i32,
+    days: u32,
+) -> Result<ExplainDays> {
+    let found = user.lock().explain_days(now(time, utc_offset), days)?;
+    Ok(ExplainDays {
+        first_day: found.first_day,
+        today: found.today,
+        requests: found.requests,
+        costs: found.costs,
     })
 }
 
@@ -586,7 +647,8 @@ pub fn settings(user: &UserStore) -> Settings {
     user.lock().settings().clone().into()
 }
 
-/// Changes a setting. Steps are seconds, separated by spaces.
+/// Changes a setting. Steps are seconds, separated by spaces, as are the ids of `bundles_off`.
+/// An empty `explain_reasoning` is the model's own effort.
 pub fn set_setting(user: &UserStore, key: String, value: String) -> Result<()> {
     Ok(user.lock().set_setting(&key, &value)?)
 }
@@ -801,6 +863,14 @@ impl From<jpdag::dictionary::Sentence> for Sentence {
             word_start: sentence.word_start,
             word_end: sentence.word_end,
             words: convert(sentence.words),
+            names: sentence
+                .names
+                .into_iter()
+                .map(|n| NameSpan {
+                    start: n.start,
+                    end: n.end,
+                })
+                .collect(),
         }
     }
 }
@@ -914,7 +984,10 @@ impl From<jpdag::user::Settings> for Settings {
             learning_steps: settings.learning_steps,
             relearning_steps: settings.relearning_steps,
             rollover_hour: settings.rollover_hour,
-            skip_basics: settings.skip_basics,
+            bundles_off: settings.bundles_off,
+            explain_model: settings.explain_model,
+            explain_reasoning: settings.explain_reasoning,
+            explain_max_cost: settings.explain_max_cost,
         }
     }
 }

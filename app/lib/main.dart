@@ -80,6 +80,7 @@ class _MatsutakeAppState extends State<MatsutakeApp> {
         // it, and the search icon of a page opens it again.
         return DictionaryScope(
           dictionary: dictionary,
+          packs: data.packs,
           child: UserScope(
             user: data.user,
             child: SearchScope(

@@ -517,13 +517,48 @@ fn settings_are_checked_and_kept() {
     assert!(fixture.user.set_setting("rollover_hour", "24").is_err());
     assert!(fixture.user.set_setting("learning_steps", "1 m").is_err());
     assert!(fixture.user.set_setting("colour", "red").is_err());
+    assert!(fixture.user.set_setting("explain_model", "").is_err());
+    assert!(
+        fixture
+            .user
+            .set_setting("explain_reasoning", "max")
+            .is_err()
+    );
+    assert!(fixture.user.set_setting("explain_max_cost", "0").is_err());
+    assert_eq!(fixture.user.settings().explain_model, "openai/gpt-6.1-sol");
+    assert_eq!(fixture.user.settings().explain_reasoning, None);
+    fixture
+        .user
+        .set_setting("explain_model", "openai/gpt-6-luna")
+        .unwrap();
+    fixture
+        .user
+        .set_setting("explain_reasoning", "low")
+        .unwrap();
+    fixture
+        .user
+        .set_setting("explain_max_cost", "0.02")
+        .unwrap();
     fixture
         .user
         .set_setting("learning_steps", "30 300 3600")
         .unwrap();
+    fixture
+        .user
+        .set_setting("bundles_off", "tatoeba show-s1")
+        .unwrap();
     fixture.reopen();
     assert_eq!(fixture.user.settings().learning_steps, [30, 300, 3600]);
+    assert_eq!(fixture.user.settings().bundles_off, ["tatoeba", "show-s1"]);
     assert_eq!(fixture.user.settings().new_per_day, 20);
+    assert_eq!(fixture.user.settings().explain_model, "openai/gpt-6-luna");
+    assert_eq!(
+        fixture.user.settings().explain_reasoning.as_deref(),
+        Some("low")
+    );
+    assert_eq!(fixture.user.settings().explain_max_cost, 0.02);
+    fixture.user.set_setting("explain_reasoning", "").unwrap();
+    assert_eq!(fixture.user.settings().explain_reasoning, None);
 }
 
 #[test]
@@ -564,6 +599,32 @@ fn review_days_count_the_answers_of_each_day() {
 }
 
 #[test]
+fn explain_days_count_the_requests_and_costs_of_each_day() {
+    let fixture = Fixture::new();
+    let log = |time, cost| {
+        fixture
+            .user
+            .log_explain_request(time, "openai/gpt-6.1-sol", cost, Some(500), Some(1200))
+            .unwrap()
+    };
+    log(NOON - 2 * DAY_SECONDS, Some(0.01));
+    log(NOON, Some(0.02));
+    // A request whose cost OpenRouter did not give counts, and costs nothing.
+    log(NOON + MINUTE, None);
+    // 03:00 of the next day is before the rollover at 04:00, so it counts for today.
+    log(NOON + 15 * HOUR, Some(0.005));
+    let days = fixture.user.explain_days(at(NOON + 15 * HOUR), 4).unwrap();
+    assert_eq!(days.requests, [0, 1, 0, 3]);
+    let costs: Vec<f64> = days
+        .costs
+        .iter()
+        .map(|c| (c * 1000.0).round() / 1000.0)
+        .collect();
+    assert_eq!(costs, [0.0, 0.01, 0.0, 0.025]);
+    assert_eq!(days.today, 20_752);
+}
+
+#[test]
 fn a_known_card_leaves_review_and_comes_back_where_it_left_off() {
     let mut fixture = Fixture::new();
     let first = fixture.answer(NOON, Rating::Again);
@@ -588,19 +649,49 @@ fn a_known_card_is_never_introduced() {
 }
 
 #[test]
-fn the_basics_setting_marks_them_and_unmarks_its_own() {
+fn each_open_marks_the_grammar_words_and_unmarks_the_others() {
     let mut fixture = Fixture::new();
+    // 一人 is a particle here, every sense of it; 行く is a verb that also helps verbs.
+    let content = fixture._files[0].0.clone();
+    Connection::open(&content)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO tag VALUES (1, 'pos', 'prt', NULL), (2, 'pos', 'aux-v', NULL),
+                                    (3, 'pos', 'v5k-s', NULL);
+             INSERT INTO sense_tag SELECT id, 1 FROM sense WHERE word_id = 3;
+             INSERT INTO sense VALUES (900, 4, 2, NULL);
+             INSERT INTO sense_tag SELECT id, 3 FROM sense WHERE word_id = 4 AND position = 1;
+             INSERT INTO sense_tag VALUES (900, 2);
+             INSERT INTO card_frequency VALUES (4, 'い', 'い', 50);",
+        )
+        .unwrap();
     let ha = key(BASICS[0].0, BASICS[0].1, BASICS[0].2);
-    let ga = key(BASICS[1].0, BASICS[1].1, BASICS[1].2);
-    fixture.user.mark_known(&ga).unwrap();
-    fixture.user.set_setting("skip_basics", "1").unwrap();
-    assert!(fixture.user.settings().skip_basics);
+    let alone = key(3, "一人", "ひとり");
+    let go = key(4, "行く", "いく");
+    // A card of 1 kana is grammar, whatever its entry.
+    let one_kana = key(4, "い", "い");
+    fixture.user.mark_known(&key(3, "独り", "ひとり")).unwrap();
+    fixture.reopen();
     assert!(fixture.user.is_known(&ha).unwrap());
-    // Off again, the setting removes its marks, and the user's own mark of が stays.
-    fixture.user.set_setting("skip_basics", "0").unwrap();
-    assert!(!fixture.user.is_known(&ha).unwrap());
-    assert!(fixture.user.is_known(&ga).unwrap());
-    assert!(fixture.user.set_setting("skip_basics", "yes").is_err());
+    assert!(fixture.user.is_known(&alone).unwrap());
+    assert!(!fixture.user.is_known(&go).unwrap());
+    assert!(fixture.user.is_known(&one_kana).unwrap());
+    // The built-in decks leave the grammar words out.
+    let builtin = fixture.deck_id("jiten-dr-2k");
+    let cards = fixture.user.deck_cards(builtin, at(NOON)).unwrap();
+    let keys: Vec<CardKey> = cards.into_iter().map(|c| c.key).collect();
+    assert!(!keys.contains(&alone));
+    assert!(keys.contains(&go));
+    // A new content.db where 一人 is no particle: its mark goes, and the user's own mark of 独り
+    // stays.
+    Connection::open(&content)
+        .unwrap()
+        .execute_batch("DELETE FROM sense_tag WHERE tag_id = 1")
+        .unwrap();
+    fixture.reopen();
+    assert!(!fixture.user.is_known(&alone).unwrap());
+    assert!(fixture.user.is_known(&key(3, "独り", "ひとり")).unwrap());
+    assert!(fixture.user.set_setting("skip_grammar", "1").is_err());
 }
 
 #[test]

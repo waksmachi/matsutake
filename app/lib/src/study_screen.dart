@@ -9,6 +9,8 @@ import 'dictionary.dart';
 import 'heatmap.dart';
 import 'pitch.dart';
 import 'rust/api.dart';
+import 'explain.dart';
+import 'settings_screen.dart';
 import 'word_page.dart';
 
 /// Opens the study screen.
@@ -50,6 +52,7 @@ class _StudyScreenState extends State<StudyScreen> {
                 onPressed: () => setState(() => _studying = false),
               )
             : null,
+        actions: const [SettingsButton()],
       ),
       body: _studying
           ? const _Session()
@@ -418,6 +421,18 @@ class _SessionState extends State<_Session> {
   ReviewCard? _card;
   bool _loading = true;
   bool _revealed = false;
+
+  /// Explain never takes the focus, which the keys of the session need.
+  final FocusNode _explainFocus = FocusNode(canRequestFocus: false);
+  bool _explaining = false;
+  ExplainAnswer? _explanation;
+  Object? _explainError;
+
+  /// The conversation of Explain on this card: its prompt, the model's explanation, then each
+  /// follow-up question and its answer.
+  List<ExplainMessage> _conversation = const [];
+
+  final TextEditingController _question = TextEditingController();
   bool _busy = false;
   Object? _error;
 
@@ -430,6 +445,8 @@ class _SessionState extends State<_Session> {
   @override
   void dispose() {
     _focus.dispose();
+    _explainFocus.dispose();
+    _question.dispose();
     super.dispose();
   }
 
@@ -448,7 +465,12 @@ class _SessionState extends State<_Session> {
         _loading = false;
         _revealed = false;
         _error = null;
+        _explaining = false;
+        _explanation = null;
+        _explainError = null;
+        _conversation = const [];
       });
+      _question.clear();
       _shown
         ..reset()
         ..start();
@@ -487,7 +509,98 @@ class _SessionState extends State<_Session> {
     }
   }
 
-  /// Marks the card known, and goes on to the next card. The snack bar can unmark it.
+  /// Asks the model of Explain for the sense of the card's word in its sentence, and for an
+  /// explanation of it.
+  Future<void> _explain() async {
+    final card = _card;
+    final word = card?.word;
+    final sentence = card?.sentence;
+    if (card == null || word == null || sentence == null) return;
+    setState(() {
+      _explaining = true;
+      _explainError = null;
+    });
+    try {
+      final now = studyNow();
+      final cards = await wordCards(
+        user: _user,
+        wordId: card.key.wordId,
+        time: now.time,
+        utcOffset: now.utcOffset,
+      );
+      final reviews =
+          cards.where((c) => c.key == card.key).firstOrNull?.reviews ??
+          const <ReviewEntry>[];
+      final prompt = (
+        role: 'user',
+        content: explainPrompt(
+          sentence: sentence,
+          key: card.key,
+          senses: word.senses,
+          ratings: [for (final review in reviews) review.rating],
+        ),
+      );
+      final reply = await askModel(
+        [prompt],
+        explainSettings(settings(user: _user)),
+        user: _user,
+      );
+      if (mounted && identical(card, _card)) {
+        setState(() {
+          _explanation = parseExplainAnswer(reply);
+          _conversation = [prompt, (role: 'assistant', content: reply)];
+        });
+      }
+    } on Object catch (error) {
+      if (mounted && identical(card, _card)) {
+        setState(() => _explainError = error);
+      }
+    } finally {
+      if (mounted && identical(card, _card)) {
+        setState(() => _explaining = false);
+      }
+    }
+  }
+
+  /// Asks the model the follow-up question in the field, in the conversation of the explanation.
+  Future<void> _askFollowUp() async {
+    final card = _card;
+    final text = _question.text.trim();
+    if (card == null || text.isEmpty || _explaining || _conversation.isEmpty) {
+      return;
+    }
+    final question = (role: 'user', content: text);
+    setState(() {
+      _explaining = true;
+      _explainError = null;
+    });
+    try {
+      final reply = await askModel(
+        [..._conversation, question],
+        explainSettings(settings(user: _user)),
+        user: _user,
+      );
+      if (mounted && identical(card, _card)) {
+        setState(() {
+          _conversation = [
+            ..._conversation,
+            question,
+            (role: 'assistant', content: reply),
+          ];
+        });
+        _question.clear();
+      }
+    } on Object catch (error) {
+      if (mounted && identical(card, _card)) {
+        setState(() => _explainError = error);
+      }
+    } finally {
+      if (mounted && identical(card, _card)) {
+        setState(() => _explaining = false);
+      }
+    }
+  }
+
   Future<void> _markKnown() async {
     final card = _card;
     if (card == null || _busy) return;
@@ -499,18 +612,23 @@ class _SessionState extends State<_Session> {
         final name = key.spelling == key.reading
             ? key.spelling
             : '${key.spelling}＝${key.reading}';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Marked $name known'),
-            action: SnackBarAction(
-              label: 'Undo',
-              onPressed: () async {
-                await unmark(user: _user, key: key);
-                await _next();
-              },
+        // The Undo of a card before is gone with it, so the snack bars do not queue.
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Marked $name known'),
+              // A snack bar with an action stays until it is closed, unless it does not persist.
+              persist: false,
+              action: SnackBarAction(
+                label: 'Undo',
+                onPressed: () async {
+                  await unmark(user: _user, key: key);
+                  await _next();
+                },
+              ),
             ),
-          ),
-        );
+          );
       }
       await _next();
     } finally {
@@ -530,7 +648,10 @@ class _SessionState extends State<_Session> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // The keys typed in a field, such as the follow-up question, are the field's.
+    if (event is KeyUpEvent || !node.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.enter) {
       _reveal();
@@ -584,13 +705,52 @@ class _SessionState extends State<_Session> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (_revealed && card.sentence != null)
-                          _Annotated(sentence: card.sentence!)
-                        else
+                        if (_revealed && card.sentence != null) ...[
+                          _Annotated(
+                            sentence: card.sentence!,
+                            explain: _ExplainButton(
+                              focusNode: _explainFocus,
+                              explaining: _explaining && _explanation == null,
+                              onPressed:
+                                  card.word == null || _explanation != null
+                                  ? null
+                                  : _explain,
+                            ),
+                          ),
+                          if (_explanation case final explanation?)
+                            _Conversation(
+                              explanation: explanation.explanation,
+                              followUps: [
+                                for (
+                                  var i = 2;
+                                  i + 1 < _conversation.length;
+                                  i += 2
+                                )
+                                  (
+                                    question: _conversation[i].content,
+                                    answer: _conversation[i + 1].content,
+                                  ),
+                              ],
+                              question: _question,
+                              asking: _explaining,
+                              onAsk: _askFollowUp,
+                              onDone: _focus.requestFocus,
+                            ),
+                          if (_explainError case final error?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                '$error',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                            ),
+                        ] else
                           _Front(card: card),
                         if (_revealed) ...[
                           const Divider(height: 32),
-                          _Back(card: card),
+                          _Back(card: card, explanation: _explanation),
                         ],
                       ],
                     ),
@@ -618,8 +778,9 @@ class _SessionState extends State<_Session> {
   }
 }
 
-/// The front of a card: a sentence with the spelling of the card, with no furigana, and the
-/// spelling in the accent colour. A card with no sentence shows its spelling alone.
+/// The front of a card: a sentence with the spelling of the card in the accent colour, and
+/// furigana over its proper names alone. It stands where the back puts the sentence, as the same
+/// view draws both. A card with no sentence shows its spelling alone.
 class _Front extends StatelessWidget {
   const _Front({required this.card});
 
@@ -635,7 +796,6 @@ class _Front extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final sentence = card.sentence;
     final start = sentence?.wordStart;
     final end = sentence?.wordEnd;
@@ -647,40 +807,32 @@ class _Front extends StatelessWidget {
         ),
       );
     }
-    // The store counts characters as code points.
-    final runes = sentence.text.runes.toList();
-    String part(int from, int to) =>
-        String.fromCharCodes(runes.sublist(from, to.clamp(from, runes.length)));
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: padding),
-      child: Text.rich(
-        TextSpan(
-          style: const TextStyle(
-            fontSize: fontSize,
-            height: lineHeight,
-            fontFeatures: [FontFeature.enable('palt')],
-          ),
-          children: [
-            TextSpan(text: part(0, start)),
-            TextSpan(
-              text: part(start, end),
-              style: TextStyle(color: colors.primary),
-            ),
-            TextSpan(text: part(end, runes.length)),
-          ],
-        ),
+    return _Annotated(
+      sentence: sentence,
+      front: true,
+      // The back has Explain here; the front keeps its place, so the sentence stays put.
+      explain: const Visibility.maintain(
+        visible: false,
+        child: _ExplainButton(explaining: false, onPressed: null),
       ),
     );
   }
 }
 
-/// The sentence of a card once the answer shows, in place of the front: with furigana, at the
-/// size of the front, and with its translation. The text stays where the front had it, and the
-/// furigana go in the space above it.
 class _Annotated extends StatelessWidget {
-  const _Annotated({required this.sentence});
+  const _Annotated({
+    required this.sentence,
+    required this.explain,
+    this.front = false,
+  });
 
   final Sentence sentence;
+
+  /// Whether the sentence is the front's: furigana over its names alone.
+  final bool front;
+
+  /// Explain, at the right of the sentence.
+  final Widget explain;
 
   @override
   Widget build(BuildContext context) {
@@ -693,22 +845,162 @@ class _Annotated extends StatelessWidget {
         SentenceView.kanaHeight(size);
     return Padding(
       padding: EdgeInsets.only(top: math.max(0, top), bottom: _Front.padding),
-      child: SentenceView(sentence: sentence, fontSize: size),
+      child: _WithExplain(
+        explain: explain,
+        child: SentenceView(sentence: sentence, fontSize: size, front: front),
+      ),
+    );
+  }
+}
+
+/// A sentence with Explain at its right.
+class _WithExplain extends StatelessWidget {
+  const _WithExplain({required this.child, required this.explain});
+
+  final Widget child;
+  final Widget explain;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: child),
+      explain,
+    ],
+  );
+}
+
+/// Explain: asks a model for the sense of the card's word in its sentence, and an explanation of
+/// it. Its width stays the same while it waits.
+class _ExplainButton extends StatelessWidget {
+  const _ExplainButton({
+    required this.explaining,
+    required this.onPressed,
+    this.focusNode,
+  });
+
+  final bool explaining;
+  final VoidCallback? onPressed;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    focusNode: focusNode,
+    onPressed: explaining ? null : onPressed,
+    icon: explaining
+        ? const SizedBox.square(
+            dimension: 18,
+            child: Padding(
+              padding: EdgeInsets.all(1),
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        : const Icon(Icons.lightbulb_outline, size: 18),
+    label: const Text('Explain'),
+  );
+}
+
+/// The conversation of Explain, under the sentence: the explanation, each follow-up question
+/// and its answer, and the field of the next question.
+class _Conversation extends StatelessWidget {
+  const _Conversation({
+    required this.explanation,
+    required this.followUps,
+    required this.question,
+    required this.asking,
+    required this.onAsk,
+    required this.onDone,
+  });
+
+  final String explanation;
+
+  /// The follow-up questions and their answers, in turn.
+  final List<({String question, String answer})> followUps;
+  final TextEditingController question;
+
+  /// Whether a question waits for its answer.
+  final bool asking;
+  final VoidCallback onAsk;
+
+  /// Gives the keys back to the session, on Escape or a tap outside the field.
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final questionStyle = theme.textTheme.bodyLarge?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      fontStyle: FontStyle.italic,
+    );
+    return Container(
+      padding: const EdgeInsets.only(left: 12),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: theme.colorScheme.primary, width: 2),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SelectableText(explanation, style: theme.textTheme.bodyLarge),
+          for (final turn in followUps) ...[
+            const SizedBox(height: 12),
+            SelectableText(turn.question, style: questionStyle),
+            const SizedBox(height: 4),
+            SelectableText(turn.answer, style: theme.textTheme.bodyLarge),
+          ],
+          const SizedBox(height: 8),
+          CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): onDone,
+            },
+            child: TextField(
+              controller: question,
+              onTapOutside: (_) => onDone(),
+              minLines: 1,
+              maxLines: 4,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => onAsk(),
+              decoration: InputDecoration(
+                hintText: 'Ask a follow-up',
+                isDense: true,
+                suffixIcon: asking
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : IconButton(
+                        tooltip: 'Ask',
+                        icon: const Icon(Icons.send, size: 18),
+                        onPressed: onAsk,
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
 /// The back of a card: the spelling with the reading and its pitch accent, then each sense of
-/// the entry, and a link to its word page.
+/// the entry, the one that Explain chose tinted, and a link to its word page.
 class _Back extends StatelessWidget {
-  const _Back({required this.card});
+  const _Back({required this.card, this.explanation});
 
   final ReviewCard card;
+
+  /// The explanation of the word in its sentence, if Explain gave one.
+  final ExplainAnswer? explanation;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final word = card.word;
+    final sense = explanation?.sense;
     final reading = word?.readings
         .where((r) => r.text == card.key.reading)
         .firstOrNull;
@@ -740,7 +1032,10 @@ class _Back extends StatelessWidget {
             style: theme.textTheme.bodyMedium,
           )
         else ...[
-          SenseList(senses: word.senses),
+          SenseList(
+            senses: word.senses,
+            highlight: sense == null ? null : sense - 1,
+          ),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(

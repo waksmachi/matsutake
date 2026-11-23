@@ -6,7 +6,8 @@ use serde::Deserialize;
 
 use super::{CardKey, Error, Now, User};
 
-/// The built-in decks: the first cards by rank, as (source_id, name, number of cards).
+/// The built-in decks: the first cards by rank, as (source_id, name, number of cards). The grammar
+/// words are left out, and the next cards take their place.
 const BUILTIN: [(&str, &str, u32); 2] = [
     ("jiten-dr-2k", "Jiten dramas 2k", 2000),
     ("jiten-dr-5k", "Jiten dramas 5k", 5000),
@@ -156,7 +157,11 @@ impl DeckRow {
             return format!(
                 "SELECT word_id, spelling, reading, rank,
                    row_number() OVER (ORDER BY rank, word_id, spelling, reading) AS position
-                 FROM (SELECT word_id, spelling, reading, rank FROM content.card_frequency
+                 FROM (SELECT f.word_id, f.spelling, f.reading, f.rank
+                       FROM content.card_frequency f
+                       WHERE NOT EXISTS (SELECT 1 FROM mark m
+                                         WHERE m.source = 'grammar' AND m.word_id = f.word_id
+                                           AND m.spelling = f.spelling AND m.reading = f.reading)
                        ORDER BY rank, word_id, spelling, reading LIMIT {size})"
             );
         }

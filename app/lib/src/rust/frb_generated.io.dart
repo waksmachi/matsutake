@@ -144,6 +144,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeckStats dco_decode_deck_stats(dynamic raw);
 
   @protected
+  ExplainDays dco_decode_explain_days(dynamic raw);
+
+  @protected
   double dco_decode_f_32(dynamic raw);
 
   @protected
@@ -213,6 +216,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Gloss> dco_decode_list_gloss(dynamic raw);
 
   @protected
+  List<NameSpan> dco_decode_list_name_span(dynamic raw);
+
+  @protected
+  Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
+
+  @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
@@ -250,6 +259,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WrittenForm> dco_decode_list_written_form(dynamic raw);
+
+  @protected
+  NameSpan dco_decode_name_span(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -459,6 +471,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeckStats sse_decode_deck_stats(SseDeserializer deserializer);
 
   @protected
+  ExplainDays sse_decode_explain_days(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
@@ -534,6 +549,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Gloss> sse_decode_list_gloss(SseDeserializer deserializer);
 
   @protected
+  List<NameSpan> sse_decode_list_name_span(SseDeserializer deserializer);
+
+  @protected
+  Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
+
+  @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
@@ -573,6 +594,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WrittenForm> sse_decode_list_written_form(SseDeserializer deserializer);
+
+  @protected
+  NameSpan sse_decode_name_span(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -807,6 +831,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_deck_stats(DeckStats self, SseSerializer serializer);
 
   @protected
+  void sse_encode_explain_days(ExplainDays self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
@@ -894,6 +921,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_gloss(List<Gloss> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_name_span(List<NameSpan> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_f_64_strict(
+    Float64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
     SseSerializer serializer,
@@ -955,6 +991,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<WrittenForm> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_name_span(NameSpan self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);

@@ -81,8 +81,16 @@ void main() {
     await tester.tap(find.text('Study'));
     await settle(tester, find.text('Show answer  (Space)'));
     expect(find.text('Show answer  (Space)'), findsOneWidget);
-    // は is the most frequent card.
-    expect(find.textContaining('は', findRichText: true), findsWidgets);
+    // する is the most frequent card that is not a grammar word, which the settings skip.
+    final first = await tester.runAsync(
+      () => nextCard(
+        user: user,
+        dictionary: dictionary,
+        time: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        utcOffset: 0,
+      ),
+    );
+    expect(first?.key.spelling, 'する');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await settle(tester);
@@ -114,11 +122,11 @@ void main() {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final cards = await wordCards(
         user: user,
-        wordId: 2028990,
+        wordId: 1005340,
         time: now,
         utcOffset: 0,
       );
-      // に is the second card, after は.
+      // さん is the second card, after する.
       expect(cards.any((c) => c.known), isTrue);
     });
 

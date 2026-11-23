@@ -21,10 +21,10 @@ mod status;
 mod tests;
 
 pub use deck::{CardOrder, CardProgress, Deck, DeckCard, DeckSource, DeckStats};
-pub use known::BASICS;
+pub use known::{BASICS, FILLERS, GRAMMAR_ENTRIES};
 pub use queue::{QueueCounts, ReviewCard};
 pub use schedule::{Rating, State};
-pub use stats::ReviewDays;
+pub use stats::{ExplainDays, ReviewDays};
 pub use status::{CardStatus, ReviewEntry};
 
 /// Number of prepared statements that the connection keeps.
@@ -128,9 +128,19 @@ pub struct Settings {
     pub rollover_hour: u32,
     /// The 21 parameters of FSRS-6, or none for the defaults.
     pub fsrs_parameters: Vec<f32>,
-    /// Whether the basics ([`BASICS`]) are marked known.
-    pub skip_basics: bool,
+    /// The ids of the sentence bundles that the user turned off.
+    pub bundles_off: Vec<String>,
+    /// The OpenRouter id of the model of Explain.
+    pub explain_model: String,
+    /// The reasoning effort that Explain asks of its model, one of [`REASONING_EFFORTS`], or none
+    /// for the model's own.
+    pub explain_reasoning: Option<String>,
+    /// The most that a request of Explain can cost, in US dollars.
+    pub explain_max_cost: f64,
 }
+
+/// The reasoning efforts of OpenRouter.
+pub const REASONING_EFFORTS: [&str; 6] = ["none", "minimal", "low", "medium", "high", "xhigh"];
 
 impl Default for Settings {
     fn default() -> Settings {
@@ -142,13 +152,16 @@ impl Default for Settings {
             relearning_steps: vec![600],
             rollover_hour: 4,
             fsrs_parameters: Vec::new(),
-            skip_basics: false,
+            bundles_off: Vec::new(),
+            explain_model: "openai/gpt-6.1-sol".to_owned(),
+            explain_reasoning: None,
+            explain_max_cost: 0.05,
         }
     }
 }
 
 /// The keys of the `setting` table.
-pub const SETTING_KEYS: [&str; 8] = [
+pub const SETTING_KEYS: [&str; 11] = [
     "new_per_day",
     "review_limit",
     "desired_retention",
@@ -156,11 +169,14 @@ pub const SETTING_KEYS: [&str; 8] = [
     "relearning_steps",
     "rollover_hour",
     "fsrs_parameters",
-    "skip_basics",
+    "bundles_off",
+    "explain_model",
+    "explain_reasoning",
+    "explain_max_cost",
 ];
 
 impl Settings {
-    /// Sets the setting `key` from its text in the `setting` table. Numbers in a list are
+    /// Sets the setting `key` from its text in the `setting` table. The items of a list are
     /// separated by spaces.
     fn set(&mut self, key: &str, value: &str) -> Result<(), Error> {
         let bad = || Error::Setting {
@@ -189,12 +205,28 @@ impl Settings {
                 }
                 self.rollover_hour = hour;
             }
-            "skip_basics" => {
-                self.skip_basics = match value {
-                    "1" | "true" => true,
-                    "0" | "false" => false,
+            "bundles_off" => {
+                self.bundles_off = value.split_whitespace().map(str::to_owned).collect();
+            }
+            "explain_model" => {
+                if value.is_empty() || value.contains(char::is_whitespace) {
+                    return Err(bad());
+                }
+                self.explain_model = value.to_owned();
+            }
+            "explain_reasoning" => {
+                self.explain_reasoning = match value {
+                    "" => None,
+                    effort if REASONING_EFFORTS.contains(&effort) => Some(effort.to_owned()),
                     _ => return Err(bad()),
                 }
+            }
+            "explain_max_cost" => {
+                let cost: f64 = value.parse().map_err(|_| bad())?;
+                if !(cost.is_finite() && cost > 0.0) {
+                    return Err(bad());
+                }
+                self.explain_max_cost = cost;
             }
             "fsrs_parameters" => {
                 let parameters: Vec<f32> = list(value).ok_or_else(bad)?;
@@ -231,6 +263,8 @@ impl User {
         };
         user.load_settings()?;
         deck::add_builtin_decks(&user.conn)?;
+        // The grammar words come from content.db, which a new build can change.
+        user.apply_grammar()?;
         Ok(user)
     }
 
@@ -248,11 +282,7 @@ impl User {
             [key, value],
         )?;
         self.fsrs = fsrs::FSRS::new(&settings.fsrs_parameters)?;
-        let basics = settings.skip_basics;
         self.settings = settings;
-        if key == "skip_basics" {
-            self.apply_basics(basics)?;
-        }
         Ok(())
     }
 

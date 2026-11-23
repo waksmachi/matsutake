@@ -104,8 +104,46 @@ CREATE TABLE mark (                                   -- the cards the user know
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// The log of the requests of Explain, for what they cost each day.
+const V3: &str = "
+CREATE TABLE explain_request (
+  id                INTEGER PRIMARY KEY,
+  requested_at      INTEGER NOT NULL,                 -- unix time, in seconds
+  model             TEXT NOT NULL,                    -- the OpenRouter id
+  cost              REAL,                             -- US dollars, if OpenRouter said
+  prompt_tokens     INTEGER,
+  completion_tokens INTEGER                           -- reasoning among them
+) STRICT;
+
+CREATE INDEX explain_request_time ON explain_request(requested_at);
+";
+
+/// The basics become the grammar words, which every open marks known, the basics among them: their
+/// marks have the source `grammar`. The setting `skip_basics` goes.
+const V4: &str = "
+CREATE TABLE mark_new (                               -- the cards the user knows
+  word_id      INTEGER NOT NULL,
+  spelling     TEXT NOT NULL,
+  reading      TEXT NOT NULL,
+  source       TEXT NOT NULL CHECK (source IN ('user', 'grammar')),
+                                                      -- the user, or the grammar words
+  marked_at    INTEGER NOT NULL,
+  PRIMARY KEY (word_id, spelling, reading)
+) STRICT, WITHOUT ROWID;
+
+INSERT INTO mark_new
+SELECT word_id, spelling, reading, CASE source WHEN 'basics' THEN 'grammar' ELSE source END,
+       marked_at
+FROM mark;
+
+DROP TABLE mark;
+ALTER TABLE mark_new RENAME TO mark;
+
+DELETE FROM setting WHERE key = 'skip_basics';
+";
+
 pub(super) fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(V1), M::up(V2)])
+    Migrations::new(vec![M::up(V1), M::up(V2), M::up(V3), M::up(V4)])
 }
 
 #[cfg(test)]
@@ -113,5 +151,35 @@ mod tests {
     #[test]
     fn migrations_are_valid() {
         assert!(super::migrations().validate().is_ok());
+    }
+
+    #[test]
+    fn the_basics_become_grammar() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        super::migrations().to_version(&mut conn, 3).unwrap();
+        conn.execute_batch(
+            "INSERT INTO mark VALUES (2028920, 'は', 'は', 'basics', 1), (3, '一人', 'ひとり', 'user', 2);
+             INSERT INTO setting VALUES ('skip_basics', '1');",
+        )
+        .unwrap();
+        super::migrations().to_latest(&mut conn).unwrap();
+        let marks: Vec<(String, String)> = conn
+            .prepare("SELECT spelling, source FROM mark ORDER BY word_id DESC")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            marks,
+            [
+                ("は".into(), "grammar".into()),
+                ("一人".into(), "user".into())
+            ]
+        );
+        let settings: u32 = conn
+            .query_row("SELECT count(*) FROM setting", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(settings, 0);
     }
 }

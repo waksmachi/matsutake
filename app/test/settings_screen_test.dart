@@ -1,0 +1,180 @@
+// The content packs and the OpenRouter key of the settings with the real store: it needs the Rust library of
+// jpdag-ffi, built with `cargo build -p jpdag_ffi`, the content.db of the assets, and the Tatoeba
+// bundle. Without them, the test is skipped.
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matsutake/src/dictionary.dart';
+import 'package:matsutake/src/rust/api.dart';
+import 'package:matsutake/src/rust/frb_generated.dart';
+import 'package:matsutake/src/settings_screen.dart';
+import 'package:matsutake/src/study_screen.dart' show studyNow;
+import 'package:matsutake/src/usage_chart.dart';
+import 'package:matsutake/src/explain.dart';
+
+final _library = Platform.isMacOS
+    ? '../target/debug/libjpdag_ffi.dylib'
+    : Platform.isWindows
+    ? '../target/debug/jpdag_ffi.dll'
+    : '../target/debug/libjpdag_ffi.so';
+const _content = 'assets/content.db';
+const _bundle = 'assets/bundles/tatoeba.db';
+
+final _missing = [
+  _library,
+  _content,
+  _bundle,
+].where((path) => !File(path).existsSync()).toList();
+
+void main() {
+  late Directory temp;
+  late Dictionary dictionary;
+  late UserStore user;
+  late ContentPacks packs;
+
+  setUpAll(() async {
+    if (_missing.isNotEmpty) return;
+    FlutterSecureStorage.setMockInitialValues({});
+    await RustLib.init(externalLibrary: ExternalLibrary.open(_library));
+    temp = Directory.systemTemp.createTempSync('matsutake-settings-');
+    dictionary = await openDictionary(path: _content);
+    final info = await attachBundle(dictionary: dictionary, path: _bundle);
+    packs = ContentPacks(dictionary, [(path: _bundle, info: info)]);
+    user = await openUser(
+      path: '${temp.path}/user.db',
+      contentPath: File(_content).absolute.path,
+    );
+  });
+
+  tearDownAll(() {
+    if (_missing.isEmpty) temp.deleteSync(recursive: true);
+  });
+
+  /// Lets the calls to the store finish, and draws the frames.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
+  }
+
+  Future<void> open(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(900, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      DictionaryScope(
+        dictionary: dictionary,
+        packs: packs,
+        child: UserScope(
+          user: user,
+          child: const MaterialApp(home: Scaffold(body: SettingsPanel())),
+        ),
+      ),
+    );
+    await settle(tester);
+  }
+
+  testWidgets('turns a content pack off and on', (tester) async {
+    await open(tester);
+    final title = packs.all.single.info.title;
+    final pack = find.widgetWithText(SwitchListTile, title);
+    expect(tester.widget<SwitchListTile>(pack).value, isTrue);
+
+    await tester.tap(pack);
+    await settle(tester);
+    expect(tester.widget<SwitchListTile>(pack).value, isFalse);
+    expect(
+      await tester.runAsync(() => bundles(dictionary: dictionary)),
+      isEmpty,
+    );
+    expect(settings(user: user).bundlesOff, ['tatoeba']);
+
+    await tester.tap(pack);
+    await settle(tester);
+    expect(tester.widget<SwitchListTile>(pack).value, isTrue);
+    expect(
+      await tester.runAsync(() => bundles(dictionary: dictionary)),
+      hasLength(1),
+    );
+    expect(settings(user: user).bundlesOff, isEmpty);
+  }, skip: _missing.isNotEmpty);
+
+  testWidgets('the gear opens the settings in a dialog', (tester) async {
+    tester.view.physicalSize = const Size(900, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      DictionaryScope(
+        dictionary: dictionary,
+        packs: packs,
+        child: UserScope(
+          user: user,
+          child: MaterialApp(
+            home: Scaffold(
+              appBar: AppBar(actions: const [SettingsButton()]),
+              body: const Text('Home'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    expect(find.byType(SettingsPanel), findsOneWidget);
+    // The screen under it stays.
+    expect(find.text('Home'), findsOneWidget);
+    // The dialog is at the centre; a tap at the corner is outside it.
+    await tester.tapAt(const Offset(10, 1390));
+    await settle(tester);
+    expect(find.byType(SettingsPanel), findsNothing);
+  }, skip: _missing.isNotEmpty);
+
+  testWidgets('the usage gives the requests of the log', (tester) async {
+    final now = studyNow();
+    await tester.runAsync(
+      () => logExplainRequest(
+        user: user,
+        time: now.time,
+        model: 'openai/gpt-6.1-sol',
+        cost: 0.02,
+        promptTokens: 500,
+        completionTokens: 1200,
+      ),
+    );
+    await tester.runAsync(() => writeOpenRouterKey('sk-or-test'));
+    await open(tester);
+    expect(find.text('30 days: 1 request · \$0.020'), findsOneWidget);
+    await tester.tap(find.text('Requests'));
+    await settle(tester);
+    expect(find.byType(UsageChart), findsOneWidget);
+    await tester.runAsync(() => writeOpenRouterKey(''));
+  }, skip: _missing.isNotEmpty);
+
+  testWidgets('adds and removes the OpenRouter key', (tester) async {
+    await open(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Add'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      ' sk-or-test ',
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await settle(tester);
+    expect(await tester.runAsync(readOpenRouterKey), 'sk-or-test');
+    expect(find.widgetWithText(TextButton, 'Remove'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
+    await settle(tester);
+    expect(await tester.runAsync(readOpenRouterKey), isNull);
+    expect(find.widgetWithText(TextButton, 'Add'), findsOneWidget);
+  }, skip: _missing.isNotEmpty);
+}

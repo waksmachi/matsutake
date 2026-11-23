@@ -23,6 +23,13 @@ const _months = [
 ];
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+/// `date` as its weekday, its month, and its day: Wed, Nov 18.
+String shortDate(DateTime date) =>
+    '${_weekdays[date.weekday - 1]}, ${_months[date.month - 1]} ${date.day}';
+
+/// The date of the day `day`, as days since 1970-01-01, as the store numbers the user's days.
+DateTime dayDate(int day) => DateTime.utc(1970).add(Duration(days: day));
+
 /// A calendar heatmap of the reviews of the last [heatmapWeeks] weeks: a column for each week, from
 /// Sunday at the top to Saturday, and a square for each day, darker for more reviews. The squares
 /// are green, which sets off the vermilion of the app. A square's tooltip gives its count and its
@@ -284,8 +291,7 @@ class _Day extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final when =
-        '${_weekdays[date.weekday - 1]}, ${_months[date.month - 1]} ${date.day}';
+    final when = shortDate(date);
     final what = switch (reviews) {
       0 => 'No reviews',
       1 => '1 review',

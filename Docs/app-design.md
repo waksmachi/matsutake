@@ -49,6 +49,7 @@ the file name of the library from the package name:
 | `search(dictionary, query, offset, limit)` | `Dictionary::search` |
 | `word(dictionary, id)` | `Dictionary::word` |
 | `character(dictionary, character: String, word_limit)` | `Dictionary::character` |
+| `attach_bundle(dictionary, path)`, `detach_bundle(dictionary, id)`, `bundles(dictionary)` | `Dictionary::attach_bundle`, `Dictionary::detach_bundle`, `Dictionary::bundles` |
 | `open_user(path, content_path) -> Result<UserStore>` | `jpdag::User::open` |
 | `queue_counts(user, time, utc_offset)` | `User::queue_counts` |
 | `next_card(user, dictionary, time, utc_offset)` | `User::next_card` |
@@ -98,7 +99,10 @@ app/
   lib/src/study_screen.dart   the decks, and the study session
   lib/src/heatmap.dart        the calendar heatmap of the reviews
   lib/src/deck_page.dart      the page of a deck, and the progress bar of a deck
-  lib/src/settings_screen.dart  the settings of studying
+  lib/src/settings_screen.dart  the settings of studying, the content packs, and Explain
+  lib/src/explain.dart        Explain: the OpenRouter key in the secret store of the system, the
+                              models, the prompt, the cost cap, the request, and its log
+  lib/src/usage_chart.dart    the chart of the requests of Explain of the last 30 days
   lib/src/search_screen.dart  the search screen, and the search session that its instances share
   lib/src/word_page.dart      the word page, and the header and tabs of each page
   lib/src/kanji_page.dart
@@ -290,10 +294,33 @@ example 語 → 吾 → 口.
 
 **The settings**
 
-The gear at the right of the search field opens the settings: a checkbox that skips the basics
-(は, が, を, に, で, と, も, の, へ, か, よ, ね, だ, です: it marks them known), and small fields for the
-new cards of a day, the review limit, and the desired retention in percent. A change applies at
-once; a number out of range goes back to the setting.
+The gear at the right of the bar of every screen opens the settings in a dialog at the centre, over
+the screen grayed out; a tap outside or Escape closes it. The gear never takes the focus, so a study session
+keeps its keys. The settings are small fields for the new cards of a day, the review limit, and the desired retention in percent. Below them, a switch
+for each content pack (each sentence bundle, by its title and version) turns its sentences on or
+off; the setting `bundles_off` keeps the ids of those that are off, and a launch attaches only the
+others. Last, Explain. The OpenRouter key: Add asks for it in a hidden field, and Remove forgets
+it. The key is kept in the secret store of the system (the Keychain on macOS and iOS, the Keystore
+on Android, DPAPI on Windows, libsecret on Linux), never in a file of the app. With a key, the
+settings also give:
+
+- **Model** (`explain_model`, GPT-6.1 Sol by default): Change lists OpenRouter's models that give
+  text, with a search and their prices a million tokens of input and of output.
+- **Reasoning** (`explain_reasoning`): the model's default, or an effort from None to Extra high,
+  for a model that takes one.
+- **Cost cap of a request** (`explain_max_cost`, $0.05 by default). OpenRouter has no cap in
+  dollars, so the app makes one: it counts the input as 1 token a byte of UTF-8, which no
+  tokenizer exceeds, at the higher of the input and cache-write prices, and caps the output tokens
+  (reasoning among them) at what the rest of the cap buys. `provider.max_price` holds each
+  provider to the listed prices. A cap that leaves fewer than 256 output tokens sends nothing.
+- **Usage**: the credit left on the key, from OpenRouter's `/key`, and a bar chart of the last 30
+  days of Explain, from its log: a bar a day of its requests or of what they cost (a toggle
+  chooses), with the totals above and each day's figures in a bar's tooltip. Every response of
+  OpenRouter goes in the log (`explain_request` in `user.db`: the time, the model, the cost, and
+  the tokens), an empty answer too, as OpenRouter charges for it. Days start at the rollover hour,
+  as the review heatmap's do.
+
+A change applies at once; a number out of range goes back to the setting.
 
 **The study screen**
 
@@ -326,12 +353,22 @@ cards, each with a button that removes it, under a field that searches for words
 opens a dialog of its cards, each with a button that adds it. The menu of its app bar renames or
 deletes the deck. A tap on a card opens its word page.
 
-Study shows the cards of the day. The front of a card is a sentence with the spelling of the card, with no
-furigana, and the spelling in the accent colour, or the spelling alone if no sentence has it. On the
-back, the sentence with furigana replaces it, at the same size and with its text in the same
-place, then come its translation and its source, as on the word page, then the spelling, the reading with its pitch accent, the senses of the entry, and a link to the word
+Study shows the cards of the day. The front of a card is a sentence with the spelling of the card
+in the accent colour, and furigana over its proper names alone (`sentence_name` of the bundle), or
+the spelling alone if no sentence has it. The front keeps the room of the other furigana empty, and
+its words are no links. On the back, the sentence with all its furigana replaces it, drawn by the
+same view at the same size, so its text stays in the same place, then come its translation and its source, as on the word page, then the spelling, the reading with its pitch accent, the senses of the entry, and a link to the word
 page. 2 equal buttons answer, Again and Good, each with the interval it gives. Hard and Easy are not
-on the screen. Space shows the back, 1 is Again, 2 is Good, and U undoes the last answer. Below
+on the screen. At the right of the sentence, "Explain" sends the sentence with the word
+marked, its translation, the senses of the entry, and the user's answers on the card to the model of
+the settings, through the live API of OpenRouter. The model names the sense that the sentence
+uses, which the list of senses tints, or says that the marked text is another word written the
+same way (a sentence that the bundle linked wrong), and names it, and explains what is likely to confuse the user about this
+use of the word, under the sentence. A field under it asks follow-up
+questions: each sends the whole conversation, and its answer comes under it. The conversation
+ends with the card. The keys typed in the field are the field's; Escape or a tap outside it gives
+them back to the session. The front keeps the button's place empty, so the sentence does not move when the back
+shows. The button never takes the focus, so the keys still work. Space shows the back, 1 is Again, 2 is Good, and U undoes the last answer. Below
 the buttons, a small muted "Skip" link marks the card known, which takes it out of study; a snack bar can undo it. The session
 takes the focus back after each card, so the keys work after a click on a button. When no card is due before the next day, the
 screen says so.
@@ -341,7 +378,9 @@ screen says so.
 `content.db` is an asset. SQLite cannot open a file inside the asset bundle, so on the first launch
 the app copies the asset to its application support directory, and opens the copy. Later launches
 open the copy. If the copy has another schema version than the build reads, from an earlier version
-of the app, the app replaces it with the asset.
+of the app, the app replaces it with the asset. So it does with a copy of a bundled sentence
+bundle: a copy that does not attach for its schema version gives way to the asset. A rebuilt bundle
+of the same schema version is not new to the app; a copy of it goes when the user deletes it.
 
 `user.db` sits beside the copy. It is the user's own data, so the app never replaces it: `jpdag`
 brings its schema up to date with migrations.

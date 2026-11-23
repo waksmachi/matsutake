@@ -369,14 +369,7 @@ class _SearchScreenState extends State<SearchScreen> {
               openStudyScreen(Navigator.of(context));
             },
           ),
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () {
-              _focus.unfocus();
-              openSettingsScreen(Navigator.of(context));
-            },
-          ),
+          const SettingsButton(),
         ],
       ),
       body: _session.hasQuery

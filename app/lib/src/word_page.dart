@@ -8,6 +8,7 @@ import 'pitch.dart';
 import 'rust/api.dart' hide word;
 import 'rust/api.dart' as api show word;
 import 'search_screen.dart';
+import 'settings_screen.dart';
 import 'tooltip.dart';
 
 /// Opens the page of a word.
@@ -72,7 +73,7 @@ const double formFontSize = 20;
 /// The padding of the content of a tab.
 const EdgeInsets pagePadding = EdgeInsets.fromLTRB(16, 8, 16, 24);
 
-/// The frame of a word page or a kanji page: the back arrow and the search icon at the top.
+/// The frame of a word page or a kanji page: the back arrow, search, and settings at the top.
 class PageScaffold extends StatelessWidget {
   const PageScaffold({super.key, required this.child});
 
@@ -88,6 +89,7 @@ class PageScaffold extends StatelessWidget {
             icon: const Icon(Icons.search),
             onPressed: () => openSearchScreen(context),
           ),
+          const SettingsButton(),
         ],
       ),
       body: child,
@@ -613,9 +615,12 @@ class DividedWrap extends StatelessWidget {
 /// The senses of a word, numbered. A part-of-speech tag shows only when it differs from the tags
 /// of the sense before.
 class SenseList extends StatelessWidget {
-  const SenseList({super.key, required this.senses});
+  const SenseList({super.key, required this.senses, this.highlight});
 
   final List<Sense> senses;
+
+  /// The index of a sense to tint, as the one that a sentence uses.
+  final int? highlight;
 
   static const _partOfSpeech = 'pos';
 
@@ -634,6 +639,7 @@ class SenseList extends StatelessWidget {
         _SenseRow(
           number: index + 1,
           sense: sense,
+          highlighted: index == highlight,
           tags: [
             for (final tag in sense.tags)
               if (!(isRepeated && tag.category == _partOfSpeech)) tag,
@@ -658,10 +664,12 @@ class _SenseRow extends StatelessWidget {
     required this.number,
     required this.sense,
     required this.tags,
+    this.highlighted = false,
   });
 
   final int number;
   final Sense sense;
+  final bool highlighted;
 
   /// The tags of the sense that the row shows.
   final List<Tag> tags;
@@ -675,7 +683,7 @@ class _SenseRow extends StatelessWidget {
     final restrictions = [...sense.writtenForms, ...sense.readings];
     // The first line of the glosses has no space above its text, so the tags sit just above it.
     const firstLine = TextHeightBehavior(applyHeightToFirstAscent: false);
-    return Padding(
+    final row = Padding(
       // More space below a sense than above it, so its tags are nearer its own glosses than the
       // glosses of the sense before.
       padding: const EdgeInsets.only(top: 3, bottom: 9),
@@ -722,6 +730,11 @@ class _SenseRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (!highlighted) return row;
+    return ColoredBox(
+      color: theme.colorScheme.primary.withValues(alpha: 0.1),
+      child: row,
     );
   }
 
@@ -946,9 +959,15 @@ class SentenceView extends StatelessWidget {
     super.key,
     required this.sentence,
     this.fontSize = formFontSize,
+    this.front = false,
   });
 
   final Sentence sentence;
+
+  /// The front of a study card: the sentence alone, with no translation or source, furigana only
+  /// over the proper names, the room of the others kept empty, so the text stands where the back
+  /// puts it, and the words are no links.
+  final bool front;
 
   /// The size of the text: the size of the written forms unless given, so that the furigana are
   /// half of it, as furigana are in print, and no smaller than [_smallestKana].
@@ -982,6 +1001,8 @@ class SentenceView extends StatelessWidget {
     final end = sentence.wordEnd;
     bool isPageWord(int from, int to) =>
         start != null && end != null && from < end && to > start;
+    bool showsKana(int from, int to) =>
+        !front || sentence.names.any((n) => n.start <= from && to <= n.end);
 
     // The pieces of the line: a part with furigana stays whole, so its kana stay over it; the
     // other parts break into characters, so the line can wrap anywhere in them.
@@ -1144,7 +1165,10 @@ class SentenceView extends StatelessWidget {
             Positioned(
               top: 0,
               left: shift[index] + kanaLeft[index],
-              child: Text(p.kana, style: kanaStyle, softWrap: false),
+              child: Visibility.maintain(
+                visible: showsKana(p.start, p.end),
+                child: Text(p.kana, style: kanaStyle, softWrap: false),
+              ),
             ),
         ],
       );
@@ -1172,6 +1196,19 @@ class SentenceView extends StatelessWidget {
         inWord.add(pieces[index]);
         index++;
       }
+      if (front) {
+        final style = isPageWord(word.start, word.end)
+            ? textStyle.copyWith(color: colors.primary)
+            : textStyle;
+        units.add(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [for (final p in inWord) piece(p, style)],
+          ),
+        );
+        continue;
+      }
       units.add(
         _SentenceWordLink(
           summary: word.word,
@@ -1186,16 +1223,30 @@ class SentenceView extends StatelessWidget {
       );
     }
 
+    final line = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: units,
+    );
+    // The front asks for the meaning, so it has the sentence alone.
+    if (front) return line;
     final translation = sentence.translations.isEmpty
         ? null
         : sentence.translations.first;
-    // The source is the id alone: the owner of a sentence on Tatoeba is often not its author,
+    // The source is the title of the sentence's pack, and its id where the sentence has a page
+    // of its own. It names no owner: the owner of a sentence on Tatoeba is often not its author,
     // and a few owners hold most of the sentences.
-    final source = 'Tatoeba #${sentence.id}';
+    final title =
+        DictionaryScope.packsOf(context)?.all
+            .where((pack) => pack.info.id == sentence.bundle)
+            .firstOrNull
+            ?.info
+            .title ??
+        sentence.bundle;
+    final source = sentence.url == null ? title : '$title #${sentence.id}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(crossAxisAlignment: WrapCrossAlignment.end, children: units),
+        line,
         if (translation != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
