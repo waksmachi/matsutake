@@ -19,7 +19,10 @@ mod word;
 
 pub use character::{CharacterLink, CharacterReading, Form, Kanji, KanjiWords, ReadingKind};
 pub use search::{SearchResults, WordSummary};
-pub use sentence::{BundleInfo, MAX_BUNDLES, Sentence, SentenceWord, Translation, furigana_parts};
+pub use sentence::{
+    BundleInfo, BundleRole, MAX_BUNDLES, NameSpan, Sentence, SentenceWord, Translation,
+    furigana_parts,
+};
 pub use word::{Accent, FormReading, FuriganaPart, Gloss, Reading, Sense, Tag, Word, WrittenForm};
 
 /// Number of prepared statements that the connection keeps: more than the queries of this module.
@@ -41,6 +44,8 @@ pub enum Error {
     DuplicateBundle(String),
     #[error("{0} bundles are attached, the most there can be")]
     TooManyBundles(usize),
+    #[error("no bundle with the id {0} is attached")]
+    NoBundle(String),
 }
 
 /// A `content.db`, open read-only, with the sentence bundles that it attached.

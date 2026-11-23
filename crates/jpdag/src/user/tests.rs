@@ -139,7 +139,7 @@ fn bundle(path: &Path) {
     conn.pragma_update(None, "application_id", BUNDLE_APPLICATION_ID)
         .unwrap();
     conn.execute(
-        "INSERT INTO bundle VALUES ('test', 'Test', '2026-10-26', 'CC0', 'testers', NULL, NULL)",
+        "INSERT INTO bundle VALUES ('test', 'Test', '2026-10-26', 'CC0', 'testers', NULL, NULL, 'core')",
         [],
     )
     .unwrap();
@@ -719,12 +719,11 @@ fn a_deck_counts_its_cards_by_progress() {
 #[test]
 fn a_sentence_costs_the_ranks_of_its_unseen_words() {
     let fixture = Fixture::new();
-    let costs = |familiar: &[u32], avoid: &[i64], seed: u64| {
+    let costs = |familiar: &[u32], seed: u64| {
         let familiar = familiar.iter().copied().collect();
-        let avoid: Vec<_> = avoid.iter().map(|&id| (String::from("test"), id)).collect();
         fixture
             .dictionary
-            .card_sentence_costs(DOG, "犬", &avoid, Some(&familiar), seed)
+            .card_sentence_costs(DOG, "犬", Some(&familiar), seed)
             .unwrap()
             .into_iter()
             .map(|(id, cost)| (id, (cost * 1000.0).round() / 1000.0))
@@ -733,17 +732,14 @@ fn a_sentence_costs_the_ranks_of_its_unseen_words() {
     // Knowing nothing: 犬。 has no other word, 犬で行く。 has 行く of rank 1, 犬と一人で行く。 adds
     // 一人 of rank 3, and 日本の一人の犬。 has 一人 and 日本, of rank 2. A word costs log2(rank + 1).
     assert_eq!(
-        costs(&[], &[], 0),
+        costs(&[], 0),
         [(33, 0.0), (32, 1.0), (30, 3.0), (31, 3.585)]
     );
     // Knowing 行く, 犬で行く。 costs nothing too, and the seed orders the 2.
-    let first = |seed| costs(&[4], &[], seed)[0].0;
+    let first = |seed| costs(&[4], seed)[0].0;
     assert!((0..20).any(|seed| first(seed) == 33));
     assert!((0..20).any(|seed| first(seed) == 32));
-    assert_eq!(costs(&[4], &[], 0)[2..], [(30, 2.0), (31, 3.585)]);
-    // A sentence shown lately is left out, unless every sentence was.
-    assert_eq!(costs(&[], &[33], 0), [(32, 1.0), (30, 3.0), (31, 3.585)]);
-    assert_eq!(costs(&[], &[30, 31, 32, 33], 0).len(), 4);
+    assert_eq!(costs(&[4], 0)[2..], [(30, 2.0), (31, 3.585)]);
 }
 
 #[test]
@@ -772,7 +768,12 @@ fn a_sentence_is_chosen_within_twice_the_cost_of_the_word() {
     );
     // 行く, of rank 1, costs 1: only 一人で行った。, with no other word, is within 2.
     assert_eq!(texts(4, "行く", &[]), ["一人で行った。"]);
-    // With it shown lately, none is within the budget, and the cheapest comes: 犬で行く。 has
-    // only 犬 unseen.
-    assert_eq!(texts(4, "行く", &[20]), ["犬で行く。"]);
+    // Shown lately, it comes again, as the others cost more than the budget.
+    assert_eq!(texts(4, "行く", &[20]), ["一人で行った。"]);
+    // A sentence shown lately gives way to the others within the budget.
+    assert_eq!(texts(DOG, "犬", &[30, 31]), ["犬。", "犬で行く。"]);
+    // 一人, of rank 3, has a budget of 4: 犬と一人で行く。 costs 犬 with no rank and 行く, and
+    // 日本の一人の犬。 costs 犬 and 日本. With none within it, the cheapest comes, even shown lately.
+    assert_eq!(texts(3, "一人", &[]), ["犬と一人で行く。"]);
+    assert_eq!(texts(3, "一人", &[30]), ["犬と一人で行く。"]);
 }

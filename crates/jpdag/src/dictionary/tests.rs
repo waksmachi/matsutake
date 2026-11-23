@@ -1225,7 +1225,7 @@ impl BundleFixture {
             .unwrap();
         conn.execute(
             "INSERT INTO bundle VALUES (?1, 'Test sentences', '2026-10-23', 'CC BY 2.0 FR', \
-             'by the testers', NULL, 'https://example.org/{id}')",
+             'by the testers', NULL, 'https://example.org/{id}', 'core')",
             [id],
         )
         .unwrap();
@@ -1271,6 +1271,25 @@ impl BundleFixture {
                 "INSERT INTO sentence_word VALUES (?1, ?2, ?3, NULL, ?4, ?5, 0)",
                 params![word_id, id, position, span.0, span.1],
             )
+            .unwrap();
+    }
+}
+
+impl BundleFixture {
+    /// A proper name of the sentence `id`, at the characters `span`.
+    fn name(&self, id: i64, span: (u32, u32)) {
+        self.conn
+            .execute(
+                "INSERT INTO sentence_name VALUES (?1, ?2, ?3)",
+                params![id, span.0, span.1],
+            )
+            .unwrap();
+    }
+
+    /// Makes the bundle supplementary.
+    fn supplementary(&self) {
+        self.conn
+            .execute("UPDATE bundle SET role = 'supplementary'", [])
             .unwrap();
     }
 }
@@ -1337,12 +1356,27 @@ fn sentences_come_from_an_attached_bundle() {
 }
 
 #[test]
-fn sentences_put_checked_examples_first_then_shorter_ones() {
+fn a_sentence_gives_its_names() {
+    let fixture = Fixture::new();
+    let bundle = BundleFixture::new("show");
+    bundle.sentence(1, "田中さんの猫。", None, 1, (5, 6), false);
+    bundle.name(1, (0, 2));
+    // A name past the end of the text is left out.
+    bundle.name(1, (6, 9));
+    let mut dictionary = fixture.open();
+    dictionary.attach_bundle(&bundle.path).unwrap();
+    let sentence = &dictionary.sentences(1, 0, 10).unwrap()[0];
+    assert_eq!(sentence.names, [NameSpan { start: 0, end: 2 }]);
+}
+
+#[test]
+fn sentences_put_shorter_ones_first() {
     let fixture = Fixture::new();
     let bundle = BundleFixture::new("tatoeba");
     bundle.sentence(1, "猫がとても好きです。", None, 1, (0, 1), false);
     // Furigana of an older text do not count.
     bundle.sentence(2, "猫です。", Some("[犬|いぬ]です。"), 1, (0, 1), false);
+    // Nor does a mark of a good example.
     bundle.sentence(3, "あの猫はとても大きいです。", None, 1, (2, 3), true);
     let mut dictionary = fixture.open();
     dictionary.attach_bundle(&bundle.path).unwrap();
@@ -1350,13 +1384,53 @@ fn sentences_put_checked_examples_first_then_shorter_ones() {
     assert_eq!(
         sentence_ids(&sentences),
         [
-            ("tatoeba".into(), 3),
             ("tatoeba".into(), 2),
-            ("tatoeba".into(), 1)
+            ("tatoeba".into(), 1),
+            ("tatoeba".into(), 3)
         ]
     );
     // A sentence with no furigana is 1 part with no kana.
-    assert_eq!(sentences[1].furigana, [part("猫です。", None)]);
+    assert_eq!(sentences[0].furigana, [part("猫です。", None)]);
+}
+
+#[test]
+fn a_card_takes_a_sentence_of_a_supplementary_bundle_first() {
+    let fixture = Fixture::new();
+    let core = BundleFixture::new("core");
+    core.sentence(1, "猫。", None, 1, (0, 1), true);
+    core.sentence(2, "猫だ。", None, 1, (0, 1), false);
+    let show = BundleFixture::new("show");
+    show.supplementary();
+    show.sentence(1, "猫がいる。", None, 1, (0, 1), false);
+    let mut dictionary = fixture.open();
+    dictionary.attach_bundle(&core.path).unwrap();
+    dictionary.attach_bundle(&show.path).unwrap();
+    let chosen = |avoid: &[(&str, i64)]| {
+        let avoid: Vec<_> = avoid.iter().map(|&(b, id)| (b.to_owned(), id)).collect();
+        let mut chosen: Vec<(String, i64)> = (0..20)
+            .map(|seed| {
+                let sentence = dictionary
+                    .card_sentence(1, "猫", &avoid, None, seed)
+                    .unwrap()
+                    .unwrap();
+                (sentence.bundle, sentence.id)
+            })
+            .collect();
+        chosen.sort();
+        chosen.dedup();
+        chosen
+    };
+    assert_eq!(chosen(&[]), [("show".into(), 1)]);
+    // Shown lately, it gives way to the sentences of the core bundle that were not.
+    assert_eq!(
+        chosen(&[("show", 1)]),
+        [("core".into(), 1), ("core".into(), 2)]
+    );
+    // With every sentence shown lately, it comes again.
+    assert_eq!(
+        chosen(&[("show", 1), ("core", 1), ("core", 2)]),
+        [("show".into(), 1)]
+    );
 }
 
 #[test]
@@ -1424,6 +1498,26 @@ fn attach_rejects_what_is_not_a_bundle_and_stays_detached() {
         Err(Error::DuplicateBundle(_))
     ));
     assert_eq!(dictionary.bundles().len(), 1);
+}
+
+#[test]
+fn a_detached_bundle_gives_no_sentences_and_can_attach_again() {
+    let fixture = Fixture::new();
+    let bundle = BundleFixture::new("tatoeba");
+    bundle.sentence(10, "猫が好きです。", None, 1, (0, 1), false);
+    let mut dictionary = fixture.open();
+    dictionary.attach_bundle(&bundle.path).unwrap();
+    assert_eq!(dictionary.sentences(1, 0, 10).unwrap().len(), 1);
+    dictionary.detach_bundle("tatoeba").unwrap();
+    assert!(dictionary.bundles().is_empty());
+    assert!(dictionary.sentences(1, 0, 10).unwrap().is_empty());
+    assert_eq!(dictionary.sentence_count(1).unwrap(), 0);
+    assert!(matches!(
+        dictionary.detach_bundle("tatoeba"),
+        Err(Error::NoBundle(_))
+    ));
+    dictionary.attach_bundle(&bundle.path).unwrap();
+    assert_eq!(dictionary.sentences(1, 0, 10).unwrap().len(), 1);
 }
 
 #[test]

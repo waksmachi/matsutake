@@ -209,7 +209,7 @@ fn run(args: &Args) -> Result<()> {
     conn.execute_batch(CREATE_BUNDLE_TABLES)?;
     let tx = conn.transaction()?;
     tx.execute(
-        "INSERT INTO bundle VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO bundle VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'core')",
         params![
             BUNDLE_ID,
             TITLE,

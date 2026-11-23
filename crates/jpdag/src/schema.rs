@@ -216,7 +216,7 @@ CREATE INDEX card_frequency_rank              ON card_frequency(rank);
 
 /// Value of `PRAGMA user_version` in a sentence bundle with the tables of
 /// [`CREATE_BUNDLE_TABLES`].
-pub const BUNDLE_SCHEMA_VERSION: i32 = 1;
+pub const BUNDLE_SCHEMA_VERSION: i32 = 3;
 
 /// Value of `PRAGMA application_id` in a sentence bundle: "MTSB" in ASCII. It tells a bundle from
 /// `content.db` and from any other SQLite file.
@@ -233,7 +233,9 @@ CREATE TABLE bundle (                                       -- 1 row
   licence      TEXT NOT NULL,
   attribution  TEXT NOT NULL,
   url          TEXT,
-  sentence_url TEXT                                         -- the page of a sentence, with {id}
+  sentence_url TEXT,                                        -- the page of a sentence, with {id}
+  role         TEXT NOT NULL                                -- 'core': the sentences of every word;
+    CHECK (role IN ('core', 'supplementary'))               -- 'supplementary': fewer, chosen first
 ) STRICT;
 
 CREATE TABLE sentence (
@@ -266,4 +268,11 @@ CREATE TABLE sentence_word (                                -- the words of the 
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX sentence_word_sentence_id ON sentence_word(sentence_id, position);
+
+CREATE TABLE sentence_name (                                -- the proper names of the sentences
+  sentence_id INTEGER NOT NULL REFERENCES sentence(id),
+  start       INTEGER NOT NULL,                             -- characters of the sentence that
+  end         INTEGER NOT NULL,                             -- the name covers
+  PRIMARY KEY (sentence_id, start)
+) STRICT, WITHOUT ROWID;
 ";
