@@ -19,7 +19,7 @@ A bundle can come from a user, so the dictionary trusts it as little as it can:
 - The connection is read-only, so each bundle attaches read-only.
 - `trusted_schema` is off, so the views and triggers of a file cannot call functions with side
   effects.
-- A bundle must have `application_id` 0x4D545342 ("MTSB") and `user_version` 1
+- A bundle must have `application_id` 0x4D545342 ("MTSB") and `user_version` 3
   (`jpdag::schema::BUNDLE_APPLICATION_ID` and `BUNDLE_SCHEMA_VERSION`), and 1 `bundle` row whose
   `id` no attached bundle has. Otherwise it detaches, and `attach_bundle` gives an error.
 - Queries name each table with its schema, so a bundle cannot shadow a table of `content.db`.
@@ -32,10 +32,11 @@ SQLite attaches 10 databases at most, so a dictionary attaches 10 bundles at mos
 
 | Table | Content |
 | --- | --- |
-| `bundle` | 1 row: the id, title, version, licence, attribution, and URL of the bundle, and `sentence_url`, the page of a sentence with `{id}` for its id |
+| `bundle` | 1 row: the id, title, version, licence, attribution, and URL of the bundle; `sentence_url`, the page of a sentence with `{id}` for its id; and `role`, `core` or `supplementary` (section 4) |
 | `sentence` | The text of each sentence, its author, and its furigana |
 | `translation` | The translations of each sentence, in order: language (ISO 639-3), text, author |
 | `sentence_word` | The words of each sentence, keyed by word: the JMdict id, the position of the word in the sentence, the sense if known, the characters of the sentence that the word covers if known, and `checked`, whether a person marked the sentence as a good example of the word |
+| `sentence_name` | The proper names of each sentence: the characters of the sentence that each covers |
 
 `sentence.furigana` is the text of the sentence with brackets, in the format of Tatoeba:
 `[場所|ば|しょ]とかある？`. A bracket holds a run of kanji, then the reading of each kanji, or 1
@@ -45,9 +46,9 @@ furigana that do not spell the sentence.
 `sentence_word` is keyed by word, because the dictionary looks sentences up by word, and indexed
 by sentence, for the words of a sentence. A word that a sentence uses twice gives its first place.
 
-`Dictionary::sentences` gives a page of the sentences of a word: first those that a person marked
-as good examples, then the shorter, across all bundles. Each bundle gives its first `offset +
-limit` sentences in that order, and the page is the `limit` after the first `offset` of the merged
+`Dictionary::sentences` gives a page of the sentences of a word, the shorter first, across all
+bundles; `checked` does not change the order. Each bundle gives its first `offset + limit`
+sentences in that order, and the page is the `limit` after the first `offset` of the merged
 list, so pages do not overlap. `Dictionary::sentence_count` gives the number of sentences of a word
 over all the pages and bundles. Each sentence comes with its words: the characters
 of each, and its summary, as the search gives it, for a link and its tooltip. A word that overlaps
@@ -120,7 +121,7 @@ file that fails to attach is left out, and the others load. The word page shows 
 under the senses, with their number under the heading "Examples" in a muted colour (`outline`),
 such as "433 sentences" for みち, and 10 sentences at a time: a "More…" button after them loads the next 10, while there are
 more. Each sentence has furigana, the word of the page in the accent colour, the first translation,
-and the id of the sentence. Each other word of a sentence is a link to its word page: it
+and its source: the title of its bundle, and its id if the sentence has a page of its own. Each other word of a sentence is a link to its word page: it
 turns the accent colour under the pointer, and its tooltip has its headword and gloss, as the word
 chips of a kanji page do. The sentence wraps between words.
 
@@ -140,6 +141,13 @@ A review card shows 1 sentence of its word that has its spelling (`Dictionary::c
 the word of the sentence, at the characters that the bundle gives, must start with the spelling up
 to its last character that is not kana, so 行った has 行く. A spelling in kana must start the same,
 but for its last kana, and the word must be in kana, so とり is not in 鳥, nor in トリ. Each bundle
-gives the 400 shortest sentences of the word, those that a person checked first. The choice
-prefers a sentence that the last 5 reviews of the card did not show, then a checked sentence, and
-then the card's number of reviews chooses among them, so each review can show another sentence.
+gives the 400 shortest sentences of the word. A sentence costs the sum of log2(rank + 1) over its
+other words that the user has no card of and has not marked known; a word with no rank costs as rank
+200,000.
+
+The choice is among the sentences that cost at most twice what the card's own word costs. It takes
+the first of these that has a sentence: those of a supplementary bundle that the last 5 reviews of
+the card did not show; those that they did not show; those of a supplementary bundle; all of them.
+If no sentence is within that budget, the choice is among the cheapest. The card and its number of
+reviews choose among them, so each review can show another sentence. Section 9 of
+`Docs/learning-design.md` gives the reasons.
