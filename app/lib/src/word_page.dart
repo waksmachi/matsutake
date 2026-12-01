@@ -63,7 +63,7 @@ class _WordPageState extends State<WordPage> {
   }
 }
 
-/// The number of example sentences of a page: the word page shows 1 page, and "More…" adds the
+/// The number of example sentences of a page: the word page shows 1 page, and "More" adds the
 /// next.
 const int _sentencePage = 10;
 
@@ -813,7 +813,7 @@ class TagChip extends StatelessWidget {
 
 /// The example sentences of a word, from the sentence bundles, a page at a time: nothing until
 /// the first page loads, nothing if the word has none, and the error if a page fails to load. A
-/// "More…" button after the sentences loads the next page, while there is one.
+/// "More" button after the sentences loads the next page, while there is one.
 class SentenceList extends StatefulWidget {
   const SentenceList({super.key, required this.wordId, required this.pageSize});
 
@@ -888,7 +888,7 @@ class _SentenceListState extends State<SentenceList> {
       return Padding(
         padding: const EdgeInsets.only(top: 16),
         child: Text(
-          'The examples could not load: $error',
+          'Couldn’t load examples: $error',
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       );
@@ -920,7 +920,7 @@ class _SentenceListState extends State<SentenceList> {
             child: TextButton(
               // A second press while a page loads does nothing.
               onPressed: _loading ? null : _loadPage,
-              child: const Text('More…'),
+              child: const Text('More'),
             ),
           ),
       ],

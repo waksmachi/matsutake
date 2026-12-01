@@ -61,10 +61,10 @@ class _MatsutakeAppState extends State<MatsutakeApp> {
         final dictionary = data?.dictionary;
         final Widget home;
         if (snapshot.hasError) {
-          home = _Message('Cannot open the dictionary: ${snapshot.error}');
+          home = _Message('Couldn’t open dictionary: ${snapshot.error}');
         } else if (dictionary == null) {
           // The first launch copies content.db, which takes a moment.
-          home = const _Message('Opening the dictionary…');
+          home = const _Message('Opening dictionary');
         } else {
           home = const SearchScreen();
         }

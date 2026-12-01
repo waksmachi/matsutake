@@ -37,11 +37,11 @@ pub enum Error {
     SchemaVersion { found: i32, expected: i32 },
     #[error("{0} is not a sentence bundle")]
     NotABundle(String),
-    #[error("the bundle has schema version {found}, and this build reads version {expected}")]
+    #[error("bundle has schema version {found}, and this build reads version {expected}")]
     BundleSchemaVersion { found: i32, expected: i32 },
-    #[error("a bundle with the id {0} is already attached")]
+    #[error("bundle {0} is already attached")]
     DuplicateBundle(String),
-    #[error("no bundle with the id {0} is attached")]
+    #[error("bundle {0} is not attached")]
     NoBundle(String),
 }
 

@@ -370,9 +370,9 @@ pub fn build(root: &Path, id: &str, now: i64) -> Result<(PathBuf, usize), Error>
         version: date_of(now),
         licence: "All rights reserved; for personal study".into(),
         attribution: format!(
-            "The Japanese subtitles of {}{}. Proper names marked, readings by GPT-6 Luna and GPT-6.1 \
-             Sol, checked against JMdict and SudachiDict. The English translations, literal ones, by \
-             GPT-6 Luna.",
+            "Japanese subtitles of {}{}. Proper names marked, readings by GPT-6 Luna and GPT-6.1 \
+             Sol, checked against JMdict and SudachiDict. Literal English translations by GPT-6 \
+             Luna.",
             pack.title,
             url.as_ref()
                 .map(|u| format!(", from Jimaku ({u})"))

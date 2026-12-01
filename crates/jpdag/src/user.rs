@@ -40,17 +40,17 @@ pub enum Error {
     Migration(#[from] rusqlite_migration::Error),
     #[error("content.db has schema version {found}, and this build reads version {expected}")]
     SchemaVersion { found: i32, expected: i32 },
-    #[error("the dictionary: {0}")]
+    #[error("dictionary: {0}")]
     Dictionary(#[from] crate::dictionary::Error),
     #[error("FSRS: {0}")]
     Fsrs(#[from] fsrs::FSRSError),
-    #[error("bad value {value:?} for the setting {key}")]
+    #[error("bad value {value:?} for setting {key}")]
     Setting { key: String, value: String },
-    #[error("no deck has the id {0}")]
+    #[error("no deck with id {0}")]
     NoDeck(i64),
-    #[error("the deck {0} is not one the user made")]
+    #[error("deck {0} is not user-made")]
     NotOwnDeck(i64),
-    #[error("cannot read the card of a review: {0}")]
+    #[error("cannot read review card: {0}")]
     Json(#[from] serde_json::Error),
 }
 

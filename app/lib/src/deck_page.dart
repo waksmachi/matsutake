@@ -328,7 +328,7 @@ class _CardLine extends StatelessWidget {
               child: Text(_name(card), style: theme.textTheme.bodyMedium),
             ),
             IconButton(
-              tooltip: 'Remove from the deck',
+              tooltip: 'Remove from deck',
               icon: const Icon(Icons.close, size: 18),
               onPressed: onRemove,
             ),

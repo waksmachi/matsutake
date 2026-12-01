@@ -112,7 +112,7 @@ Tanaka Corpus, and the models.
 application support directory on the first launch, and attaches each `.db` file of that folder in name order. A
 file that fails to attach is left out, and the others load. The word page shows the sentences
 under the senses, with their number under the heading "Examples" in a muted colour (`outline`),
-such as "433 sentences" for みち, and 10 sentences at a time: a "More…" button after them loads the next 10, while there are
+such as "433 sentences" for みち, and 10 sentences at a time: a "More" button after them loads the next 10, while there are
 more. Each sentence has furigana, the word of the page in the accent colour, the first translation,
 and its source: the title of its bundle, and its id if the sentence has a page of its own. Each other word of a sentence is a link to its word page: it
 turns the accent colour under the pointer, and its tooltip has its headword and gloss, as the word

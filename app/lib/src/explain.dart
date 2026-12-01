@@ -301,7 +301,7 @@ Future<Map<String, Object?>> _send(
     final response = await request.close().timeout(const Duration(minutes: 2));
     final text = await response.transform(utf8.decoder).join();
     if (response.statusCode != HttpStatus.ok) {
-      final excerpt = text.length > 300 ? '${text.substring(0, 300)}…' : text;
+      final excerpt = text.length > 300 ? '${text.substring(0, 300)}...' : text;
       throw ExplainError('OpenRouter error ${response.statusCode}: $excerpt');
     }
     return jsonDecode(text) as Map<String, Object?>;
