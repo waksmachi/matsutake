@@ -66,45 +66,12 @@ void main() {
         'internal_reasoning': '0.000012',
       },
       'supported_parameters': ['max_tokens', 'reasoning'],
-      'top_provider': {'max_completion_tokens': 128000},
     })!;
     expect(model.promptPrice, 0.000002);
     // Reasoning is output: the higher of the 2 prices bounds it.
     expect(model.completionPrice, 0.000012);
     expect(model.reasoning, isTrue);
-    expect(model.maxCompletionTokens, 128000);
     expect(OpenRouterModel.fromJson({'id': 'x', 'pricing': {}}), isNull);
-  });
-
-  test('caps the output so that a request costs the cap at most', () {
-    const model = OpenRouterModel(
-      id: 'm',
-      name: 'M',
-      promptPrice: 0.000002,
-      completionPrice: 0.00001,
-    );
-    // 「猫」 is 9 bytes of UTF-8, and a message counts 16 tokens more: 25 tokens of input cost
-    // $0.00005, which leaves $0.04995 for 4995 tokens of output.
-    const messages = [(role: 'user', content: '「猫」')];
-    expect(maxAnswerTokens(model, messages, 0.05), 4995);
-    const short = OpenRouterModel(
-      id: 'm',
-      name: 'M',
-      promptPrice: 0.000002,
-      completionPrice: 0.00001,
-      maxCompletionTokens: 1000,
-    );
-    expect(maxAnswerTokens(short, messages, 0.05), 1000);
-    expect(maxAnswerTokens(model, messages, 0.00001), 0);
-    const cached = OpenRouterModel(
-      id: 'm',
-      name: 'M',
-      promptPrice: 0.000002,
-      completionPrice: 0.00001,
-      cacheWritePrice: 0.000004,
-    );
-    // A cache write of 25 tokens costs $0.0001, which leaves $0.0499.
-    expect(maxAnswerTokens(cached, messages, 0.05), 4990);
   });
 
   test('asks no provider for more than the listed prices', () {
@@ -118,9 +85,7 @@ void main() {
     final body = explainRequest(model, messages, (
       model: 'm',
       reasoning: 'low',
-      maxCost: 0.05,
-    ), 500);
-    expect(body['max_tokens'], 500);
+    ));
     expect((body['provider'] as Map)['max_price'], {
       'prompt': closeTo(2, 1e-9),
       'completion': closeTo(10, 1e-9),
@@ -139,11 +104,21 @@ void main() {
       explainRequest(reasoning, messages, (
         model: 'm',
         reasoning: 'low',
-        maxCost: 0.05,
-      ), 500)['reasoning'],
+      ))['reasoning'],
       {'effort': 'low'},
     );
   });
+
+  test(
+    'the credit is the balance, or what is left of the limit of the key',
+    () {
+      const credits = {'total_credits': 50, 'total_usage': 48.5};
+      expect(spendable(credits, {'limit_remaining': 51.5}), 1.5);
+      expect(spendable(credits, {'limit_remaining': 0.25}), 0.25);
+      expect(spendable(credits, {'limit_remaining': null}), 1.5);
+      expect(spendable({'total_credits': 1, 'total_usage': 2}, {}), 0);
+    },
+  );
 
   test('writes costs with 2 significant digits under a dollar', () {
     expect(formatCost(0.0042), r'$0.0042');

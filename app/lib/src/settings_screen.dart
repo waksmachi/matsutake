@@ -48,9 +48,9 @@ class _SettingsButtonState extends State<SettingsButton> {
   );
 }
 
-/// The settings of studying: the basics, the new cards of a day, the review limit, and the
+/// The settings of studying: the new cards of a day, the review limit, and the
 /// retention that the schedule aims for; the content packs that give sentences; and Explain: the
-/// OpenRouter key, the model, its reasoning, the cost cap of a request, and what the key spent. A
+/// OpenRouter key, the model, its reasoning, and what the key spent. A
 /// change applies at once. It sizes to its content, and scrolls in a smaller space.
 class SettingsPanel extends StatefulWidget {
   const SettingsPanel({super.key});
@@ -80,9 +80,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
   /// The requests of Explain of the last days, from its log, once they are read.
   ExplainDays? _days;
 
-  /// The credit left on the key, once it is fetched (null for a key with no limit), and why it
-  /// cannot be, if it cannot.
-  ({double? left})? _credit;
+  /// The credit left, once it is fetched, and why it cannot be, if it cannot.
+  double? _credit;
   Object? _creditError;
 
   @override
@@ -135,7 +134,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
       final left = await openRouterCredit();
       if (mounted) {
         setState(() {
-          _credit = (left: left);
+          _credit = left;
           _creditError = null;
         });
       }
@@ -321,16 +320,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
               ],
             ),
           ),
-          _CostSetting(
-            value: _settings.explainMaxCost,
-            onChanged: (cost) => _set('explain_max_cost', '$cost'),
-          ),
           ListTile(
             title: const Text('Usage'),
             subtitle: Text(switch ((_credit, _creditError)) {
-              ((left: final left?), _) =>
-                '${formatCost(left)} credit remaining',
-              ((left: null), _) => 'No credit limit on this key',
+              (final left?, _) => '${formatCost(left)} credit remaining',
               (null, final error?) => 'Couldn’t load the credit: $error',
               _ => 'Loading…',
             }, style: muted),
@@ -509,85 +502,6 @@ const _efforts = [
 String _prices(OpenRouterModel model) =>
     'Input ${formatCost(model.promptPrice * 1e6)}/M · '
     'Output ${formatCost(model.completionPrice * 1e6)}/M';
-
-/// The cost cap of a request of Explain, in US dollars, in a small field. The cap applies when
-/// the field loses focus or the user presses Enter; a cap that is not a positive number goes
-/// back to the setting.
-class _CostSetting extends StatefulWidget {
-  const _CostSetting({required this.value, required this.onChanged});
-
-  final double value;
-  final void Function(double value) onChanged;
-
-  @override
-  State<_CostSetting> createState() => _CostSettingState();
-}
-
-class _CostSettingState extends State<_CostSetting> {
-  late final TextEditingController _text = TextEditingController(
-    text: '${widget.value}',
-  );
-  final FocusNode _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() {
-      if (!_focus.hasFocus) _apply();
-    });
-  }
-
-  @override
-  void didUpdateWidget(_CostSetting old) {
-    super.didUpdateWidget(old);
-    if (!_focus.hasFocus) _text.text = '${widget.value}';
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _apply() {
-    final value = double.tryParse(_text.text.trim());
-    if (value == null || !value.isFinite || value <= 0) {
-      _text.text = '${widget.value}';
-    } else if (value != widget.value) {
-      widget.onChanged(value);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListTile(
-      title: const Text('Max cost per request'),
-      subtitle: Text(
-        'Answers stop when they reach this limit.',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-      trailing: SizedBox(
-        width: 100,
-        child: TextField(
-          controller: _text,
-          focusNode: _focus,
-          textAlign: TextAlign.end,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onSubmitted: (_) => _apply(),
-          decoration: const InputDecoration(
-            isDense: true,
-            prefixText: r'$',
-            border: OutlineInputBorder(borderRadius: BorderRadius.zero),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Chooses a model of OpenRouter, among `models`, with a search of their names and ids. Gives
 /// the id of the model, or nothing on Cancel.

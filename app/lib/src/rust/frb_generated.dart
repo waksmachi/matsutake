@@ -2374,8 +2374,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Settings dco_decode_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return Settings(
       newPerDay: dco_decode_u_32(arr[0]),
       reviewLimit: dco_decode_u_32(arr[1]),
@@ -2386,7 +2386,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       bundlesOff: dco_decode_list_String(arr[6]),
       explainModel: dco_decode_String(arr[7]),
       explainReasoning: dco_decode_opt_String(arr[8]),
-      explainMaxCost: dco_decode_f_64(arr[9]),
     );
   }
 
@@ -3541,7 +3540,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_bundlesOff = sse_decode_list_String(deserializer);
     var var_explainModel = sse_decode_String(deserializer);
     var var_explainReasoning = sse_decode_opt_String(deserializer);
-    var var_explainMaxCost = sse_decode_f_64(deserializer);
     return Settings(
       newPerDay: var_newPerDay,
       reviewLimit: var_reviewLimit,
@@ -3552,7 +3550,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       bundlesOff: var_bundlesOff,
       explainModel: var_explainModel,
       explainReasoning: var_explainReasoning,
-      explainMaxCost: var_explainMaxCost,
     );
   }
 
@@ -4567,7 +4564,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.bundlesOff, serializer);
     sse_encode_String(self.explainModel, serializer);
     sse_encode_opt_String(self.explainReasoning, serializer);
-    sse_encode_f_64(self.explainMaxCost, serializer);
   }
 
   @protected

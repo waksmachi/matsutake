@@ -101,7 +101,7 @@ app/
   lib/src/deck_page.dart      the page of a deck, and the progress bar of a deck
   lib/src/settings_screen.dart  the settings of studying, the content packs, and Explain
   lib/src/explain.dart        Explain: the OpenRouter key in the secret store of the system, the
-                              models, the prompt, the cost cap, the request, and its log
+                              models, the prompt, the request, and its log
   lib/src/usage_chart.dart    the chart of the requests of Explain of the last 30 days
   lib/src/search_screen.dart  the search screen, and the search session that its instances share
   lib/src/word_page.dart      the word page, and the header and tabs of each page
@@ -308,12 +308,8 @@ settings also give:
   text, with a search and their prices a million tokens of input and of output.
 - **Reasoning** (`explain_reasoning`): the model's default, or an effort from None to Extra high,
   for a model that takes one.
-- **Cost cap of a request** (`explain_max_cost`, $0.05 by default). OpenRouter has no cap in
-  dollars, so the app makes one: it counts the input as 1 token a byte of UTF-8, which no
-  tokenizer exceeds, at the higher of the input and cache-write prices, and caps the output tokens
-  (reasoning among them) at what the rest of the cap buys. `provider.max_price` holds each
-  provider to the listed prices. A cap that leaves fewer than 256 output tokens sends nothing.
-- **Usage**: the credit left on the key, from OpenRouter's `/key`, and a bar chart of the last 30
+- **Usage**: the balance of the account (`/credits`), or what is left of the key's own limit
+  (`/key`), if that is less, and a bar chart of the last 30
   days of Explain, from its log: a bar a day of its requests or of what they cost (a toggle
   chooses), with the totals above and each day's figures in a bar's tooltip. Every response of
   OpenRouter goes in the log (`explain_request` in `user.db`: the time, the model, the cost, and

@@ -1170,9 +1170,6 @@ class Settings {
   /// The reasoning effort that Explain asks of its model, or none for the model's own.
   final String? explainReasoning;
 
-  /// The most that a request of Explain can cost, in US dollars.
-  final double explainMaxCost;
-
   const Settings({
     required this.newPerDay,
     required this.reviewLimit,
@@ -1183,7 +1180,6 @@ class Settings {
     required this.bundlesOff,
     required this.explainModel,
     this.explainReasoning,
-    required this.explainMaxCost,
   });
 
   @override
@@ -1196,8 +1192,7 @@ class Settings {
       rolloverHour.hashCode ^
       bundlesOff.hashCode ^
       explainModel.hashCode ^
-      explainReasoning.hashCode ^
-      explainMaxCost.hashCode;
+      explainReasoning.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1212,8 +1207,7 @@ class Settings {
           rolloverHour == other.rolloverHour &&
           bundlesOff == other.bundlesOff &&
           explainModel == other.explainModel &&
-          explainReasoning == other.explainReasoning &&
-          explainMaxCost == other.explainMaxCost;
+          explainReasoning == other.explainReasoning;
 }
 
 class Tag {

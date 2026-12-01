@@ -10,13 +10,6 @@ import 'rust/api.dart';
 /// sentence, through the live API.
 const _api = 'https://openrouter.ai/api/v1';
 
-/// The fewest output tokens that a request can have room for, under the cost cap: fewer leave no
-/// room for an answer.
-const minAnswerTokens = 256;
-
-/// The tokens of a message besides its text, at most: its role and the marks around it.
-const _messageTokens = 16;
-
 const _keyName = 'openrouter_api_key';
 
 /// The secret store of the system: the Keychain on macOS and iOS, the Keystore on Android, DPAPI
@@ -59,9 +52,7 @@ class OpenRouterModel {
     required this.promptPrice,
     required this.completionPrice,
     this.requestPrice = 0,
-    this.cacheWritePrice = 0,
     this.reasoning = false,
-    this.maxCompletionTokens,
   });
 
   /// The model of `json`, an item of OpenRouter's list of models, or null if it gives no prices.
@@ -75,7 +66,6 @@ class OpenRouterModel {
       return null;
     }
     final parameters = json['supported_parameters'];
-    final top = json['top_provider'];
     return OpenRouterModel(
       id: json['id'] as String,
       name: json['name'] as String? ?? json['id'] as String,
@@ -86,11 +76,7 @@ class OpenRouterModel {
         price('internal_reasoning') ?? 0,
       ].reduce((a, b) => a > b ? a : b),
       requestPrice: price('request') ?? 0,
-      cacheWritePrice: price('input_cache_write') ?? 0,
       reasoning: parameters is List && parameters.contains('reasoning'),
-      maxCompletionTokens: top is Map
-          ? top['max_completion_tokens'] as int?
-          : null,
     );
   }
 
@@ -100,9 +86,6 @@ class OpenRouterModel {
   /// The price of a token of input.
   final double promptPrice;
 
-  /// The price of a token of input that the provider writes to its cache, which can be more.
-  final double cacheWritePrice;
-
   /// The price of a token of output, reasoning among them.
   final double completionPrice;
 
@@ -111,9 +94,6 @@ class OpenRouterModel {
 
   /// Whether the model takes a reasoning effort.
   final bool reasoning;
-
-  /// The most output tokens that its provider gives, if it says.
-  final int? maxCompletionTokens;
 }
 
 /// The models of OpenRouter that take text and give text, by name, fetched once a run of the app.
@@ -150,36 +130,11 @@ Future<OpenRouterModel> openRouterModel(String id) async {
 }
 
 /// The settings of Explain.
-typedef ExplainSettings = ({String model, String? reasoning, double maxCost});
+typedef ExplainSettings = ({String model, String? reasoning});
 
 /// The settings of Explain in `settings`.
-ExplainSettings explainSettings(Settings settings) => (
-  model: settings.explainModel,
-  reasoning: settings.explainReasoning,
-  maxCost: settings.explainMaxCost,
-);
-
-/// The most output tokens that a request of `messages` to `model` can ask for, so that it costs
-/// `maxCost` at most. A token is a byte of UTF-8 at least, so the input counts as many tokens as
-/// it has bytes, each at the higher of the prices of input and of a cache write.
-int maxAnswerTokens(
-  OpenRouterModel model,
-  List<ExplainMessage> messages,
-  double maxCost,
-) {
-  final inputTokens = messages.fold(
-    0,
-    (sum, m) => sum + utf8.encode(m.content).length + _messageTokens,
-  );
-  final inputPrice = math.max(model.promptPrice, model.cacheWritePrice);
-  final left = maxCost - model.requestPrice - inputTokens * inputPrice;
-  if (left <= 0) return 0;
-  final tokens = model.completionPrice == 0
-      ? 1 << 30
-      : (left / model.completionPrice).floor();
-  final most = model.maxCompletionTokens;
-  return most != null && most < tokens ? most : tokens;
-}
+ExplainSettings explainSettings(Settings settings) =>
+    (model: settings.explainModel, reasoning: settings.explainReasoning);
 
 /// The names of the ratings of a review.
 const _ratings = {1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy'};
@@ -248,20 +203,18 @@ ExplainAnswer parseExplainAnswer(String text) {
   );
 }
 
-/// The body of a request of `messages` to `model`, with `settings`: the output has room for
-/// `maxTokens`, and no provider of the model can charge more than its listed prices.
+/// The body of a request of `messages` to `model`, with `settings`: no provider of the model can
+/// charge more than its listed prices.
 Map<String, Object?> explainRequest(
   OpenRouterModel model,
   List<ExplainMessage> messages,
   ExplainSettings settings,
-  int maxTokens,
 ) => {
   'model': model.id,
   'messages': [
     for (final message in messages)
       {'role': message.role, 'content': message.content},
   ],
-  'max_tokens': maxTokens,
   if (settings.reasoning case final effort? when model.reasoning)
     'reasoning': {'effort': effort},
   'provider': {
@@ -275,7 +228,7 @@ Map<String, Object?> explainRequest(
 };
 
 /// Sends the conversation `messages` to the model of `settings`, and gives its answer to the last
-/// one. The request costs `settings.maxCost` at most.
+/// one.
 ///
 /// Each response of OpenRouter goes in the log of `user`, with what it cost, an empty answer too,
 /// as OpenRouter charges for it.
@@ -285,16 +238,9 @@ Future<String> askModel(
   required UserStore user,
 }) async {
   final model = await openRouterModel(settings.model);
-  final maxTokens = maxAnswerTokens(model, messages, settings.maxCost);
-  if (maxTokens < minAnswerTokens) {
-    throw ExplainError(
-      'The max cost per request (${formatCost(settings.maxCost)}) is too low for '
-      '${model.name}. Raise it in Settings or choose a cheaper model.',
-    );
-  }
   final json = await _post(
     '/chat/completions',
-    explainRequest(model, messages, settings, maxTokens),
+    explainRequest(model, messages, settings),
   );
   final choice = (json['choices'] as List).first as Map;
   final content = (choice['message'] as Map?)?['content'] as String? ?? '';
@@ -310,17 +256,33 @@ Future<String> askModel(
   if (content.trim().isEmpty) {
     throw ExplainError(
       choice['finish_reason'] == 'length'
-          ? '${model.name} hit the max cost before it could answer.'
+          ? '${model.name} ran out of room before it could answer.'
           : '${model.name} returned an empty answer.',
     );
   }
   return content.trim();
 }
 
-/// The credit left on the user's OpenRouter key, in US dollars, or null if the key has no limit.
-Future<double?> openRouterCredit() async {
-  final data = (await _get('/key'))['data'] as Map? ?? const {};
-  return (data['limit_remaining'] as num?)?.toDouble();
+/// What the user's OpenRouter key can still spend, in US dollars: the balance of the account, or
+/// what is left of the key's own limit, if that is less.
+Future<double> openRouterCredit() async {
+  final (credits, key) = await (_get('/credits'), _get('/key')).wait;
+  return spendable(
+    credits['data'] as Map? ?? const {},
+    key['data'] as Map? ?? const {},
+  );
+}
+
+/// [openRouterCredit] of the `data` of `/credits` and of `/key`.
+double spendable(Map<Object?, Object?> credits, Map<Object?, Object?> key) {
+  double number(Object? n) => (n as num? ?? 0).toDouble();
+  final balance =
+      number(credits['total_credits']) - number(credits['total_usage']);
+  final limit = key['limit_remaining'] as num?;
+  return math.max(
+    0,
+    limit == null ? balance : math.min(balance, limit.toDouble()),
+  );
 }
 
 /// `cost` in US dollars, with 2 significant digits under a dollar: $0.0042.

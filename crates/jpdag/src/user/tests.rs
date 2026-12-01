@@ -524,7 +524,6 @@ fn settings_are_checked_and_kept() {
             .set_setting("explain_reasoning", "max")
             .is_err()
     );
-    assert!(fixture.user.set_setting("explain_max_cost", "0").is_err());
     assert_eq!(fixture.user.settings().explain_model, "openai/gpt-6.1-sol");
     assert_eq!(fixture.user.settings().explain_reasoning, None);
     fixture
@@ -534,10 +533,6 @@ fn settings_are_checked_and_kept() {
     fixture
         .user
         .set_setting("explain_reasoning", "low")
-        .unwrap();
-    fixture
-        .user
-        .set_setting("explain_max_cost", "0.02")
         .unwrap();
     fixture
         .user
@@ -556,7 +551,6 @@ fn settings_are_checked_and_kept() {
         fixture.user.settings().explain_reasoning.as_deref(),
         Some("low")
     );
-    assert_eq!(fixture.user.settings().explain_max_cost, 0.02);
     fixture.user.set_setting("explain_reasoning", "").unwrap();
     assert_eq!(fixture.user.settings().explain_reasoning, None);
 }

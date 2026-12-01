@@ -356,8 +356,6 @@ pub struct Settings {
     pub explain_model: String,
     /// The reasoning effort that Explain asks of its model, or none for the model's own.
     pub explain_reasoning: Option<String>,
-    /// The most that a request of Explain can cost, in US dollars.
-    pub explain_max_cost: f64,
 }
 
 fn now(time: i64, utc_offset: i32) -> jpdag::user::Now {
@@ -987,7 +985,6 @@ impl From<jpdag::user::Settings> for Settings {
             bundles_off: settings.bundles_off,
             explain_model: settings.explain_model,
             explain_reasoning: settings.explain_reasoning,
-            explain_max_cost: settings.explain_max_cost,
         }
     }
 }

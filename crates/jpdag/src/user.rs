@@ -135,8 +135,6 @@ pub struct Settings {
     /// The reasoning effort that Explain asks of its model, one of [`REASONING_EFFORTS`], or none
     /// for the model's own.
     pub explain_reasoning: Option<String>,
-    /// The most that a request of Explain can cost, in US dollars.
-    pub explain_max_cost: f64,
 }
 
 /// The reasoning efforts of OpenRouter.
@@ -155,13 +153,12 @@ impl Default for Settings {
             bundles_off: Vec::new(),
             explain_model: "openai/gpt-6.1-sol".to_owned(),
             explain_reasoning: None,
-            explain_max_cost: 0.05,
         }
     }
 }
 
 /// The keys of the `setting` table.
-pub const SETTING_KEYS: [&str; 11] = [
+pub const SETTING_KEYS: [&str; 10] = [
     "new_per_day",
     "review_limit",
     "desired_retention",
@@ -172,7 +169,6 @@ pub const SETTING_KEYS: [&str; 11] = [
     "bundles_off",
     "explain_model",
     "explain_reasoning",
-    "explain_max_cost",
 ];
 
 impl Settings {
@@ -220,13 +216,6 @@ impl Settings {
                     effort if REASONING_EFFORTS.contains(&effort) => Some(effort.to_owned()),
                     _ => return Err(bad()),
                 }
-            }
-            "explain_max_cost" => {
-                let cost: f64 = value.parse().map_err(|_| bad())?;
-                if !(cost.is_finite() && cost > 0.0) {
-                    return Err(bad());
-                }
-                self.explain_max_cost = cost;
             }
             "fsrs_parameters" => {
                 let parameters: Vec<f32> = list(value).ok_or_else(bad)?;

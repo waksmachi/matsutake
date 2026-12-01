@@ -2960,7 +2960,6 @@ impl SseDecode for crate::api::Settings {
         let mut var_bundlesOff = <Vec<String>>::sse_decode(deserializer);
         let mut var_explainModel = <String>::sse_decode(deserializer);
         let mut var_explainReasoning = <Option<String>>::sse_decode(deserializer);
-        let mut var_explainMaxCost = <f64>::sse_decode(deserializer);
         return crate::api::Settings {
             new_per_day: var_newPerDay,
             review_limit: var_reviewLimit,
@@ -2971,7 +2970,6 @@ impl SseDecode for crate::api::Settings {
             bundles_off: var_bundlesOff,
             explain_model: var_explainModel,
             explain_reasoning: var_explainReasoning,
-            explain_max_cost: var_explainMaxCost,
         };
     }
 }
@@ -3779,7 +3777,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::Settings {
             self.bundles_off.into_into_dart().into_dart(),
             self.explain_model.into_into_dart().into_dart(),
             self.explain_reasoning.into_into_dart().into_dart(),
-            self.explain_max_cost.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4728,7 +4725,6 @@ impl SseEncode for crate::api::Settings {
         <Vec<String>>::sse_encode(self.bundles_off, serializer);
         <String>::sse_encode(self.explain_model, serializer);
         <Option<String>>::sse_encode(self.explain_reasoning, serializer);
-        <f64>::sse_encode(self.explain_max_cost, serializer);
     }
 }
 
