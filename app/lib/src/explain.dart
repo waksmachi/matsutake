@@ -2,30 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
+import 'api_keys.dart';
 import 'rust/api.dart';
 
 /// Explain: a model of OpenRouter, of the user's choice, explains the word of a study card in its
 /// sentence, through the live API.
 const _api = 'https://openrouter.ai/api/v1';
-
-const _keyName = 'openrouter_api_key';
-
-/// The secret store of the system: the Keychain on macOS and iOS, the Keystore on Android, DPAPI
-/// on Windows, and libsecret on Linux. On macOS it is the login keychain, which needs no
-/// provisioning profile, unlike the data protection keychain.
-const _storage = FlutterSecureStorage(
-  mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-);
-
-/// The user's OpenRouter key, if they gave one.
-Future<String?> readOpenRouterKey() => _storage.read(key: _keyName);
-
-/// Keeps `key` as the user's OpenRouter key, or forgets the key if `key` is empty.
-Future<void> writeOpenRouterKey(String key) => key.isEmpty
-    ? _storage.delete(key: _keyName)
-    : _storage.write(key: _keyName, value: key);
 
 /// An answer of the model: the number of the sense, from 1, if it gave one, and its explanation.
 typedef ExplainAnswer = ({int? sense, String explanation});
@@ -304,7 +286,7 @@ Future<Map<String, Object?>> _send(
   String path,
   Map<String, Object?>? body,
 ) async {
-  final key = await readOpenRouterKey();
+  final key = await ApiKey.openRouter.read();
   if (key == null) {
     throw const ExplainError('Add an OpenRouter key in Settings first.');
   }

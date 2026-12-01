@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `convert`, `lock`, `lock`, `now`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `convert`, `lock`, `lock`, `new_files`, `now`, `pack_of`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The last frequency rank that orders words: the ranks past it are noise.
 int commonRank() => RustLib.instance.api.crateApiCommonRank();
@@ -59,6 +59,14 @@ Future<void> detachBundle({
   required Dictionary dictionary,
   required String id,
 }) => RustLib.instance.api.crateApiDetachBundle(dictionary: dictionary, id: id);
+
+/// What the sentence bundle at `path` is, which stays detached.
+Future<BundleInfo> readBundle({required String path}) =>
+    RustLib.instance.api.crateApiReadBundle(path: path);
+
+/// The number of sentences of an attached bundle.
+Future<int?> bundleSize({required Dictionary dictionary, required String id}) =>
+    RustLib.instance.api.crateApiBundleSize(dictionary: dictionary, id: id);
 
 /// The bundles that the dictionary attached, for the attribution of their sentences.
 Future<List<BundleInfo>> bundles({required Dictionary dictionary}) =>
@@ -301,6 +309,143 @@ Future<void> setSetting({
 }) =>
     RustLib.instance.api.crateApiSetSetting(user: user, key: key, value: value);
 
+BuildCancel newBuildCancel() => RustLib.instance.api.crateApiNewBuildCancel();
+
+void cancelBuild({required BuildCancel cancel}) =>
+    RustLib.instance.api.crateApiCancelBuild(cancel: cancel);
+
+/// What each subtitle file holds.
+Future<List<InspectedFile>> inspectSubtitles({
+  required List<SubtitleFile> files,
+}) => RustLib.instance.api.crateApiInspectSubtitles(files: files);
+
+/// The subtitle files of a file that the user picked: the file itself, or those in a .zip.
+Future<List<SubtitleFile>> readSubtitles({
+  required String name,
+  required List<int> bytes,
+}) => RustLib.instance.api.crateApiReadSubtitles(name: name, bytes: bytes);
+
+/// Whether the data of builds (SudachiDict) is in the folder `dir`.
+bool buildDataReady({required String dir}) =>
+    RustLib.instance.api.crateApiBuildDataReady(dir: dir);
+
+/// Downloads the data of builds into the folder `dir`: about 131 MB, 315 MB once unpacked.
+Stream<DownloadProgress> downloadBuildData({
+  required String dir,
+  required BuildCancel cancel,
+}) => RustLib.instance.api.crateApiDownloadBuildData(dir: dir, cancel: cancel);
+
+/// The packs under `root`, the oldest first.
+Future<List<Pack>> packs({required String root}) =>
+    RustLib.instance.api.crateApiPacks(root: root);
+
+/// Makes a pack of the files. [`run_pack`] does them.
+Future<Pack> createPack({
+  required String root,
+  required String title,
+  PlatformInt64? jimakuEntry,
+  required List<SubtitleFile> files,
+  required PlatformInt64 now,
+}) => RustLib.instance.api.crateApiCreatePack(
+  root: root,
+  title: title,
+  jimakuEntry: jimakuEntry,
+  files: files,
+  now: now,
+);
+
+/// Adds files to a pack. [`run_pack`] does those that were not done before.
+Future<Pack> addPackFiles({
+  required String root,
+  required String id,
+  required List<SubtitleFile> files,
+}) =>
+    RustLib.instance.api.crateApiAddPackFiles(root: root, id: id, files: files);
+
+/// Takes the file `n` out of a pack. What it came to is kept, so it can come back for nothing.
+Future<Pack> removePackFile({
+  required String root,
+  required String id,
+  required PlatformInt64 n,
+}) => RustLib.instance.api.crateApiRemovePackFile(root: root, id: id, n: n);
+
+Future<Pack> renamePack({
+  required String root,
+  required String id,
+  required String title,
+}) => RustLib.instance.api.crateApiRenamePack(root: root, id: id, title: title);
+
+/// Deletes the folder of a pack. Its bundle in the folder of bundles stays.
+Future<void> deletePack({required String root, required String id}) =>
+    RustLib.instance.api.crateApiDeletePack(root: root, id: id);
+
+/// Does the files of a pack that are not done, with the data of builds in `data_dir` and the
+/// OpenRouter key `api_key`. An error of the stream says why it stopped; the next run goes on from
+/// there.
+Stream<BuildProgress> runPack({
+  required String root,
+  required String id,
+  required String contentDb,
+  required String dataDir,
+  required String apiKey,
+  required BuildCancel cancel,
+}) => RustLib.instance.api.crateApiRunPack(
+  root: root,
+  id: id,
+  contentDb: contentDb,
+  dataDir: dataDir,
+  apiKey: apiKey,
+  cancel: cancel,
+);
+
+/// Builds the bundle of the files of a pack that are done, and gives how many sentences it has.
+Future<int> buildPack({
+  required String root,
+  required String id,
+  required PlatformInt64 now,
+}) => RustLib.instance.api.crateApiBuildPack(root: root, id: id, now: now);
+
+/// Puts the bundle of a pack in the folder `bundles`, or takes it out if the pack has no sentence,
+/// and gives its path. The bundle must be detached.
+Future<String> installPack({
+  required String root,
+  required String id,
+  required String bundles,
+}) => RustLib.instance.api.crateApiInstallPack(
+  root: root,
+  id: id,
+  bundles: bundles,
+);
+
+/// The Jimaku entries whose names match `query`.
+Future<List<JimakuEntry>> jimakuSearch({
+  required String key,
+  required String query,
+}) => RustLib.instance.api.crateApiJimakuSearch(key: key, query: query);
+
+/// The files of a Jimaku entry that can hold subtitles the app reads (.srt, .ass, .ssa, .zip).
+Future<List<JimakuFile>> jimakuFiles({
+  required String key,
+  required PlatformInt64 entry,
+}) => RustLib.instance.api.crateApiJimakuFiles(key: key, entry: entry);
+
+/// Downloads files of a Jimaku entry, and gives their subtitle files at the end: each file itself,
+/// or those in a .zip.
+Stream<JimakuProgress> jimakuDownload({
+  required String key,
+  required PlatformInt64 entry,
+  required List<JimakuFile> files,
+  required BuildCancel cancel,
+}) => RustLib.instance.api.crateApiJimakuDownload(
+  key: key,
+  entry: entry,
+  files: files,
+  cancel: cancel,
+);
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BuildCancel>>
+abstract class BuildCancel implements RustOpaqueInterface {}
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Dictionary>>
 abstract class Dictionary implements RustOpaqueInterface {}
 
@@ -323,6 +468,35 @@ class Accent {
           runtimeType == other.runtimeType &&
           downstep == other.downstep &&
           partsOfSpeech == other.partsOfSpeech;
+}
+
+/// The stage of a build, and how far it has come.
+class BuildProgress {
+  final String stage;
+  final int done;
+  final int total;
+  final double cost;
+
+  const BuildProgress({
+    required this.stage,
+    required this.done,
+    required this.total,
+    required this.cost,
+  });
+
+  @override
+  int get hashCode =>
+      stage.hashCode ^ done.hashCode ^ total.hashCode ^ cost.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BuildProgress &&
+          runtimeType == other.runtimeType &&
+          stage == other.stage &&
+          done == other.done &&
+          total == other.total &&
+          cost == other.cost;
 }
 
 class BundleInfo {
@@ -609,6 +783,41 @@ class DeckStats {
           retrievability == other.retrievability;
 }
 
+/// How far a download of the data of builds has come, in bytes (`total` 0 if not known).
+class DownloadProgress {
+  final String file;
+  final PlatformInt64 done;
+  final PlatformInt64 total;
+
+  const DownloadProgress({
+    required this.file,
+    required this.done,
+    required this.total,
+  });
+
+  @override
+  int get hashCode => file.hashCode ^ done.hashCode ^ total.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DownloadProgress &&
+          runtimeType == other.runtimeType &&
+          file == other.file &&
+          done == other.done &&
+          total == other.total;
+}
+
+/// How far the download of a file of Jimaku has come.
+enum DownloadState {
+  queued,
+  active,
+
+  /// It waits for the rate limit of Jimaku.
+  waiting,
+  done,
+}
+
 /// The requests of Explain of each day of a span of days that ends today, and what they cost.
 class ExplainDays {
   /// The first day, as days since 1970-01-01: its date in UTC is the user's date of the day.
@@ -717,6 +926,35 @@ class Gloss {
           glossType == other.glossType;
 }
 
+/// What a subtitle file holds, and what it should cost to add, in dollars.
+class InspectedFile {
+  final String? label;
+  final int captions;
+  final double estimate;
+  final String hash;
+
+  const InspectedFile({
+    this.label,
+    required this.captions,
+    required this.estimate,
+    required this.hash,
+  });
+
+  @override
+  int get hashCode =>
+      label.hashCode ^ captions.hashCode ^ estimate.hashCode ^ hash.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InspectedFile &&
+          runtimeType == other.runtimeType &&
+          label == other.label &&
+          captions == other.captions &&
+          estimate == other.estimate &&
+          hash == other.hash;
+}
+
 /// For each rating, the seconds until the card is due again.
 class Intervals {
   final PlatformInt64 again;
@@ -744,6 +982,83 @@ class Intervals {
           hard == other.hard &&
           good == other.good &&
           easy == other.easy;
+}
+
+class JimakuEntry {
+  final PlatformInt64 id;
+  final String name;
+  final String? japaneseName;
+  final String? englishName;
+
+  const JimakuEntry({
+    required this.id,
+    required this.name,
+    this.japaneseName,
+    this.englishName,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      japaneseName.hashCode ^
+      englishName.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is JimakuEntry &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          japaneseName == other.japaneseName &&
+          englishName == other.englishName;
+}
+
+class JimakuFile {
+  final String name;
+  final String url;
+  final PlatformInt64 size;
+
+  const JimakuFile({required this.name, required this.url, required this.size});
+
+  @override
+  int get hashCode => name.hashCode ^ url.hashCode ^ size.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is JimakuFile &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          url == other.url &&
+          size == other.size;
+}
+
+/// How far the download of files of Jimaku has come.
+class JimakuProgress {
+  /// The state of each file.
+  final List<DownloadState> states;
+
+  /// The bytes of the files so far.
+  final PlatformInt64 done;
+
+  /// The subtitle files, at the end.
+  final List<SubtitleFile>? files;
+
+  const JimakuProgress({required this.states, required this.done, this.files});
+
+  @override
+  int get hashCode => states.hashCode ^ done.hashCode ^ files.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is JimakuProgress &&
+          runtimeType == other.runtimeType &&
+          states == other.states &&
+          done == other.done &&
+          files == other.files;
 }
 
 class Kanji {
@@ -842,6 +1157,96 @@ class NameSpan {
           runtimeType == other.runtimeType &&
           start == other.start &&
           end == other.end;
+}
+
+/// A pack that the app makes.
+class Pack {
+  final String id;
+  final String title;
+  final PlatformInt64? jimakuEntry;
+  final List<PackFile> files;
+
+  /// What its models have cost so far, in dollars.
+  final double cost;
+
+  const Pack({
+    required this.id,
+    required this.title,
+    this.jimakuEntry,
+    required this.files,
+    required this.cost,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      jimakuEntry.hashCode ^
+      files.hashCode ^
+      cost.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Pack &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          jimakuEntry == other.jimakuEntry &&
+          files == other.files &&
+          cost == other.cost;
+}
+
+/// A subtitle file of a pack.
+class PackFile {
+  final PlatformInt64 n;
+  final String name;
+
+  /// Its season and episode, from its name.
+  final String? label;
+  final PlatformInt64? jimakuEntry;
+  final String? jimakuFile;
+  final int captions;
+
+  /// How many sentences it came to, once it is done.
+  final int? sentences;
+  final String hash;
+
+  const PackFile({
+    required this.n,
+    required this.name,
+    this.label,
+    this.jimakuEntry,
+    this.jimakuFile,
+    required this.captions,
+    this.sentences,
+    required this.hash,
+  });
+
+  @override
+  int get hashCode =>
+      n.hashCode ^
+      name.hashCode ^
+      label.hashCode ^
+      jimakuEntry.hashCode ^
+      jimakuFile.hashCode ^
+      captions.hashCode ^
+      sentences.hashCode ^
+      hash.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PackFile &&
+          runtimeType == other.runtimeType &&
+          n == other.n &&
+          name == other.name &&
+          label == other.label &&
+          jimakuEntry == other.jimakuEntry &&
+          jimakuFile == other.jimakuFile &&
+          captions == other.captions &&
+          sentences == other.sentences &&
+          hash == other.hash;
 }
 
 /// The cards left today.
@@ -1208,6 +1613,38 @@ class Settings {
           bundlesOff == other.bundlesOff &&
           explainModel == other.explainModel &&
           explainReasoning == other.explainReasoning;
+}
+
+/// A subtitle file, and the Jimaku entry and file that it came from, if it did.
+class SubtitleFile {
+  final String name;
+  final String text;
+  final PlatformInt64? jimakuEntry;
+  final String? jimakuFile;
+
+  const SubtitleFile({
+    required this.name,
+    required this.text,
+    this.jimakuEntry,
+    this.jimakuFile,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      text.hashCode ^
+      jimakuEntry.hashCode ^
+      jimakuFile.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SubtitleFile &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          text == other.text &&
+          jimakuEntry == other.jimakuEntry &&
+          jimakuFile == other.jimakuFile;
 }
 
 class Tag {

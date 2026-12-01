@@ -13,7 +13,7 @@ import 'package:matsutake/src/rust/frb_generated.dart';
 import 'package:matsutake/src/settings_screen.dart';
 import 'package:matsutake/src/study_screen.dart' show studyNow;
 import 'package:matsutake/src/usage_chart.dart';
-import 'package:matsutake/src/explain.dart';
+import 'package:matsutake/src/api_keys.dart';
 
 final _library = Platform.isMacOS
     ? '../target/debug/libjpdag_ffi.dylib'
@@ -83,12 +83,15 @@ void main() {
   testWidgets('turns a content pack off and on', (tester) async {
     await open(tester);
     final title = packs.all.single.info.title;
-    final pack = find.widgetWithText(SwitchListTile, title);
-    expect(tester.widget<SwitchListTile>(pack).value, isTrue);
+    final pack = find.descendant(
+      of: find.widgetWithText(ListTile, title),
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(pack).value, isTrue);
 
     await tester.tap(pack);
     await settle(tester);
-    expect(tester.widget<SwitchListTile>(pack).value, isFalse);
+    expect(tester.widget<Switch>(pack).value, isFalse);
     expect(
       await tester.runAsync(() => bundles(dictionary: dictionary)),
       isEmpty,
@@ -97,7 +100,7 @@ void main() {
 
     await tester.tap(pack);
     await settle(tester);
-    expect(tester.widget<SwitchListTile>(pack).value, isTrue);
+    expect(tester.widget<Switch>(pack).value, isTrue);
     expect(
       await tester.runAsync(() => bundles(dictionary: dictionary)),
       hasLength(1),
@@ -147,18 +150,22 @@ void main() {
         completionTokens: 1200,
       ),
     );
-    await tester.runAsync(() => writeOpenRouterKey('sk-or-test'));
+    await tester.runAsync(() => ApiKey.openRouter.write('sk-or-test'));
     await open(tester);
     expect(find.text('30 days: 1 request · \$0.020'), findsOneWidget);
     await tester.tap(find.text('Requests'));
     await settle(tester);
     expect(find.byType(UsageChart), findsOneWidget);
-    await tester.runAsync(() => writeOpenRouterKey(''));
+    await tester.runAsync(() => ApiKey.openRouter.write(''));
   }, skip: _missing.isNotEmpty);
 
   testWidgets('adds and removes the OpenRouter key', (tester) async {
     await open(tester);
-    await tester.tap(find.widgetWithText(TextButton, 'Add'));
+    Finder button(String text) => find.descendant(
+      of: find.widgetWithText(ApiKeyTile, 'OpenRouter'),
+      matching: find.widgetWithText(TextButton, text),
+    );
+    await tester.tap(button('Add'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(
@@ -169,12 +176,12 @@ void main() {
     );
     await tester.tap(find.widgetWithText(TextButton, 'Save'));
     await settle(tester);
-    expect(await tester.runAsync(readOpenRouterKey), 'sk-or-test');
-    expect(find.widgetWithText(TextButton, 'Remove'), findsOneWidget);
+    expect(await tester.runAsync(ApiKey.openRouter.read), 'sk-or-test');
+    expect(button('Remove'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
+    await tester.tap(button('Remove'));
     await settle(tester);
-    expect(await tester.runAsync(readOpenRouterKey), isNull);
-    expect(find.widgetWithText(TextButton, 'Add'), findsOneWidget);
+    expect(await tester.runAsync(ApiKey.openRouter.read), isNull);
+    expect(button('Add'), findsOneWidget);
   }, skip: _missing.isNotEmpty);
 }

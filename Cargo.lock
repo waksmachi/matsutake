@@ -970,6 +970,7 @@ name = "jpdag_ffi"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bundler",
  "flutter_rust_bridge",
  "jpdag",
 ]

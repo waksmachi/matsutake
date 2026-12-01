@@ -1,11 +1,14 @@
-//! Bridge from Dart to `jpdag::dictionary` and `jpdag::user`: 1 function for each call of the API,
+//! Bridge from Dart to `jpdag::dictionary`, `jpdag::user` and `bundler::pack`: 1 function for each call of the API,
 //! and structs that mirror its types. `flutter_rust_bridge` reads this module. It holds no logic.
 
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
+
+use crate::frb_generated::StreamSink;
 
 /// A `content.db`, open read-only. Dart holds a handle, not the data. The `Mutex` is there
 /// because 1 SQLite connection serves 1 thread at a time.
@@ -247,6 +250,16 @@ pub fn attach_bundle(dictionary: &Dictionary, path: String) -> Result<BundleInfo
 /// Detaches the sentence bundle with the id `id`.
 pub fn detach_bundle(dictionary: &Dictionary, id: String) -> Result<()> {
     Ok(dictionary.lock().detach_bundle(&id)?)
+}
+
+/// What the sentence bundle at `path` is, which stays detached.
+pub fn read_bundle(path: String) -> Result<BundleInfo> {
+    Ok(jpdag::Dictionary::read_bundle(Path::new(&path))?.into())
+}
+
+/// The number of sentences of an attached bundle.
+pub fn bundle_size(dictionary: &Dictionary, id: String) -> Result<Option<u32>> {
+    Ok(dictionary.lock().bundle_size(&id)?)
 }
 
 /// The bundles that the dictionary attached, for the attribution of their sentences.
@@ -985,6 +998,399 @@ impl From<jpdag::user::Settings> for Settings {
             bundles_off: settings.bundles_off,
             explain_model: settings.explain_model,
             explain_reasoning: settings.explain_reasoning,
+        }
+    }
+}
+
+// Content packs that the app makes of subtitle files (`bundler::pack`).
+
+/// Stops a download or a build: it sends no more requests, and the next build goes on from there.
+#[frb(opaque)]
+pub struct BuildCancel(Arc<AtomicBool>);
+
+#[frb(sync)]
+pub fn new_build_cancel() -> BuildCancel {
+    BuildCancel(Arc::new(AtomicBool::new(false)))
+}
+
+#[frb(sync)]
+pub fn cancel_build(cancel: &BuildCancel) {
+    cancel.0.store(true, Ordering::Relaxed);
+}
+
+/// A subtitle file, and the Jimaku entry and file that it came from, if it did.
+pub struct SubtitleFile {
+    pub name: String,
+    pub text: String,
+    pub jimaku_entry: Option<i64>,
+    pub jimaku_file: Option<String>,
+}
+
+/// What a subtitle file holds, and what it should cost to add, in dollars.
+pub struct InspectedFile {
+    pub label: Option<String>,
+    pub captions: u32,
+    pub estimate: f64,
+    pub hash: String,
+}
+
+/// A subtitle file of a pack.
+pub struct PackFile {
+    pub n: i64,
+    pub name: String,
+    /// Its season and episode, from its name.
+    pub label: Option<String>,
+    pub jimaku_entry: Option<i64>,
+    pub jimaku_file: Option<String>,
+    pub captions: u32,
+    /// How many sentences it came to, once it is done.
+    pub sentences: Option<u32>,
+    pub hash: String,
+}
+
+/// A pack that the app makes.
+pub struct Pack {
+    pub id: String,
+    pub title: String,
+    pub jimaku_entry: Option<i64>,
+    pub files: Vec<PackFile>,
+    /// What its models have cost so far, in dollars.
+    pub cost: f64,
+}
+
+/// The stage of a build, and how far it has come.
+pub struct BuildProgress {
+    pub stage: String,
+    pub done: u32,
+    pub total: u32,
+    pub cost: f64,
+}
+
+/// How far a download of the data of builds has come, in bytes (`total` 0 if not known).
+pub struct DownloadProgress {
+    pub file: String,
+    pub done: i64,
+    pub total: i64,
+}
+
+pub struct JimakuEntry {
+    pub id: i64,
+    pub name: String,
+    pub japanese_name: Option<String>,
+    pub english_name: Option<String>,
+}
+
+pub struct JimakuFile {
+    pub name: String,
+    pub url: String,
+    pub size: i64,
+}
+
+fn new_files(files: Vec<SubtitleFile>) -> Vec<bundler::pack::NewFile> {
+    files
+        .into_iter()
+        .map(|f| bundler::pack::NewFile {
+            name: f.name,
+            text: f.text,
+            source: f
+                .jimaku_entry
+                .zip(f.jimaku_file)
+                .map(|(entry, file)| bundler::pack::Source {
+                    entry: entry as u64,
+                    file,
+                }),
+        })
+        .collect()
+}
+
+fn pack_of(root: &Path, pack: bundler::pack::Pack) -> Pack {
+    let files = pack
+        .files()
+        .into_iter()
+        .map(|f| PackFile {
+            n: f.n,
+            name: f.name.clone(),
+            label: f.label.clone(),
+            jimaku_entry: f.source.as_ref().map(|s| s.entry as i64),
+            jimaku_file: f.source.as_ref().map(|s| s.file.clone()),
+            captions: f.captions as u32,
+            sentences: f.sentences.map(|n| n as u32),
+            hash: f.hash.clone(),
+        })
+        .collect();
+    Pack {
+        files,
+        cost: bundler::pack::cost(root, &pack.id),
+        id: pack.id,
+        title: pack.title,
+        jimaku_entry: pack.entry.map(|e| e as i64),
+    }
+}
+
+/// What each subtitle file holds.
+pub fn inspect_subtitles(files: Vec<SubtitleFile>) -> Vec<InspectedFile> {
+    files
+        .iter()
+        .map(|f| {
+            let i = bundler::pack::inspect(&f.name, &f.text);
+            InspectedFile {
+                label: i.label,
+                captions: i.captions as u32,
+                estimate: i.estimate,
+                hash: i.hash,
+            }
+        })
+        .collect()
+}
+
+/// The subtitle files of a file that the user picked: the file itself, or those in a .zip.
+pub fn read_subtitles(name: String, bytes: Vec<u8>) -> Result<Vec<SubtitleFile>> {
+    Ok(bundler::jimaku::subtitles(&name, &bytes)?
+        .into_iter()
+        .map(|(name, text)| SubtitleFile {
+            name,
+            text,
+            jimaku_entry: None,
+            jimaku_file: None,
+        })
+        .collect())
+}
+
+/// Whether the data of builds (SudachiDict) is in the folder `dir`.
+#[frb(sync)]
+pub fn build_data_ready(dir: String) -> bool {
+    bundler::data::ImportData(dir.into()).ready()
+}
+
+/// Downloads the data of builds into the folder `dir`: about 131 MB, 315 MB once unpacked.
+pub fn download_build_data(
+    dir: String,
+    cancel: &BuildCancel,
+    sink: StreamSink<DownloadProgress>,
+) -> Result<()> {
+    let result = bundler::data::ImportData(dir.into()).download(&cancel.0, &|d| {
+        let _ = sink.add(DownloadProgress {
+            file: d.file,
+            done: d.done as i64,
+            total: d.total as i64,
+        });
+    });
+    if let Err(e) = result {
+        let _ = sink.add_error(anyhow::Error::from(e));
+    }
+    Ok(())
+}
+
+/// The packs under `root`, the oldest first.
+pub fn packs(root: String) -> Vec<Pack> {
+    let root = Path::new(&root);
+    bundler::pack::list(root)
+        .into_iter()
+        .map(|p| pack_of(root, p))
+        .collect()
+}
+
+/// Makes a pack of the files. [`run_pack`] does them.
+pub fn create_pack(
+    root: String,
+    title: String,
+    jimaku_entry: Option<i64>,
+    files: Vec<SubtitleFile>,
+    now: i64,
+) -> Result<Pack> {
+    let root = Path::new(&root);
+    let entry = jimaku_entry.map(|e| e as u64);
+    Ok(pack_of(
+        root,
+        bundler::pack::create(root, &title, entry, &new_files(files), now)?,
+    ))
+}
+
+/// Adds files to a pack. [`run_pack`] does those that were not done before.
+pub fn add_pack_files(root: String, id: String, files: Vec<SubtitleFile>) -> Result<Pack> {
+    let root = Path::new(&root);
+    Ok(pack_of(
+        root,
+        bundler::pack::add(root, &id, &new_files(files))?,
+    ))
+}
+
+/// Takes the file `n` out of a pack. What it came to is kept, so it can come back for nothing.
+pub fn remove_pack_file(root: String, id: String, n: i64) -> Result<Pack> {
+    let root = Path::new(&root);
+    Ok(pack_of(root, bundler::pack::remove(root, &id, n)?))
+}
+
+pub fn rename_pack(root: String, id: String, title: String) -> Result<Pack> {
+    let root = Path::new(&root);
+    Ok(pack_of(root, bundler::pack::rename(root, &id, &title)?))
+}
+
+/// Deletes the folder of a pack. Its bundle in the folder of bundles stays.
+pub fn delete_pack(root: String, id: String) -> Result<()> {
+    Ok(bundler::pack::delete(Path::new(&root), &id)?)
+}
+
+/// Does the files of a pack that are not done, with the data of builds in `data_dir` and the
+/// OpenRouter key `api_key`. An error of the stream says why it stopped; the next run goes on from
+/// there.
+pub fn run_pack(
+    root: String,
+    id: String,
+    content_db: String,
+    data_dir: String,
+    api_key: String,
+    cancel: &BuildCancel,
+    sink: StreamSink<BuildProgress>,
+) -> Result<()> {
+    let paths = bundler::pack::Paths {
+        content_db: content_db.into(),
+        data: bundler::data::ImportData(data_dir.into()),
+    };
+    let client = bundler::llm::Client::new(&api_key);
+    let result = bundler::pack::run(
+        Path::new(&root),
+        &id,
+        &paths,
+        client,
+        cancel.0.clone(),
+        &|p| {
+            let _ = sink.add(BuildProgress {
+                stage: p.stage.into(),
+                done: p.done,
+                total: p.total,
+                cost: p.cost,
+            });
+        },
+    );
+    if let Err(e) = result {
+        let _ = sink.add_error(anyhow::Error::from(e));
+    }
+    Ok(())
+}
+
+/// Builds the bundle of the files of a pack that are done, and gives how many sentences it has.
+pub fn build_pack(root: String, id: String, now: i64) -> Result<u32> {
+    Ok(bundler::pack::build(Path::new(&root), &id, now)?.1 as u32)
+}
+
+/// Puts the bundle of a pack in the folder `bundles`, or takes it out if the pack has no sentence,
+/// and gives its path. The bundle must be detached.
+pub fn install_pack(root: String, id: String, bundles: String) -> Result<String> {
+    let path = bundler::pack::install(Path::new(&root), &id, Path::new(&bundles))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// The Jimaku entries whose names match `query`.
+pub fn jimaku_search(key: String, query: String) -> Result<Vec<JimakuEntry>> {
+    Ok(convert(bundler::jimaku::Jimaku::new(&key).search(&query)?))
+}
+
+/// The files of a Jimaku entry that can hold subtitles the app reads (.srt, .ass, .ssa, .zip).
+pub fn jimaku_files(key: String, entry: i64) -> Result<Vec<JimakuFile>> {
+    let mut files = bundler::jimaku::Jimaku::new(&key).files(entry as u64)?;
+    files.retain(|f| {
+        bundler::jimaku::is_subtitle(&f.name) || f.name.to_lowercase().ends_with(".zip")
+    });
+    Ok(convert(files))
+}
+
+/// How far the download of a file of Jimaku has come.
+#[derive(Clone, Copy)]
+pub enum DownloadState {
+    Queued,
+    Active,
+    /// It waits for the rate limit of Jimaku.
+    Waiting,
+    Done,
+}
+
+/// How far the download of files of Jimaku has come.
+pub struct JimakuProgress {
+    /// The state of each file.
+    pub states: Vec<DownloadState>,
+    /// The bytes of the files so far.
+    pub done: i64,
+    /// The subtitle files, at the end.
+    pub files: Option<Vec<SubtitleFile>>,
+}
+
+/// Downloads files of a Jimaku entry, and gives their subtitle files at the end: each file itself,
+/// or those in a .zip.
+pub fn jimaku_download(
+    key: String,
+    entry: i64,
+    files: Vec<JimakuFile>,
+    cancel: &BuildCancel,
+    sink: StreamSink<JimakuProgress>,
+) -> Result<()> {
+    use bundler::jimaku::{Jimaku, Progress};
+
+    let files: Vec<bundler::jimaku::File> = files
+        .into_iter()
+        .map(|f| bundler::jimaku::File {
+            name: f.name,
+            url: f.url,
+            size: f.size as u64,
+        })
+        .collect();
+    let so_far = std::sync::Mutex::new(vec![(DownloadState::Queued, 0); files.len()]);
+    let tell = |so_far: &[(DownloadState, u64)], files| {
+        let _ = sink.add(JimakuProgress {
+            states: so_far.iter().map(|f| f.0).collect(),
+            done: so_far.iter().map(|f| f.1 as i64).sum(),
+            files,
+        });
+    };
+    let download = || -> std::result::Result<Vec<SubtitleFile>, bundler::Error> {
+        let bodies = Jimaku::new(&key).download(&files, &cancel.0, &|i, p| {
+            let mut so_far = so_far.lock().unwrap();
+            so_far[i] = match p {
+                Progress::Bytes(n) => (DownloadState::Active, n.min(files[i].size)),
+                Progress::Waiting => (DownloadState::Waiting, so_far[i].1),
+                Progress::Done => (DownloadState::Done, files[i].size),
+            };
+            tell(&so_far, None);
+        })?;
+        let mut out = Vec::new();
+        for (file, bytes) in files.iter().zip(bodies) {
+            for (name, text) in bundler::jimaku::subtitles(&file.name, &bytes)? {
+                out.push(SubtitleFile {
+                    name,
+                    text,
+                    jimaku_entry: Some(entry),
+                    jimaku_file: Some(file.name.clone()),
+                });
+            }
+        }
+        Ok(out)
+    };
+    match download() {
+        Ok(files) => tell(&so_far.lock().unwrap(), Some(files)),
+        Err(e) => {
+            let _ = sink.add_error(anyhow::Error::from(e));
+        }
+    }
+    Ok(())
+}
+
+impl From<bundler::jimaku::Entry> for JimakuEntry {
+    fn from(e: bundler::jimaku::Entry) -> Self {
+        JimakuEntry {
+            id: e.id as i64,
+            name: e.name,
+            japanese_name: e.japanese_name,
+            english_name: e.english_name,
+        }
+    }
+}
+
+impl From<bundler::jimaku::File> for JimakuFile {
+    fn from(f: bundler::jimaku::File) -> Self {
+        JimakuFile {
+            name: f.name,
+            url: f.url,
+            size: f.size as i64,
         }
     }
 }

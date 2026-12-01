@@ -24,6 +24,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_BuildCancelPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_DictionaryPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary;
 
@@ -35,6 +39,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  BuildCancel
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    dynamic raw,
+  );
+
+  @protected
   Dictionary
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     dynamic raw,
@@ -43,6 +53,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   UserStore
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    dynamic raw,
+  );
+
+  @protected
+  BuildCancel
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
     dynamic raw,
   );
 
@@ -59,6 +75,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BuildCancel
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    dynamic raw,
+  );
+
+  @protected
   Dictionary
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     dynamic raw,
@@ -67,6 +89,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   UserStore
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<BuildProgress> dco_decode_StreamSink_build_progress_Sse(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<DownloadProgress> dco_decode_StreamSink_download_progress_Sse(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<JimakuProgress> dco_decode_StreamSink_jimaku_progress_Sse(
     dynamic raw,
   );
 
@@ -110,6 +147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Word dco_decode_box_autoadd_word(dynamic raw);
 
   @protected
+  BuildProgress dco_decode_build_progress(dynamic raw);
+
+  @protected
   BundleInfo dco_decode_bundle_info(dynamic raw);
 
   @protected
@@ -146,6 +186,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeckStats dco_decode_deck_stats(dynamic raw);
 
   @protected
+  DownloadProgress dco_decode_download_progress(dynamic raw);
+
+  @protected
+  DownloadState dco_decode_download_state(dynamic raw);
+
+  @protected
   ExplainDays dco_decode_explain_days(dynamic raw);
 
   @protected
@@ -173,7 +219,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  InspectedFile dco_decode_inspected_file(dynamic raw);
+
+  @protected
   Intervals dco_decode_intervals(dynamic raw);
+
+  @protected
+  JimakuEntry dco_decode_jimaku_entry(dynamic raw);
+
+  @protected
+  JimakuFile dco_decode_jimaku_file(dynamic raw);
+
+  @protected
+  JimakuProgress dco_decode_jimaku_progress(dynamic raw);
 
   @protected
   Kanji dco_decode_kanji(dynamic raw);
@@ -206,6 +264,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DeckCard> dco_decode_list_deck_card(dynamic raw);
 
   @protected
+  List<DownloadState> dco_decode_list_download_state(dynamic raw);
+
+  @protected
   List<Form> dco_decode_list_form(dynamic raw);
 
   @protected
@@ -218,7 +279,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Gloss> dco_decode_list_gloss(dynamic raw);
 
   @protected
+  List<InspectedFile> dco_decode_list_inspected_file(dynamic raw);
+
+  @protected
+  List<JimakuEntry> dco_decode_list_jimaku_entry(dynamic raw);
+
+  @protected
+  List<JimakuFile> dco_decode_list_jimaku_file(dynamic raw);
+
+  @protected
   List<NameSpan> dco_decode_list_name_span(dynamic raw);
+
+  @protected
+  List<Pack> dco_decode_list_pack(dynamic raw);
+
+  @protected
+  List<PackFile> dco_decode_list_pack_file(dynamic raw);
 
   @protected
   Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
@@ -228,6 +304,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -246,6 +325,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SentenceWord> dco_decode_list_sentence_word(dynamic raw);
+
+  @protected
+  List<SubtitleFile> dco_decode_list_subtitle_file(dynamic raw);
 
   @protected
   List<Tag> dco_decode_list_tag(dynamic raw);
@@ -299,6 +381,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Word? dco_decode_opt_box_autoadd_word(dynamic raw);
 
   @protected
+  List<SubtitleFile>? dco_decode_opt_list_subtitle_file(dynamic raw);
+
+  @protected
+  Pack dco_decode_pack(dynamic raw);
+
+  @protected
+  PackFile dco_decode_pack_file(dynamic raw);
+
+  @protected
   QueueCounts dco_decode_queue_counts(dynamic raw);
 
   @protected
@@ -332,6 +423,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Settings dco_decode_settings(dynamic raw);
 
   @protected
+  SubtitleFile dco_decode_subtitle_file(dynamic raw);
+
+  @protected
   Tag dco_decode_tag(dynamic raw);
 
   @protected
@@ -362,6 +456,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
+  BuildCancel
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Dictionary
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     SseDeserializer deserializer,
@@ -370,6 +470,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   UserStore
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BuildCancel
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
     SseDeserializer deserializer,
   );
 
@@ -386,6 +492,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BuildCancel
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Dictionary
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     SseDeserializer deserializer,
@@ -394,6 +506,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   UserStore
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<BuildProgress> sse_decode_StreamSink_build_progress_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<DownloadProgress> sse_decode_StreamSink_download_progress_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<JimakuProgress> sse_decode_StreamSink_jimaku_progress_Sse(
     SseDeserializer deserializer,
   );
 
@@ -437,6 +564,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Word sse_decode_box_autoadd_word(SseDeserializer deserializer);
 
   @protected
+  BuildProgress sse_decode_build_progress(SseDeserializer deserializer);
+
+  @protected
   BundleInfo sse_decode_bundle_info(SseDeserializer deserializer);
 
   @protected
@@ -473,6 +603,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeckStats sse_decode_deck_stats(SseDeserializer deserializer);
 
   @protected
+  DownloadProgress sse_decode_download_progress(SseDeserializer deserializer);
+
+  @protected
+  DownloadState sse_decode_download_state(SseDeserializer deserializer);
+
+  @protected
   ExplainDays sse_decode_explain_days(SseDeserializer deserializer);
 
   @protected
@@ -500,7 +636,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  InspectedFile sse_decode_inspected_file(SseDeserializer deserializer);
+
+  @protected
   Intervals sse_decode_intervals(SseDeserializer deserializer);
+
+  @protected
+  JimakuEntry sse_decode_jimaku_entry(SseDeserializer deserializer);
+
+  @protected
+  JimakuFile sse_decode_jimaku_file(SseDeserializer deserializer);
+
+  @protected
+  JimakuProgress sse_decode_jimaku_progress(SseDeserializer deserializer);
 
   @protected
   Kanji sse_decode_kanji(SseDeserializer deserializer);
@@ -537,6 +685,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DeckCard> sse_decode_list_deck_card(SseDeserializer deserializer);
 
   @protected
+  List<DownloadState> sse_decode_list_download_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<Form> sse_decode_list_form(SseDeserializer deserializer);
 
   @protected
@@ -551,7 +704,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Gloss> sse_decode_list_gloss(SseDeserializer deserializer);
 
   @protected
+  List<InspectedFile> sse_decode_list_inspected_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<JimakuEntry> sse_decode_list_jimaku_entry(SseDeserializer deserializer);
+
+  @protected
+  List<JimakuFile> sse_decode_list_jimaku_file(SseDeserializer deserializer);
+
+  @protected
   List<NameSpan> sse_decode_list_name_span(SseDeserializer deserializer);
+
+  @protected
+  List<Pack> sse_decode_list_pack(SseDeserializer deserializer);
+
+  @protected
+  List<PackFile> sse_decode_list_pack_file(SseDeserializer deserializer);
 
   @protected
   Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
@@ -561,6 +731,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -579,6 +752,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SentenceWord> sse_decode_list_sentence_word(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SubtitleFile> sse_decode_list_subtitle_file(
     SseDeserializer deserializer,
   );
 
@@ -638,6 +816,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Word? sse_decode_opt_box_autoadd_word(SseDeserializer deserializer);
 
   @protected
+  List<SubtitleFile>? sse_decode_opt_list_subtitle_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Pack sse_decode_pack(SseDeserializer deserializer);
+
+  @protected
+  PackFile sse_decode_pack_file(SseDeserializer deserializer);
+
+  @protected
   QueueCounts sse_decode_queue_counts(SseDeserializer deserializer);
 
   @protected
@@ -669,6 +858,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Settings sse_decode_settings(SseDeserializer deserializer);
+
+  @protected
+  SubtitleFile sse_decode_subtitle_file(SseDeserializer deserializer);
 
   @protected
   Tag sse_decode_tag(SseDeserializer deserializer);
@@ -705,6 +897,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    BuildCancel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     Dictionary self,
     SseSerializer serializer,
@@ -714,6 +913,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
     UserStore self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    BuildCancel self,
     SseSerializer serializer,
   );
 
@@ -733,6 +939,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    BuildCancel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     Dictionary self,
     SseSerializer serializer,
@@ -742,6 +955,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUserStore(
     UserStore self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_build_progress_Sse(
+    RustStreamSink<BuildProgress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_download_progress_Sse(
+    RustStreamSink<DownloadProgress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_jimaku_progress_Sse(
+    RustStreamSink<JimakuProgress> self,
     SseSerializer serializer,
   );
 
@@ -794,6 +1025,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_word(Word self, SseSerializer serializer);
 
   @protected
+  void sse_encode_build_progress(BuildProgress self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bundle_info(BundleInfo self, SseSerializer serializer);
 
   @protected
@@ -833,6 +1067,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_deck_stats(DeckStats self, SseSerializer serializer);
 
   @protected
+  void sse_encode_download_progress(
+    DownloadProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_download_state(DownloadState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_explain_days(ExplainDays self, SseSerializer serializer);
 
   @protected
@@ -860,7 +1103,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_inspected_file(InspectedFile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_intervals(Intervals self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_jimaku_entry(JimakuEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_jimaku_file(JimakuFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_jimaku_progress(
+    JimakuProgress self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_kanji(Kanji self, SseSerializer serializer);
@@ -905,6 +1163,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_deck_card(List<DeckCard> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_download_state(
+    List<DownloadState> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_form(List<Form> self, SseSerializer serializer);
 
   @protected
@@ -923,7 +1187,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_gloss(List<Gloss> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_inspected_file(
+    List<InspectedFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_jimaku_entry(
+    List<JimakuEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_jimaku_file(
+    List<JimakuFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_name_span(List<NameSpan> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_pack(List<Pack> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_pack_file(List<PackFile> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_f_64_strict(
@@ -942,6 +1230,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint32List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -967,6 +1258,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_sentence_word(
     List<SentenceWord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_subtitle_file(
+    List<SubtitleFile> self,
     SseSerializer serializer,
   );
 
@@ -1046,6 +1343,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_word(Word? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_list_subtitle_file(
+    List<SubtitleFile>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pack(Pack self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pack_file(PackFile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_queue_counts(QueueCounts self, SseSerializer serializer);
 
   @protected
@@ -1079,6 +1388,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_settings(Settings self, SseSerializer serializer);
 
   @protected
+  void sse_encode_subtitle_file(SubtitleFile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_tag(Tag self, SseSerializer serializer);
 
   @protected
@@ -1110,6 +1422,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
 class RustLibWire implements BaseWire {
   RustLibWire.fromExternalLibrary(ExternalLibrary lib);
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+        ptr,
+      );
 
   void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
@@ -1150,6 +1478,16 @@ external RustLibWasmModule get wasmModule;
 @JS()
 @anonymous
 extension type RustLibWasmModule._(JSObject _) implements JSObject {
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBuildCancel(
+    int ptr,
+  );
+
   external void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDictionary(
     int ptr,

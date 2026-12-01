@@ -4,7 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'packs.dart';
 import 'rust/api.dart';
+
+export 'packs.dart' show ContentPack, ContentPacks;
 
 const _asset = 'assets/content.db';
 const _fileName = 'content.db';
@@ -35,7 +38,9 @@ Future<AppData> openAppData() async {
     contentPath: '${directory.path}/$_fileName',
   );
   final off = settings(user: user).bundlesOff.toSet();
+  await packs.load();
   if (off.isNotEmpty) await packs.apply(off);
+  packs.resume();
   return (dictionary: packs.dictionary, packs: packs, user: user);
 }
 
@@ -71,9 +76,16 @@ Future<ContentPacks> openBundledDictionary() async {
       await _copyAsset(asset, File('${bundles.path}/$name'));
     }
   }
+  final folders = (
+    packs: '${directory.path}/packs',
+    bundles: bundles.path,
+    contentDb: file.path,
+    data: '${directory.path}/build-data',
+  );
+  final shipped = assets.keys.toSet();
   final packs = <ContentPack>[];
   if (!await bundles.exists()) {
-    return ContentPacks(dictionary, packs);
+    return ContentPacks(dictionary, packs, folders: folders, shipped: shipped);
   }
   final files =
       bundles
@@ -88,7 +100,7 @@ Future<ContentPacks> openBundledDictionary() async {
       try {
         info = await attachBundle(dictionary: dictionary, path: bundle.path);
       } on Object catch (error) {
-        final asset = assets[bundle.path.split('/').last];
+        final asset = assets[fileName(bundle.path)];
         if (asset == null || !'$error'.contains('schema version')) rethrow;
         // A copy of an earlier version of the app: the asset replaces it.
         debugPrint('Replacing ${bundle.path}: $error');
@@ -104,36 +116,7 @@ Future<ContentPacks> openBundledDictionary() async {
       debugPrint('Cannot attach ${bundle.path}: $error');
     }
   }
-  return ContentPacks(dictionary, packs);
-}
-
-/// A sentence bundle in the folder of bundles, and its description.
-typedef ContentPack = ({String path, BundleInfo info});
-
-/// The sentence bundles in the folder of bundles, which the settings turn on and off.
-class ContentPacks {
-  ContentPacks(this.dictionary, this.all);
-
-  final Dictionary dictionary;
-
-  /// Each bundle that attached at launch, in the order of attachment.
-  final List<ContentPack> all;
-
-  /// Attaches the bundles of [all] whose ids are not in `off`, and detaches the others. The
-  /// bundles stay in the order of [all], which orders the sentences of a word.
-  Future<void> apply(Set<String> off) async {
-    for (final info in await bundles(dictionary: dictionary)) {
-      await detachBundle(dictionary: dictionary, id: info.id);
-    }
-    for (final pack in all) {
-      if (off.contains(pack.info.id)) continue;
-      try {
-        await attachBundle(dictionary: dictionary, path: pack.path);
-      } on Object catch (error) {
-        debugPrint('Cannot attach ${pack.path}: $error');
-      }
-    }
-  }
+  return ContentPacks(dictionary, packs, folders: folders, shipped: shipped);
 }
 
 /// Copies the asset `asset` to `file`, unless `file` exists.

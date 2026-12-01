@@ -99,9 +99,14 @@ app/
   lib/src/study_screen.dart   the decks, and the study session
   lib/src/heatmap.dart        the calendar heatmap of the reviews
   lib/src/deck_page.dart      the page of a deck, and the progress bar of a deck
-  lib/src/settings_screen.dart  the settings of studying, the content packs, and Explain
-  lib/src/explain.dart        Explain: the OpenRouter key in the secret store of the system, the
-                              models, the prompt, the request, and its log
+  lib/src/settings_screen.dart  the settings of studying, the content packs, the API keys, and
+                              Explain
+  lib/src/packs.dart          the content packs: the bundles, the packs that the app makes, and
+                              their builds
+  lib/src/pack_dialogs.dart   the list of content packs, a pack's dialog, and the one that makes a
+                              pack or adds files to it
+  lib/src/api_keys.dart       the keys of OpenRouter and Jimaku in the secret store of the system
+  lib/src/explain.dart        Explain: the models, the prompt, the request, and its log
   lib/src/usage_chart.dart    the chart of the requests of Explain of the last 30 days
   lib/src/search_screen.dart  the search screen, and the search session that its instances share
   lib/src/word_page.dart      the word page, and the header and tabs of each page
@@ -296,21 +301,58 @@ example 語 → 吾 → 口.
 
 The gear at the right of the bar of every screen opens the settings in a dialog at the centre, over
 the screen grayed out; a tap outside or Escape closes it. The gear never takes the focus, so a study session
-keeps its keys. The settings are small fields for the new cards of a day, the review limit, and the desired retention in percent. Below them, a switch
-for each content pack (each sentence bundle, by its title and version) turns its sentences on or
-off; the setting `bundles_off` keeps the ids of those that are off, and a launch attaches only the
-others. Last, Explain. The OpenRouter key: Add asks for it in a hidden field, and Remove forgets
-it. The key is kept in the secret store of the system (the Keychain on macOS and iOS, the Keystore
-on Android, DPAPI on Windows, libsecret on Linux), never in a file of the app. With a key, the
-settings also give:
+keeps its keys. The settings are small fields for the new cards of a day, the review limit, and the desired retention in percent. Below them, the
+content packs, the API keys, and Explain.
 
-- **Model** (`explain_model`, GPT-6.1 Sol by default): Change lists OpenRouter's models that give
-  text, with a search and their prices a million tokens of input and of output.
+**Content packs** are a list: each row has a pack's title, its number of files and sentences, and a
+switch that turns its sentences on or off (the setting `bundles_off` keeps the ids of those that
+are off). A pack that is building shows its stage and a progress bar instead, and one whose build
+failed shows why. There is no limit to the number of packs. The last row, New content pack, makes a pack:
+
+- **From Jimaku**: a search, an entry, and a choice of its files, with a filter, as an entry often
+  has several versions of each episode. A click with Shift chooses a range. Up
+  to 6 files download at a time. A bar has a segment for each file, which shows whether it has not
+  started, downloads, or is done, with the files and bytes so far below, and Cancel goes back to
+  the choice.
+- **From subtitle files**: a file picker for .srt, .ass, .ssa, or .zip.
+- **Open a content pack**: a sentence bundle (.db), which the app checks and copies to the folder
+  of bundles.
+
+Subtitle files from either place go to the same confirmation: the name of the pack, how many files,
+and what they should cost (`COST_PER_CAPTION`). It has no list, as the choice is made by then. A
+file with no Japanese captions and one that the pack already has are left out, and of the files of
+an episode, all but the one with the most captions. It says how many. A key that is missing is asked for when it is needed.
+
+A pack that the app makes opens to its subtitle files, with where on Jimaku each came from and how
+many sentences it came to. Files can be added and removed, and the pack renamed or deleted. Each
+file is a unit (`bundler::pack`): adding one costs only its own sentences, removing one costs
+nothing, and what it came to is kept, so it can come back for nothing. The ids of the other
+sentences do not change. The bundle is built again after each change and takes the place of the
+last one. A pack that came as a .db file shows its version, licence, and source, and can be
+deleted, unless it comes with the app.
+
+A build goes on while the dialogs are closed, and Stop stops it. One that the app quit in goes on at
+the next launch (the file `building` of its folder). A pack has 1 build at a time, also across a hot
+restart or two copies of the app (the file `lock`). A request that fails (no network,
+no credit, a key that is refused) stops it too, with the reason. Every answer is kept, so Build
+goes on from where it stopped. The first build downloads SudachiDict full (from its release on
+GitHub, whose hash the app checks), 131 MB, 315 MB unpacked, into `build-data`
+of the application support directory. The packs are in `packs` there, 1 folder each: the file list
+is not in the bundle, so a bundle that is given to someone else is as any other.
+
+**API keys**: OpenRouter, for Explain and for building packs, and Jimaku. Add asks for a key in a
+hidden field, and Remove forgets it. A key is kept in the secret store of the system (the Keychain
+on macOS and iOS, the Keystore on Android, DPAPI on Windows, libsecret on Linux), never in a file
+of the app.
+
+**Explain**, with an OpenRouter key:
+
+- **Model** (`explain_model`, GPT-6.1 Sol by default): a list of OpenRouter's models that give text,
+  with a search and their prices a million tokens of input and of output.
 - **Reasoning** (`explain_reasoning`): the model's default, or an effort from None to Extra high,
   for a model that takes one.
-- **Usage**: the balance of the account (`/credits`), or what is left of the key's own limit
-  (`/key`), if that is less, and a bar chart of the last 30
-  days of Explain, from its log: a bar a day of its requests or of what they cost (a toggle
+- **OpenRouter credit**: the balance of the account (`/credits`), or what is left of the key's own
+  limit (`/key`), if that is less. Under it, a bar chart of the last 30 days of Explain, from its log: a bar a day of its requests or of what they cost (a toggle
   chooses), with the totals above and each day's figures in a bar's tooltip. Every response of
   OpenRouter goes in the log (`explain_request` in `user.db`: the time, the model, the cost, and
   the tokens), an empty answer too, as OpenRouter charges for it. Days start at the rollover hour,

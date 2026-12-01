@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'api_keys.dart';
 import 'dictionary.dart';
-import 'rust/api.dart';
 import 'explain.dart';
+import 'pack_dialogs.dart';
+import 'rust/api.dart';
 import 'study_screen.dart' show studyNow;
 import 'usage_chart.dart';
 
@@ -48,10 +50,9 @@ class _SettingsButtonState extends State<SettingsButton> {
   );
 }
 
-/// The settings of studying: the new cards of a day, the review limit, and the
-/// retention that the schedule aims for; the content packs that give sentences; and Explain: the
-/// OpenRouter key, the model, its reasoning, and what the key spent. A
-/// change applies at once. It sizes to its content, and scrolls in a smaller space.
+/// The settings of studying: the new cards of a day, the review limit, and the retention that the
+/// schedule aims for; the content packs that give sentences; the keys of OpenRouter and Jimaku; and
+/// Explain: the model, its reasoning, and what the key spent. A change applies at once. It sizes to its content, and scrolls in a smaller space.
 class SettingsPanel extends StatefulWidget {
   const SettingsPanel({super.key});
 
@@ -64,14 +65,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
   late Settings _settings = settings(user: _user);
   late final ContentPacks? _packs = DictionaryScope.packsOf(context);
 
-  /// Whether a content pack is attaching or detaching, so its switches wait.
-  bool _switching = false;
-
-  /// Whether the secret store has an OpenRouter key, once it is read.
-  bool? _hasKey;
-
-  /// Why the secret store cannot be read or written, if it cannot.
-  Object? _keyError;
+  /// Whether there is an OpenRouter key.
+  bool _hasKey = false;
 
   /// The models of OpenRouter, once they are fetched, and why they cannot be, if they cannot.
   List<OpenRouterModel>? _models;
@@ -84,23 +79,18 @@ class _SettingsPanelState extends State<SettingsPanel> {
   double? _credit;
   Object? _creditError;
 
-  @override
-  void initState() {
-    super.initState();
-    _readKey();
-  }
-
-  Future<void> _readKey() async {
-    try {
-      final key = await readOpenRouterKey();
-      if (mounted) setState(() => _hasKey = key != null);
-      if (key != null) {
-        _fetchModels();
-        _fetchUsage();
-        _fetchCredit();
+  void _onKey(bool hasKey) {
+    setState(() {
+      _hasKey = hasKey;
+      if (!hasKey) {
+        _models = null;
+        _credit = null;
       }
-    } on Object catch (error) {
-      if (mounted) setState(() => _keyError = error);
+    });
+    if (hasKey) {
+      _fetchModels();
+      _fetchUsage();
+      _fetchCredit();
     }
   }
 
@@ -154,58 +144,22 @@ class _SettingsPanelState extends State<SettingsPanel> {
     if (id != null) await _set('explain_model', id);
   }
 
-  Future<void> _writeKey(String key) async {
-    try {
-      await writeOpenRouterKey(key);
-    } on Object catch (error) {
-      if (mounted) setState(() => _keyError = error);
-      return;
-    }
-    await _readKey();
-  }
-
-  Future<void> _addKey() async {
-    final key = await showDialog<String>(
-      context: context,
-      builder: (context) => const _KeyDialog(),
-    );
-    if (key == null || key.isEmpty) return;
-    await _writeKey(key);
-  }
-
-  Future<void> _removeKey() async {
-    await _writeKey('');
-    if (mounted) {
-      setState(() {
-        _models = null;
-        _credit = null;
-      });
-    }
-  }
-
   Future<void> _set(String key, String value) async {
     await setSetting(user: _user, key: key, value: value);
     if (mounted) setState(() => _settings = settings(user: _user));
   }
 
   Future<void> _turn(String id, bool on) async {
-    final packs = _packs;
-    if (packs == null) return;
     final off = {..._settings.bundlesOff};
     on ? off.remove(id) : off.add(id);
-    setState(() => _switching = true);
-    try {
-      await packs.apply(off);
-      await _set('bundles_off', off.join(' '));
-    } finally {
-      if (mounted) setState(() => _switching = false);
-    }
+    await _set('bundles_off', off.join(' '));
+    await _packs?.apply(off);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final packs = _packs?.all ?? const <ContentPack>[];
+    final packs = _packs;
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -227,16 +181,12 @@ class _SettingsPanelState extends State<SettingsPanel> {
         ),
         _NumberSetting(
           title: 'Review limit',
-          subtitle:
-              'Stop adding new cards when more reviews than this are due.',
+          subtitle: 'No new cards while more reviews than this are due.',
           value: _settings.reviewLimit,
           onChanged: (value) => _set('review_limit', '$value'),
         ),
         _NumberSetting(
           title: 'Desired retention',
-          subtitle:
-              'How likely you are to remember a card when it’s due (70–99%). '
-              'Higher means more reviews.',
           suffix: '%',
           value: (_settings.desiredRetention * 100).round(),
           min: 70,
@@ -244,105 +194,131 @@ class _SettingsPanelState extends State<SettingsPanel> {
           onChanged: (value) =>
               _set('desired_retention', (value / 100).toStringAsFixed(2)),
         ),
-        if (packs.isNotEmpty) ...[
+        if (packs != null) ...[
           const Divider(),
-          ListTile(
-            title: Text('Content packs', style: theme.textTheme.titleSmall),
-            subtitle: Text('Where example sentences come from.', style: muted),
-          ),
-          for (final pack in packs)
-            SwitchListTile(
-              value: !_settings.bundlesOff.contains(pack.info.id),
-              onChanged: _switching ? null : (on) => _turn(pack.info.id, on),
-              title: Text(pack.info.title),
-              subtitle: Text(pack.info.version, style: muted),
-            ),
+          const _Section('Content packs'),
+          PackList(packs: packs, onTurn: _turn),
         ],
         const Divider(),
-        ListTile(
-          title: Text('Explain', style: theme.textTheme.titleSmall),
-          subtitle: Text(
-            'Ask an AI model about the word on a study card, using your OpenRouter '
-            'account.',
-            style: muted,
-          ),
-        ),
-        ListTile(
-          title: const Text('OpenRouter key'),
-          subtitle: Text(
-            _keyError == null
-                ? 'Stored securely on this device.'
-                : 'Couldn’t access secure storage: $_keyError',
-            style: _keyError == null
-                ? muted
-                : muted?.copyWith(color: theme.colorScheme.error),
-          ),
-          trailing: switch (_hasKey) {
-            null => null,
-            true => TextButton(
-              onPressed: _removeKey,
-              child: const Text('Remove'),
-            ),
-            false => TextButton(onPressed: _addKey, child: const Text('Add')),
-          },
-        ),
-        if (_hasKey ?? false) ...[
+        const _Section('API keys'),
+        ApiKeyTile(apiKey: ApiKey.openRouter, onChanged: _onKey),
+        const ApiKeyTile(apiKey: ApiKey.jimaku),
+        if (_hasKey) ...[
+          const Divider(),
+          const _Section('Explain'),
           ListTile(
             title: const Text('Model'),
-            subtitle: Text(switch ((model, _modelsError)) {
-              (final model?, _) => '${model.name} · ${_prices(model)}',
-              (null, final error?) => 'Couldn’t load models: $error',
-              (null, null) when _models != null =>
-                '${_settings.explainModel} is no longer available.',
-              _ => _settings.explainModel,
-            }, style: muted),
-            trailing: TextButton(
-              onPressed: _models == null ? null : _chooseModel,
-              child: const Text('Change'),
+            subtitle: switch (_modelsError) {
+              final error? => Text(
+                'Couldn’t load models: $error',
+                style: muted,
+              ),
+              null when _models != null && model == null => Text(
+                'No longer available.',
+                style: muted,
+              ),
+              _ => null,
+            },
+            trailing: _Choice(
+              // The id is no name, so it waits for the models.
+              model?.name ??
+                  (_models == null && _modelsError == null
+                      ? ''
+                      : _settings.explainModel),
+              onTap: _models == null ? null : _chooseModel,
             ),
           ),
           ListTile(
             title: const Text('Reasoning'),
-            subtitle: Text(
-              model != null && !model.reasoning
-                  ? 'Not supported by this model.'
-                  : 'Higher levels give better answers but cost more.',
-              style: muted,
-            ),
-            trailing: DropdownButton<String>(
-              value: _settings.explainReasoning ?? '',
-              onChanged: model != null && !model.reasoning
-                  ? null
-                  : (effort) => _set('explain_reasoning', effort ?? ''),
-              items: [
-                for (final (value, label) in _efforts)
-                  DropdownMenuItem(value: value, child: Text(label)),
-              ],
+            subtitle: model != null && !model.reasoning
+                ? Text('Not supported by this model.', style: muted)
+                : null,
+            trailing: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _settings.explainReasoning ?? '',
+                alignment: AlignmentDirectional.centerEnd,
+                style: theme.textTheme.bodyLarge,
+                focusColor: Colors.transparent,
+                onChanged: model != null && !model.reasoning
+                    ? null
+                    : (effort) => _set('explain_reasoning', effort ?? ''),
+                items: [
+                  for (final (value, label) in _efforts)
+                    DropdownMenuItem(value: value, child: Text(label)),
+                ],
+              ),
             ),
           ),
           ListTile(
-            title: const Text('Usage'),
-            subtitle: Text(switch ((_credit, _creditError)) {
-              (final left?, _) => '${formatCost(left)} credit remaining',
-              (null, final error?) => 'Couldn’t load the credit: $error',
-              _ => 'Loading…',
-            }, style: muted),
-            trailing: IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
-              onPressed: () {
-                _fetchUsage();
-                _fetchCredit();
-              },
-            ),
+            title: const Text('OpenRouter credit'),
+            subtitle: switch (_creditError) {
+              final error? => Text('Couldn’t load it: $error', style: muted),
+              null => null,
+            },
+            trailing: switch (_credit) {
+              final credit? => Text(
+                '\$${credit.toStringAsFixed(2)}',
+                style: theme.textTheme.bodyLarge,
+              ),
+              null => null,
+            },
           ),
           if (_days case final days?)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 0, 24, 8),
               child: UsageChart(days: days),
             ),
         ],
       ],
+    );
+  }
+}
+
+/// The title of a section of the settings.
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+  );
+}
+
+/// A value that a tap changes, as a dropdown button shows one.
+class _Choice extends StatelessWidget {
+  const _Choice(this.value, {this.onTap});
+
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 300),
+            child: Text(
+              value,
+              style: theme.textTheme.bodyLarge,
+              softWrap: false,
+              overflow: TextOverflow.fade,
+            ),
+          ),
+          Icon(
+            Icons.arrow_drop_down,
+            color: onTap == null
+                ? theme.disabledColor
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -437,51 +413,6 @@ class _NumberSettingState extends State<_NumberSetting> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Asks for an OpenRouter key, in a field that hides it. Gives the key, or nothing on Cancel.
-class _KeyDialog extends StatefulWidget {
-  const _KeyDialog();
-
-  @override
-  State<_KeyDialog> createState() => _KeyDialogState();
-}
-
-class _KeyDialogState extends State<_KeyDialog> {
-  final TextEditingController _text = TextEditingController();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    void save() => Navigator.of(context).pop(_text.text.trim());
-    return AlertDialog(
-      title: const Text('OpenRouter key'),
-      content: SizedBox(
-        width: 400,
-        child: TextField(
-          controller: _text,
-          autofocus: true,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          onSubmitted: (_) => save(),
-          decoration: const InputDecoration(hintText: 'sk-or-…'),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        TextButton(onPressed: save, child: const Text('Save')),
-      ],
     );
   }
 }
