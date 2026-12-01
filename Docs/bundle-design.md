@@ -56,23 +56,22 @@ the word before it is left out.
 `crates/ingest/fetch-tatoeba.sh` downloads 5 exports of Tatoeba into
 `sources/tatoeba-YYYY-MM-DD/`, named by the date of the export: the Japanese sentences, their
 furigana, the Japanese index, the links from Japanese to English, and the English sentences. The
-binary `tatoeba` of the ingest crate builds the bundle:
-
-```
-cd crates/ingest
-./fetch-tatoeba.sh
-cargo run --release --bin tatoeba -- --content out/content.db \
-  --tatoeba sources/tatoeba-YYYY-MM-DD --out out
-```
-
-It writes `out/tatoeba.db` and `out/tatoeba-report.txt`. Copy `tatoeba.db` to
-`app/assets/bundles/`.
+bundler builds the bundle, with the commands of `crates/bundler/README.md`. Copy the `bundle.db` of
+its work folder to `app/assets/bundles/tatoeba.db`.
 
 The bundle holds the sentences of the Japanese index of Tatoeba, which comes from the Tanaka
-Corpus. Each line of the index lists the words of a sentence as `headword(reading)[sense]{form}~`:
-the reading or an entry id (`#2028930`) only where the headword alone is not enough, the sense
-number, the form in the sentence, and `~` for a good example. `tatoeba` finds the entry of each
-word in `content.db`:
+Corpus, that have at least 1 English translation: a sentence with no English is no example for a
+learner. The bundler keeps the furigana that a person wrote, and 2 models read the other sentences,
+checked against JMdict and SudachiDict; the automatic furigana of Tatoeba have errors, such as せい
+for 生 in 生の魚, and do not count. The reading of a sentence picks its words, and each word its entry.
+No link has a sense. A literal English translation by a model comes first, before those of Tatoeba.
+
+An entry that no sentence links this way takes the links of the index, which people wrote. These are
+mostly words that Sudachi's dictionary cannot make 1 word, such as では and ために. The bundler reads
+the index itself (`jpdag::tatoeba_index`). Each line of the index lists the words of a sentence as
+`headword(reading)[sense]{form}~`: the reading or an entry id (`#2028930`) only where the headword
+alone is not enough, the sense number, the form in the sentence, and `~` for a good example. The
+entry of each word in `content.db` is:
 
 1. An entry id names its entry.
 2. A kana headword names the entries with that reading and no written form, if there are any; a
@@ -84,31 +83,28 @@ word in `content.db`:
    the better of its word rank and the rank of that reading in kana: の is the particle, which is
    rank 1 in kana, not 野.
 
-A word with no entry, or with entries that the rules cannot tell apart, has no row. A sense number
-past the last sense of the entry is dropped.
+A word with no entry, or with entries that the rules cannot tell apart, has no link. A link that
+partly overlaps a word of the bundler, or overlaps a name, is left out.
 
 The characters of a word are where its form is in the sentence, from the end of the word before.
 A form can hold the words after the word: 27,510 forms of the index do, as 私{私の}, 有名{有名な},
 and 勉強{勉強する}. A form that starts with its headword (or its reading) and goes on ends with the
 word if the headword ends in a character that is not kana, since such a word does not inflect, or
 if what follows is の. A headword in kana keeps its whole form otherwise, since the rest can be its
-inflection: だ{だった} is だ in the past. The bundle keeps the sentences with at least 1 word
-and at least 1 English translation: a sentence with no English is no example for a learner.
+inflection: だ{だった} is だ in the past.
 
-The build of the export of 2026-10-17 has 146,974 sentences and 1,150,184 links to words: 99.5%
-of the words of the index. It leaves out 1,425 sentences with no English translation: Tatoeba has
-none for them, in English or in any other language. Rule 4 decides 6.1% of the links, most of
-them common particles; `tatoeba-report.txt` gives the counts. Every sentence has furigana, and a
-person wrote 26% of them; Tatoeba makes the others automatically, and
-they have errors, such as せい for 生 in 生の魚.
+The build of the export of 2026-10-17 has 147,182 sentences and 1,493,939 links to words, 80,886 of
+them from the index. It leaves out 1,425 sentences with no English translation: Tatoeba has none for
+them, in English or in any other language. A person read 26% of the sentences.
 
-Nothing checks that the index is right: the bundle trusts its people. The index uses the senses
-and entries of JMdict as they were when people indexed each sentence.
+Nothing checks that the index is right: the bundle trusts its people. The index uses the entries of
+JMdict as they were when people indexed each sentence.
 
 The bundle is CC BY 2.0 FR, as Tatoeba is. Each sentence keeps its owner on Tatoeba, but the app
 does not show it: an owner is often not the author, since people adopt the sentences of the Tanaka
-Corpus, which have none, and 3 owners hold 72% of the sentences that have one. The app shows the id
-of each sentence, and the attribution of the bundle credits Tatoeba and the Tanaka Corpus.
+Corpus, which have none, and 3 owners hold 72% of the sentences that have one. The app shows the title
+of the bundle and the id of each sentence, and the attribution of the bundle credits Tatoeba, the
+Tanaka Corpus, and the models.
 
 ## 4. In the app
 

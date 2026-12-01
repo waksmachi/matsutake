@@ -4,6 +4,7 @@ pub mod dictionary;
 pub mod kana;
 pub mod normalize;
 pub mod schema;
+pub mod tatoeba_index;
 pub mod user;
 
 pub use dictionary::Dictionary;

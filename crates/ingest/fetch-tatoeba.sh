@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the Tatoeba exports that the tatoeba binary reads into sources/tatoeba-YYYY-MM-DD/,
+# Downloads the Tatoeba exports that ingest and the bundler read into sources/tatoeba-YYYY-MM-DD/,
 # and decompresses them. Tatoeba exports its data each week. The date of the export of the
 # Japanese sentences names the folder, and is the version of the bundle.
 set -euo pipefail

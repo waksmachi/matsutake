@@ -15,7 +15,6 @@ mod kanjidic;
 mod kanjivg;
 mod mutants;
 mod source;
-mod tatoeba_index;
 mod tatoeba_readings;
 mod words;
 

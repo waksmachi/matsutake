@@ -3,13 +3,15 @@
 //! left out: they read 日本 as にっぽん and 一人 as いちにん far more often than people do.
 
 use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use jpdag::dictionary::furigana_parts;
 use jpdag::kana::to_hiragana;
+use jpdag::tatoeba_index::{Entries, parse_word};
 
-use crate::tatoeba_index::{Entries, author, lines, parse_word};
 use crate::words::EntryRows;
 
 /// How many times the checked furigana read each reading, by reading id, and what the build
@@ -146,7 +148,7 @@ pub fn read(dir: &Path, entries: &EntryRows, index: &Entries) -> Result<TatoebaR
             let Some(word) = parse_word(raw) else {
                 continue;
             };
-            let Some((word_id, _)) = index.resolve(&word) else {
+            let Some(word_id) = index.resolve(&word) else {
                 continue;
             };
             let Some((start, end)) = word.find_in(text, cursor) else {
@@ -166,6 +168,21 @@ pub fn read(dir: &Path, entries: &EntryRows, index: &Entries) -> Result<TatoebaR
         Ok(())
     })?;
     Ok(result)
+}
+
+/// Reads the lines of a TSV file of Tatoeba, and gives the fields of each.
+fn lines(path: &Path, mut each: impl FnMut(Vec<&str>) -> Result<()>) -> Result<()> {
+    let file = fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    for (number, line) in BufReader::new(file).lines().enumerate() {
+        let line = line.with_context(|| format!("line {} of {}", number + 1, path.display()))?;
+        each(line.split('\t').collect())
+            .with_context(|| format!("line {} of {}", number + 1, path.display()))?;
+    }
+    Ok(())
+}
+
+fn author(name: &str) -> Option<String> {
+    (!name.is_empty() && name != "\\N").then(|| name.to_owned())
 }
 
 /// The parts of a sentence with furigana, each as (start, end, kana) in characters. A part with
@@ -242,8 +259,6 @@ fn match_reading(readings: &[(u32, &str)], surface: &str, read: &str) -> Option<
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use super::*;
     use crate::words::{ReadingRow, WrittenFormRow};
 

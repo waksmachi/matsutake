@@ -1,7 +1,7 @@
 # text, dictionary form, part of speech, subcategory, JMdict entry, links to it, share of the
 # links, words of the parse (linked or not), the other entries chosen as entry:links: the entries
 # that the Japanese index of Tatoeba (Tanaka Corpus) gives the words of Sudachi's parse, from
-# the old bundle of the ingest crate (export 2026-10-17); make_word_table.py
+# the links of the index (export 2026-10-17)
 は	は	助詞	係助詞	2028920	104879	1.00	115118	1012480:3
 に	に	助詞	格助詞	2028990	40189	1.00	63126	1009610:1,1461140:1,2028930:1,2215430:1
 を	を	助詞	格助詞	2029010	57378	1.00	63018	

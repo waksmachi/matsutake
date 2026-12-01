@@ -1,2 +1,0 @@
-SudachiPy==0.7.0
-sudachidict-full==20261015

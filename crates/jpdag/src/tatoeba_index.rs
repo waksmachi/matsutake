@@ -1,14 +1,13 @@
-//! The Japanese index of Tatoeba: its words, and the JMdict entries that they name. The `tatoeba`
-//! binary links the sentences of its bundle to their words with it, and stage 11 of `ingest`
-//! counts the readings of the words in the furigana that people checked.
+//! The Japanese index of Tatoeba: its words, and the JMdict entries that they name. The bundler
+//! links the words that it cannot find itself with it, and stage 11 of `ingest` counts the readings
+//! of the words in the furigana that people checked.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::io::{BufRead, BufReader};
-use std::path::Path;
 
-use anyhow::{Context, Result};
-use jpdag::kana::{is_kana, to_hiragana};
+use rusqlite::Connection;
+
+use crate::dictionary::word_rank;
+use crate::kana::{is_kana, to_hiragana};
 
 /// A word of a line of the index: `headword(reading)[sense]{form}~`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,30 +73,54 @@ pub struct Entries {
     pub kana_rank: HashMap<(u32, String), i64>,
 }
 
-/// How a word of the index found its entry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Rule {
-    /// The index gives the entry id, or the headword names 1 entry.
-    Direct,
-    /// Of the entries, 1 has the headword as its first written form, or as its first reading.
-    FirstForm,
-    /// Of the entries, 1 is the most frequent.
-    MostFrequent,
-}
-
 impl Entries {
-    /// The entry of a word of the index, with the rule that found it, or `None` when no entry or
-    /// several entries fit.
+    /// The entries of the `content.db` of `conn`.
+    pub fn load(conn: &Connection) -> rusqlite::Result<Entries> {
+        let mut entries = Entries::default();
+        let mut forms = conn.prepare("SELECT word_id, text FROM written_form ORDER BY position")?;
+        for row in forms.query_map([], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?)))? {
+            let (id, text) = row?;
+            entries.by_form.entry(text.clone()).or_default().push(id);
+            entries.forms.entry(id).or_default().push(text);
+        }
+        let mut readings = conn.prepare("SELECT word_id, text FROM reading ORDER BY position")?;
+        for row in readings.query_map([], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?)))? {
+            let (id, text) = row?;
+            entries.by_reading.entry(text.clone()).or_default().push(id);
+            entries.readings.entry(id).or_default().push(text);
+        }
+        let mut words = conn.prepare(&format!("SELECT id, {} FROM word", word_rank("word.id")))?;
+        for row in words.query_map([], |r| {
+            Ok((r.get::<_, u32>(0)?, r.get::<_, Option<i64>>(1)?))
+        })? {
+            let (id, rank) = row?;
+            entries.ids.insert(id);
+            if let Some(rank) = rank {
+                entries.rank.insert(id, rank);
+            }
+        }
+        let mut kana = conn.prepare(
+            "SELECT r.word_id, r.text, f.rank FROM reading r
+             JOIN reading_frequency f ON f.reading_id = r.id",
+        )?;
+        for row in kana.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))? {
+            let (reading, rank) = row?;
+            entries.kana_rank.insert(reading, rank);
+        }
+        Ok(entries)
+    }
+
+    /// The entry of a word of the index, or `None` when no entry or several entries fit.
     ///
     /// The index names a word by its headword, with a reading or an entry id when the headword
     /// alone is not enough. A kana headword names a word that JMdict writes in kana, if there is
     /// one: は is the particle, not 葉. When several entries fit, the one whose first written form
     /// (or first reading, for a word in kana) is the headword wins, and then the most frequent.
-    pub fn resolve(&self, word: &IndexWord) -> Option<(u32, Rule)> {
+    pub fn resolve(&self, word: &IndexWord) -> Option<u32> {
         let head = &word.headword;
         if let Some(id) = word.reading.as_deref().and_then(|r| r.strip_prefix('#')) {
             let id: u32 = id.parse().ok()?;
-            return self.ids.contains(&id).then_some((id, Rule::Direct));
+            return self.ids.contains(&id).then_some(id);
         }
         let kana_head = head.chars().all(is_kana);
         let mut candidates: Vec<u32> = if kana_head && !self.by_form.contains_key(head) {
@@ -123,7 +146,7 @@ impl Entries {
         }
         match candidates.len() {
             0 => return None,
-            1 => return Some((candidates[0], Rule::Direct)),
+            1 => return Some(candidates[0]),
             _ => {}
         }
         let mut first: Vec<u32> = candidates
@@ -150,7 +173,7 @@ impl Entries {
             }
         }
         if first.len() == 1 {
-            return Some((first[0], Rule::FirstForm));
+            return Some(first[0]);
         }
         let pool = if first.is_empty() {
             &candidates
@@ -171,8 +194,7 @@ impl Entries {
         };
         let mut ranked = pool.clone();
         ranked.sort_by_key(key);
-        (key(&ranked[0]) < key(&ranked[1]) && key(&ranked[0]) != i64::MAX)
-            .then_some((ranked[0], Rule::MostFrequent))
+        (key(&ranked[0]) < key(&ranked[1]) && key(&ranked[0]) != i64::MAX).then_some(ranked[0])
     }
 
     /// Whether the entry `id` has a reading that is `hiragana` in hiragana.
@@ -226,21 +248,6 @@ pub fn find(text: &str, form: &str, from: usize) -> Option<(usize, usize)> {
         .chain(0..from.min(last + 1))
         .find(|&start| at(start))
         .map(|start| (start, start + form.len()))
-}
-
-/// Reads the lines of a TSV file of Tatoeba, and gives the fields of each.
-pub fn lines(path: &Path, mut each: impl FnMut(Vec<&str>) -> Result<()>) -> Result<()> {
-    let file = fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
-    for (number, line) in BufReader::new(file).lines().enumerate() {
-        let line = line.with_context(|| format!("line {} of {}", number + 1, path.display()))?;
-        each(line.split('\t').collect())
-            .with_context(|| format!("line {} of {}", number + 1, path.display()))?;
-    }
-    Ok(())
-}
-
-pub fn author(name: &str) -> Option<String> {
-    (!name.is_empty() && name != "\\N").then(|| name.to_owned())
 }
 
 #[cfg(test)]
@@ -318,27 +325,27 @@ mod tests {
         e
     }
 
-    fn resolve(e: &Entries, word: &str) -> Option<(u32, Rule)> {
+    fn resolve(e: &Entries, word: &str) -> Option<u32> {
         e.resolve(&parse_word(word).unwrap())
     }
 
     #[test]
     fn a_kana_headword_names_a_word_in_kana() {
-        assert_eq!(resolve(&entries(), "は"), Some((1, Rule::Direct)));
+        assert_eq!(resolve(&entries(), "は"), Some(1));
     }
 
     #[test]
     fn a_kana_headword_can_use_its_rank_in_kana() {
         // の is the particle, rank 1 in kana, though 野 has the better word rank.
-        assert_eq!(resolve(&entries(), "の"), Some((3, Rule::MostFrequent)));
+        assert_eq!(resolve(&entries(), "の"), Some(3));
     }
 
     #[test]
     fn a_reading_or_an_id_picks_the_entry() {
         let e = entries();
-        assert_eq!(resolve(&e, "為る(する)"), Some((5, Rule::Direct)));
-        assert_eq!(resolve(&e, "為る(なる)"), Some((6, Rule::Direct)));
-        assert_eq!(resolve(&e, "が(#2)"), Some((2, Rule::Direct)));
+        assert_eq!(resolve(&e, "為る(する)"), Some(5));
+        assert_eq!(resolve(&e, "為る(なる)"), Some(6));
+        assert_eq!(resolve(&e, "が(#2)"), Some(2));
         assert_eq!(resolve(&e, "が(#99)"), None);
     }
 }

@@ -957,7 +957,7 @@ readings, and gives each reading of a form the rank of the form: 一人 is 619 a
 いちにん. The furigana of Tatoeba say how each word is read: MeCab made them, and people corrected
 108,266 of the 249,037 sentences. Only the corrected ones count, because the automatic ones read
 日本 as にっぽん 951 times and as にほん 175 times. The code that reads the index is in
-`src/tatoeba_index.rs`, which the `tatoeba` binary shares.
+`crates/jpdag/src/tatoeba_index.rs`, which the bundler shares.
 
 1. Read the furigana of `jpn_transcriptions.tsv` that have a user, so a person checked them, and
    that spell their sentence.
