@@ -1,19 +1,19 @@
-//! Sentence bundles: databases of example sentences that the dictionary attaches to `content.db`,
-//! as `Docs/bundle-design.md` gives them. Each bundle keeps its own tables in its own schema, so a
-//! query runs once in each bundle, and the results merge.
+//! Sentence bundles: databases of example sentences beside `content.db`, as `Docs/bundle-design.md`
+//! gives them. Each bundle has a connection of its own, so there is no limit to their number, as
+//! `ATTACH` has; a query runs once in each bundle, and the results merge.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use rusqlite::{Connection, ErrorCode};
 use serde::Deserialize;
 
-use super::{Dictionary, Error, FuriganaPart, WordSummary, sql_count, word_rank};
+use super::{
+    Dictionary, Error, FuriganaPart, WordSummary, open_read_only, row, rows, sql_count, word_rank,
+};
 use crate::kana::is_kana;
 use crate::schema::{BUNDLE_APPLICATION_ID, BUNDLE_SCHEMA_VERSION};
-
-/// The most bundles that a dictionary attaches. SQLite attaches 10 databases at most.
-pub const MAX_BUNDLES: usize = 10;
 
 /// How many times the cost of the card's own word the unseen words of a sentence can cost, for
 /// [`Dictionary::card_sentence`] to choose it.
@@ -59,10 +59,9 @@ pub enum BundleRole {
     Supplementary,
 }
 
-/// A bundle that the dictionary attached, and the name of its schema.
-#[derive(Debug, Clone)]
+/// A bundle that the dictionary attached, and its connection.
 pub(super) struct Attached {
-    schema: String,
+    pub(super) conn: Connection,
     info: BundleInfo,
 }
 
@@ -213,69 +212,56 @@ pub fn furigana_parts(furigana: &str) -> Option<Vec<FuriganaPart>> {
     Some(parts)
 }
 
+/// The `bundle` row of the bundle of `conn`, after the checks of its kind and version.
+fn bundle_info(conn: &Connection, path: &Path) -> Result<BundleInfo, Error> {
+    let not_a_bundle = || Error::NotABundle(path.display().to_string());
+    let pragma = |name: &str| -> Result<i32, Error> {
+        match conn.pragma_query_value(None, name, |row| row.get(0)) {
+            Err(e) if e.sqlite_error_code() == Some(ErrorCode::NotADatabase) => Err(not_a_bundle()),
+            value => Ok(value?),
+        }
+    };
+    if pragma("application_id")? != BUNDLE_APPLICATION_ID {
+        return Err(not_a_bundle());
+    }
+    let found = pragma("user_version")?;
+    if found != BUNDLE_SCHEMA_VERSION {
+        return Err(Error::BundleSchemaVersion {
+            found,
+            expected: BUNDLE_SCHEMA_VERSION,
+        });
+    }
+    let infos: Vec<BundleInfo> = rows(
+        conn,
+        "SELECT id, title, version, licence, attribution, url, sentence_url, role
+         FROM bundle LIMIT 2",
+        [],
+    )?;
+    let [info] = <[BundleInfo; 1]>::try_from(infos).map_err(|_| not_a_bundle())?;
+    Ok(info)
+}
+
 impl Dictionary {
     /// Attaches the sentence bundle at `path`, read-only, and gives its `bundle` row. A file that
     /// is not a bundle, a bundle of another schema version, or a second bundle with the same id
     /// gives an error, and stays detached.
     pub fn attach_bundle(&mut self, path: &Path) -> Result<BundleInfo, Error> {
-        if self.bundles.len() >= MAX_BUNDLES {
-            return Err(Error::TooManyBundles(MAX_BUNDLES));
-        }
-        let Some(file) = path.to_str() else {
-            return Err(Error::NotABundle(path.display().to_string()));
-        };
-        // The name of the schema is the dictionary's, never the file's.
-        let schema = format!("bundle_{}", self.next_bundle);
-        self.next_bundle += 1;
-        self.conn
-            .execute(&format!("ATTACH DATABASE ?1 AS {schema}"), [file])?;
-        match self.check_bundle(&schema, path) {
-            Ok(info) => {
-                self.bundles.push(Attached {
-                    schema,
-                    info: info.clone(),
-                });
-                Ok(info)
-            }
-            Err(error) => {
-                self.conn
-                    .execute(&format!("DETACH DATABASE {schema}"), [])?;
-                Err(error)
-            }
-        }
-    }
-
-    /// The `bundle` row of the bundle attached as `schema`, after the checks of its kind and
-    /// version.
-    fn check_bundle(&self, schema: &str, path: &Path) -> Result<BundleInfo, Error> {
-        let pragma = |name: &str| -> Result<i32, Error> {
-            Ok(self
-                .conn
-                .pragma_query_value(Some(schema), name, |row| row.get(0))?)
-        };
-        if pragma("application_id")? != BUNDLE_APPLICATION_ID {
-            return Err(Error::NotABundle(path.display().to_string()));
-        }
-        let found = pragma("user_version")?;
-        if found != BUNDLE_SCHEMA_VERSION {
-            return Err(Error::BundleSchemaVersion {
-                found,
-                expected: BUNDLE_SCHEMA_VERSION,
-            });
-        }
-        let infos: Vec<BundleInfo> = self.rows(
-            &format!(
-                "SELECT id, title, version, licence, attribution, url, sentence_url, role
-                 FROM {schema}.bundle LIMIT 2"
-            ),
-            [],
-        )?;
-        let [info] = <[BundleInfo; 1]>::try_from(infos)
-            .map_err(|_| Error::NotABundle(path.display().to_string()))?;
+        let conn = open_read_only(path)?;
+        let info = bundle_info(&conn, path)?;
         if self.bundles.iter().any(|b| b.info.id == info.id) {
             return Err(Error::DuplicateBundle(info.id));
         }
+        self.bundles.push(Attached {
+            conn,
+            info: info.clone(),
+        });
         Ok(info)
+    }
+
+    /// The `bundle` row of the sentence bundle at `path`, which stays detached. A file that is not a
+    /// bundle, or a bundle of another schema version, gives an error.
+    pub fn read_bundle(path: &Path) -> Result<BundleInfo, Error> {
+        bundle_info(&open_read_only(path)?, path)
     }
 
     /// Detaches the bundle with the id `id`, so its sentences leave the dictionary.
@@ -283,10 +269,6 @@ impl Dictionary {
         let Some(index) = self.bundles.iter().position(|b| b.info.id == id) else {
             return Err(Error::NoBundle(id.to_owned()));
         };
-        self.conn.execute(
-            &format!("DETACH DATABASE {}", self.bundles[index].schema),
-            [],
-        )?;
         self.bundles.remove(index);
         Ok(())
     }
@@ -296,16 +278,22 @@ impl Dictionary {
         self.bundles.iter().map(|b| b.info.clone()).collect()
     }
 
+    /// The number of sentences of the bundle with the id `id`, if it is attached.
+    pub fn bundle_size(&self, id: &str) -> Result<Option<u32>, Error> {
+        match self.bundles.iter().find(|b| b.info.id == id) {
+            Some(b) => row(&b.conn, "SELECT count(*) FROM sentence", []),
+            None => Ok(None),
+        }
+    }
+
     /// The number of example sentences of the word `word_id` in all the bundles: the number of
     /// sentences that [`Dictionary::sentences`] gives over all its pages.
     pub fn sentence_count(&self, word_id: u32) -> Result<u32, Error> {
         let mut count = 0;
         for bundle in &self.bundles {
-            let s = &bundle.schema;
-            let found: Option<u32> = self.row(
-                &format!(
-                    "SELECT count(DISTINCT sentence_id) FROM {s}.sentence_word WHERE word_id = ?1"
-                ),
+            let found: Option<u32> = row(
+                &bundle.conn,
+                "SELECT count(DISTINCT sentence_id) FROM sentence_word WHERE word_id = ?1",
                 [word_id],
             )?;
             count += found.unwrap_or(0);
@@ -324,18 +312,16 @@ impl Dictionary {
     ) -> Result<Vec<Sentence>, Error> {
         let mut found = Vec::new();
         for (order, bundle) in self.bundles.iter().enumerate() {
-            let s = &bundle.schema;
-            let rows: Vec<SentenceRow> = self.rows(
-                &format!(
-                    "SELECT s.id, s.text, s.furigana, s.author, w.checked, w.start, w.end
-                     FROM {s}.sentence_word w JOIN {s}.sentence s ON s.id = w.sentence_id
+            let rows: Vec<SentenceRow> = rows(
+                &bundle.conn,
+                "SELECT s.id, s.text, s.furigana, s.author, w.checked, w.start, w.end
+                     FROM sentence_word w JOIN sentence s ON s.id = w.sentence_id
                      WHERE w.word_id = ?1 AND NOT EXISTS (
-                       SELECT 1 FROM {s}.sentence_word o
+                       SELECT 1 FROM sentence_word o
                        WHERE o.word_id = w.word_id AND o.sentence_id = w.sentence_id
                          AND o.position < w.position)
                      ORDER BY length(s.text), s.id
-                     LIMIT ?2"
-                ),
+                     LIMIT ?2",
                 (word_id, sql_count(offset.saturating_add(limit))),
             )?;
             for row in rows {
@@ -453,22 +439,21 @@ impl Dictionary {
         seed: u64,
     ) -> Result<Vec<Ranked<'_>>, Error> {
         let mut ranked: Vec<(Ranked, u64)> = Vec::new();
+        let mut costs = HashMap::new();
         for bundle in &self.bundles {
-            let s = &bundle.schema;
-            let rows: Vec<SentenceRow> = self.rows(
-                &format!(
-                    "SELECT s.id, s.text, s.furigana, s.author, w.checked, w.start, w.end
-                     FROM {s}.sentence_word w JOIN {s}.sentence s ON s.id = w.sentence_id
+            let rows: Vec<SentenceRow> = rows(
+                &bundle.conn,
+                "SELECT s.id, s.text, s.furigana, s.author, w.checked, w.start, w.end
+                     FROM sentence_word w JOIN sentence s ON s.id = w.sentence_id
                      WHERE w.word_id = ?1
                      ORDER BY length(s.text), s.id, w.position
-                     LIMIT ?2"
-                ),
+                     LIMIT ?2",
                 (word_id, sql_count(CARD_SENTENCES)),
             )?;
             for row in rows {
                 let duplicate = ranked
                     .iter()
-                    .any(|(r, _)| r.bundle.schema == *s && r.row.id == row.id);
+                    .any(|(r, _)| std::ptr::eq(r.bundle, bundle) && r.row.id == row.id);
                 if duplicate {
                     continue;
                 }
@@ -477,7 +462,7 @@ impl Dictionary {
                     continue;
                 };
                 let cost = match familiar {
-                    Some(familiar) => self.cost(bundle, row.id, word_id, familiar)?,
+                    Some(familiar) => self.cost(bundle, row.id, word_id, familiar, &mut costs)?,
                     None => 0.0,
                 };
                 let order = mix(seed ^ mix(row.id as u64));
@@ -496,28 +481,30 @@ impl Dictionary {
     }
 
     /// The cost of the sentence `id` of `bundle` for a card of the word `word_id`, as
-    /// [`Dictionary::card_sentence`] gives it.
+    /// [`Dictionary::card_sentence`] gives it. `costs` keeps the costs of the words seen so far.
     fn cost(
         &self,
         bundle: &Attached,
         id: i64,
         word_id: u32,
         familiar: &HashSet<u32>,
+        costs: &mut HashMap<u32, f64>,
     ) -> Result<f64, Error> {
-        let s = &bundle.schema;
-        let words: Vec<(u32, Option<u32>)> = self.rows(
-            &format!(
-                "SELECT DISTINCT w.word_id, {} FROM {s}.sentence_word w
-                 WHERE w.sentence_id = ?1 AND w.word_id != ?2",
-                word_rank("w.word_id")
-            ),
+        let words: Vec<(u32,)> = rows(
+            &bundle.conn,
+            "SELECT DISTINCT word_id FROM sentence_word WHERE sentence_id = ?1 AND word_id != ?2",
             (id, word_id),
         )?;
-        Ok(words
-            .iter()
-            .filter(|(word, _)| !familiar.contains(word))
-            .map(|(_, rank)| word_cost(*rank))
-            .sum())
+        let mut sum = 0.0;
+        for (word,) in words {
+            if !familiar.contains(&word) {
+                sum += match costs.entry(word) {
+                    Entry::Occupied(entry) => *entry.get(),
+                    Entry::Vacant(entry) => *entry.insert(self.word_cost_of(word)?),
+                };
+            }
+        }
+        Ok(sum)
     }
 
     /// The sentence of `row` in `bundle`, with its furigana, its translations, and its words.
@@ -527,7 +514,6 @@ impl Dictionary {
         row: SentenceRow,
         summaries: &mut HashMap<u32, Option<WordSummary>>,
     ) -> Result<Sentence, Error> {
-        let s = &bundle.schema;
         let furigana = row
             .furigana
             .as_deref()
@@ -540,35 +526,31 @@ impl Dictionary {
                     kana: None,
                 }]
             });
-        let translations = self.rows(
-            &format!(
-                "SELECT language, text, author FROM {s}.translation WHERE sentence_id = ?1
-                 ORDER BY position"
-            ),
+        let translations = rows(
+            &bundle.conn,
+            "SELECT language, text, author FROM translation WHERE sentence_id = ?1
+                 ORDER BY position",
             [row.id],
         )?;
-        let rows: Vec<WordRow> = self.rows(
-            &format!(
-                "SELECT word_id, start, end FROM {s}.sentence_word
+        let links: Vec<WordRow> = rows(
+            &bundle.conn,
+            "SELECT word_id, start, end FROM sentence_word
                  WHERE sentence_id = ?1 AND start IS NOT NULL AND end IS NOT NULL
-                 ORDER BY start, position"
-            ),
+                 ORDER BY start, position",
             [row.id],
         )?;
         let chars: Vec<char> = row.text.chars().collect();
-        let names: Vec<NameSpan> = self
-            .rows(
-                &format!(
-                    "SELECT start, end FROM {s}.sentence_name WHERE sentence_id = ?1 ORDER BY start"
-                ),
-                [row.id],
-            )?
-            .into_iter()
-            .filter(|n: &NameSpan| n.start < n.end && n.end as usize <= chars.len())
-            .collect();
+        let names: Vec<NameSpan> = rows(
+            &bundle.conn,
+            "SELECT start, end FROM sentence_name WHERE sentence_id = ?1 ORDER BY start",
+            [row.id],
+        )?
+        .into_iter()
+        .filter(|n: &NameSpan| n.start < n.end && n.end as usize <= chars.len())
+        .collect();
         let mut words = Vec::new();
         let mut covered = 0;
-        for w in rows {
+        for w in links {
             if w.start < covered || w.end <= w.start || w.end as usize > chars.len() {
                 continue;
             }

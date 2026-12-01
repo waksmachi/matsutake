@@ -1526,11 +1526,37 @@ fn attached_bundles_are_read_only() {
     let bundle = BundleFixture::new("tatoeba");
     let mut dictionary = fixture.open();
     dictionary.attach_bundle(&bundle.path).unwrap();
-    let write = dictionary.conn.execute(
-        "INSERT INTO bundle_1.sentence VALUES (99, 'x', NULL, NULL)",
-        [],
-    );
+    let write = dictionary.bundles[0]
+        .conn
+        .execute("INSERT INTO sentence VALUES (99, 'x', NULL, NULL)", []);
     assert!(write.is_err());
+}
+
+#[test]
+fn a_bundle_is_read_without_attaching() {
+    let bundle = BundleFixture::new("show");
+    assert_eq!(Dictionary::read_bundle(&bundle.path).unwrap().id, "show");
+    let fixture = Fixture::new();
+    let not = Dictionary::read_bundle(&fixture.path);
+    assert!(matches!(not, Err(Error::NotABundle(_))));
+    let text = fixture.path.with_extension("txt");
+    std::fs::write(&text, "this is no database, however long it is").unwrap();
+    let not = Dictionary::read_bundle(&text);
+    assert!(matches!(not, Err(Error::NotABundle(_))), "{not:?}");
+}
+
+#[test]
+fn any_number_of_bundles_attach() {
+    let fixture = Fixture::new();
+    let mut dictionary = fixture.open();
+    let bundles: Vec<BundleFixture> = (0..25)
+        .map(|i| BundleFixture::new(&format!("show-{i}")))
+        .collect();
+    for bundle in &bundles {
+        bundle.sentence(10, "猫が好きです。", None, 1, (0, 1), false);
+        dictionary.attach_bundle(&bundle.path).unwrap();
+    }
+    assert_eq!(dictionary.sentences(1, 0, 100).unwrap().len(), 25);
 }
 
 #[test]

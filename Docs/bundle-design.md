@@ -7,24 +7,21 @@ built from Tatoeba.
 
 ## 1. Attaching bundles
 
-`jpdag::Dictionary::attach_bundle` attaches a bundle with SQLite's `ATTACH`, under a schema name of
-its own (`bundle_1`, `bundle_2`, …). SQLite does not merge the tables of attached databases: each
-bundle keeps its own `sentence`, `translation`, and `sentence_word`. So `Dictionary::sentences`
-runs its query once in each bundle, and merges the results in Rust. A sentence is known by its
-bundle and its id in the bundle; the words of all bundles are JMdict ids, the ids of `word` in
-`content.db`.
+`jpdag::Dictionary::attach_bundle` opens a bundle on a connection of its own, beside that of
+`content.db`, so there is no limit to how many a dictionary attaches. Each bundle keeps its own
+`sentence`, `translation`, and `sentence_word`. So `Dictionary::sentences` runs its query once in
+each bundle, and merges the results in Rust. A sentence is known by its bundle and its id in the
+bundle; the words of all bundles are JMdict ids, the ids of `word` in `content.db`.
 
 A bundle can come from a user, so the dictionary trusts it as little as it can:
 
-- The connection is read-only, so each bundle attaches read-only.
+- The connection of each bundle is read-only.
 - `trusted_schema` is off, so the views and triggers of a file cannot call functions with side
   effects.
 - A bundle must have `application_id` 0x4D545342 ("MTSB") and `user_version` 3
   (`jpdag::schema::BUNDLE_APPLICATION_ID` and `BUNDLE_SCHEMA_VERSION`), and 1 `bundle` row whose
-  `id` no attached bundle has. Otherwise it detaches, and `attach_bundle` gives an error.
-- Queries name each table with its schema, so a bundle cannot shadow a table of `content.db`.
-
-SQLite attaches 10 databases at most, so a dictionary attaches 10 bundles at most.
+  `id` no attached bundle has. Otherwise `attach_bundle` gives an error.
+- A bundle is on another connection than `content.db`, so it cannot shadow a table of it.
 
 ## 2. Tables
 

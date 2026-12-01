@@ -20,8 +20,7 @@ mod word;
 pub use character::{CharacterLink, CharacterReading, Form, Kanji, KanjiWords, ReadingKind};
 pub use search::{SearchResults, WordSummary};
 pub use sentence::{
-    BundleInfo, BundleRole, MAX_BUNDLES, NameSpan, Sentence, SentenceWord, Translation,
-    furigana_parts,
+    BundleInfo, BundleRole, NameSpan, Sentence, SentenceWord, Translation, furigana_parts,
 };
 pub use word::{Accent, FormReading, FuriganaPart, Gloss, Reading, Sense, Tag, Word, WrittenForm};
 
@@ -42,8 +41,6 @@ pub enum Error {
     BundleSchemaVersion { found: i32, expected: i32 },
     #[error("a bundle with the id {0} is already attached")]
     DuplicateBundle(String),
-    #[error("{0} bundles are attached, the most there can be")]
-    TooManyBundles(usize),
     #[error("no bundle with the id {0} is attached")]
     NoBundle(String),
 }
@@ -52,16 +49,13 @@ pub enum Error {
 pub struct Dictionary {
     conn: Connection,
     bundles: Vec<sentence::Attached>,
-    /// The number in the name of the schema of the next bundle.
-    next_bundle: u32,
 }
 
 impl Dictionary {
     /// Opens the `content.db` at `path`. A file with another schema version gives
     /// [`Error::SchemaVersion`].
     pub fn open(path: &Path) -> Result<Dictionary, Error> {
-        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let conn = Connection::open_with_flags(path, flags)?;
+        let conn = open_read_only(path)?;
         let found: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if found != SCHEMA_VERSION {
             return Err(Error::SchemaVersion {
@@ -69,10 +63,6 @@ impl Dictionary {
                 expected: SCHEMA_VERSION,
             });
         }
-        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
-        // A bundle can come from a user, so the views and triggers of a database may not call
-        // functions with side effects. The connection is read-only, and attaches read-only.
-        conn.pragma_update(None, "trusted_schema", false)?;
         let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
         // The order of the words of a kanji counts the characters that are not kana.
         conn.create_scalar_function("length_without_kana", 1, flags, |context| {
@@ -87,22 +77,49 @@ impl Dictionary {
         Ok(Dictionary {
             conn,
             bundles: Vec::new(),
-            next_bundle: 1,
         })
     }
 
     /// Runs a query, and maps each result row to a `T` by column name.
     fn rows<T: DeserializeOwned>(&self, sql: &str, params: impl Params) -> Result<Vec<T>, Error> {
-        let mut statement = self.conn.prepare_cached(sql)?;
-        let rows = serde_rusqlite::from_rows::<T>(statement.query(params)?);
-        let rows = rows.collect::<Result<_, _>>()?;
-        Ok(rows)
+        rows(&self.conn, sql, params)
     }
 
     /// Runs a query that gives 1 row at most.
     fn row<T: DeserializeOwned>(&self, sql: &str, params: impl Params) -> Result<Option<T>, Error> {
-        Ok(self.rows(sql, params)?.into_iter().next())
+        row(&self.conn, sql, params)
     }
+}
+
+/// Opens the database at `path`, read-only. A bundle can come from a user, so the views and
+/// triggers of a database may not call functions with side effects.
+fn open_read_only(path: &Path) -> Result<Connection, Error> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(path, flags)?;
+    conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
+    conn.pragma_update(None, "trusted_schema", false)?;
+    Ok(conn)
+}
+
+/// Runs a query, and maps each result row to a `T` by column name.
+fn rows<T: DeserializeOwned>(
+    conn: &Connection,
+    sql: &str,
+    params: impl Params,
+) -> Result<Vec<T>, Error> {
+    let mut statement = conn.prepare_cached(sql)?;
+    let rows = serde_rusqlite::from_rows::<T>(statement.query(params)?);
+    let rows = rows.collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+/// Runs a query that gives 1 row at most.
+fn row<T: DeserializeOwned>(
+    conn: &Connection,
+    sql: &str,
+    params: impl Params,
+) -> Result<Option<T>, Error> {
+    Ok(rows(conn, sql, params)?.into_iter().next())
 }
 
 /// Gives the place of a frequency rank in an order of words: the rank itself up to
