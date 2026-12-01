@@ -171,8 +171,7 @@ class _Header extends StatelessWidget {
       children: [
         if (onBack != null)
           IconButton(
-            tooltip: 'Back',
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(Icons.arrow_back, semanticLabel: 'Back'),
             onPressed: busy ? null : onBack,
           ),
         Expanded(
@@ -185,8 +184,7 @@ class _Header extends StatelessWidget {
         ),
         ?action,
         IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
+          icon: const Icon(Icons.close, semanticLabel: 'Close'),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ],

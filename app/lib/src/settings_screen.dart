@@ -44,8 +44,7 @@ class _SettingsButtonState extends State<SettingsButton> {
   @override
   Widget build(BuildContext context) => IconButton(
     focusNode: _focus,
-    tooltip: 'Settings',
-    icon: const Icon(Icons.settings_outlined),
+    icon: const Icon(Icons.settings_outlined, semanticLabel: 'Settings'),
     onPressed: () => openSettings(context),
   );
 }

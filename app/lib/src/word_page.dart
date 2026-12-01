@@ -73,6 +73,22 @@ const double formFontSize = 20;
 /// The padding of the content of a tab.
 const EdgeInsets pagePadding = EdgeInsets.fromLTRB(16, 8, 16, 24);
 
+/// The back arrow of the bar of a page. Flutter's own [BackButton] has a tooltip, which says no more
+/// than the arrow does; this one has only the label for screen readers.
+class PageBackButton extends StatelessWidget {
+  const PageBackButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    icon: Semantics(
+      label: 'Back',
+      excludeSemantics: true,
+      child: const BackButtonIcon(),
+    ),
+    onPressed: () => Navigator.maybePop(context),
+  );
+}
+
 /// The frame of a word page or a kanji page: the back arrow, search, and settings at the top.
 class PageScaffold extends StatelessWidget {
   const PageScaffold({super.key, required this.child});
@@ -83,10 +99,10 @@ class PageScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const PageBackButton(),
         actions: [
           IconButton(
-            tooltip: 'Search',
-            icon: const Icon(Icons.search),
+            icon: const Icon(Icons.search, semanticLabel: 'Search'),
             onPressed: () => openSearchScreen(context),
           ),
           const SettingsButton(),

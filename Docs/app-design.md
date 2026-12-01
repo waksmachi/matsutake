@@ -430,7 +430,12 @@ right corner of the source (`tooltipAboveRight`). A tooltip below its source wou
 under it, and catch the pointer as it moves down the page. Up and to the right, the pointer can
 leave the source in each direction, and reach the other sources around it. A tooltip with no room
 above goes below, and a tooltip with no room at the right moves left as far as it must. The
-tooltip of the search button keeps the default place, below the button, at the top of the page.
+tooltip of the study button keeps the default place, below the button, at the top of the page.
+
+A button whose icon is common has no tooltip: back, search, settings, close, the menu of a deck, the
+chevron that opens a deck, and the send icon of a follow-up. Its icon has a semantic label in its
+place, for screen readers. A tooltip stays where the icon could mean something else, such as Study,
+Rename and Remove.
 
 **Shapes**
 

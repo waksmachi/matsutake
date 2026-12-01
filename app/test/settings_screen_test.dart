@@ -127,7 +127,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.byType(SettingsButton));
     await settle(tester);
     expect(find.byType(SettingsPanel), findsOneWidget);
     // The screen under it stays.

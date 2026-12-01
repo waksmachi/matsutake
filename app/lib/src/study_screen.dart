@@ -47,11 +47,10 @@ class _StudyScreenState extends State<StudyScreen> {
         title: Text(_studying ? 'Study' : 'Decks'),
         leading: _studying
             ? IconButton(
-                tooltip: 'Decks',
-                icon: const Icon(Icons.arrow_back),
+                icon: const Icon(Icons.arrow_back, semanticLabel: 'Decks'),
                 onPressed: () => setState(() => _studying = false),
               )
-            : null,
+            : const PageBackButton(),
         actions: const [SettingsButton()],
       ),
       body: _studying
@@ -345,8 +344,11 @@ class _DeckCard extends StatelessWidget {
                     ],
                   ),
                 IconButton(
-                  tooltip: 'Open the deck',
-                  icon: Icon(Icons.chevron_right, color: muted),
+                  icon: Icon(
+                    Icons.chevron_right,
+                    color: muted,
+                    semanticLabel: 'Open deck',
+                  ),
                   onPressed: onOpen,
                 ),
                 ReorderableDragStartListener(
@@ -973,8 +975,11 @@ class _Conversation extends StatelessWidget {
                         ),
                       )
                     : IconButton(
-                        tooltip: 'Ask',
-                        icon: const Icon(Icons.send, size: 18),
+                        icon: const Icon(
+                          Icons.send,
+                          size: 18,
+                          semanticLabel: 'Ask',
+                        ),
                         onPressed: onAsk,
                       ),
               ),

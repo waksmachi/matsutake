@@ -178,10 +178,14 @@ class _DeckPageState extends State<DeckPage> {
     final stats = _stats;
     return Scaffold(
       appBar: AppBar(
+        leading: const PageBackButton(),
         title: Text(_name),
         actions: [
           if (_own)
             PopupMenuButton<void Function()>(
+              // Empty, so Flutter does not add its own.
+              tooltip: '',
+              icon: Icon(Icons.adaptive.more, semanticLabel: 'Show menu'),
               onSelected: (action) => action(),
               itemBuilder: (context) => [
                 PopupMenuItem(value: _rename, child: const Text('Rename')),
