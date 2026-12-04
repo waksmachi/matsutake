@@ -76,6 +76,9 @@ class _KanjiPageState extends State<KanjiPage> {
           // A tab with nothing in it is hidden.
           tabs: {
             if (kanji.entries.isNotEmpty) 'Dict': _DictTab(kanji: kanji),
+            if (kanji.usedIn.isNotEmpty ||
+                kanji.forms.any((form) => form.usedIn.isNotEmpty))
+              'Chars': _CharsTab(kanji: kanji),
             if (kanji.wordCount > 0) 'Words': _WordsTab(kanji: kanji),
           },
         ),
@@ -242,30 +245,72 @@ class _DictTab extends StatelessWidget {
   }
 }
 
+/// The Chars tab of a kanji page: the kanji that contain the kanji, as chips. The first sub-tab
+/// holds the kanji that use the kanji itself, and each other sub-tab the kanji that use 1 of its
+/// forms: 人, then 亻.
+class _CharsTab extends StatelessWidget {
+  const _CharsTab({required this.kanji});
+
+  final Kanji kanji;
+
+  @override
+  Widget build(BuildContext context) {
+    final lists = [
+      (kanji.character, kanji.usedIn),
+      for (final form in kanji.forms) (form.mutant, form.usedIn),
+    ];
+    return _SubTabbed(
+      tabs: [
+        for (final (character, links) in lists)
+          if (links.isNotEmpty)
+            ('$character ${links.length}', _CharChips(links: links)),
+      ],
+    );
+  }
+}
+
 /// The Words tab of a kanji page: the other words that contain the kanji, as chips. The sub-tabs
 /// split the words by the position of the kanji: at the start, at the end, or inside.
-class _WordsTab extends StatefulWidget {
+class _WordsTab extends StatelessWidget {
   const _WordsTab({required this.kanji});
 
   final Kanji kanji;
 
   @override
-  State<_WordsTab> createState() => _WordsTabState();
+  Widget build(BuildContext context) {
+    final character = kanji.character;
+    final lists = [
+      ('$character…', kanji.words.starting),
+      ('…$character', kanji.words.ending),
+      ('…$character…', kanji.words.inside),
+    ];
+    return _SubTabbed(
+      tabs: [
+        for (final (label, words) in lists)
+          if (words.isNotEmpty)
+            ('$label ${words.length}', _WordChips(words: words)),
+      ],
+    );
+  }
 }
 
-class _WordsTabState extends State<_WordsTab> {
+/// The content of a tab in sub-tabs: the sub-tabs at the top, and the content of the selected one
+/// under them. Each sub-tab scrolls on its own, from the top.
+class _SubTabbed extends StatefulWidget {
+  const _SubTabbed({required this.tabs});
+
+  /// The label and the content of each sub-tab. There is 1 at least.
+  final List<(String, Widget)> tabs;
+
+  @override
+  State<_SubTabbed> createState() => _SubTabbedState();
+}
+
+class _SubTabbedState extends State<_SubTabbed> {
   int _tab = 0;
 
   @override
   Widget build(BuildContext context) {
-    final kanji = widget.kanji;
-    final character = kanji.character;
-    final lists = [
-      if (kanji.words.starting.isNotEmpty)
-        ('$character…', kanji.words.starting),
-      if (kanji.words.ending.isNotEmpty) ('…$character', kanji.words.ending),
-      if (kanji.words.inside.isNotEmpty) ('…$character…', kanji.words.inside),
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -277,15 +322,13 @@ class _WordsTabState extends State<_WordsTab> {
             16,
           ),
           child: _SubTabs(
-            labels: [
-              for (final (label, words) in lists) '$label ${words.length}',
-            ],
+            labels: [for (final (label, _) in widget.tabs) label],
             selected: _tab,
             onSelected: (tab) => setState(() => _tab = tab),
           ),
         ),
         Expanded(
-          child: _WordChips(key: ValueKey(_tab), words: lists[_tab].$2),
+          child: KeyedSubtree(key: ValueKey(_tab), child: widget.tabs[_tab].$2),
         ),
       ],
     );
@@ -345,13 +388,84 @@ class _SubTabs extends StatelessWidget {
   }
 }
 
+/// A grid of character chips that builds only the chips in view, because a component can be in
+/// hundreds of kanji. The chips keep the order of the list: the most frequent kanji first.
+class _CharChips extends StatelessWidget {
+  const _CharChips({required this.links});
+
+  final List<CharacterLink> links;
+
+  static const double _fontSize = 26;
+  static const double _chipSize = 44;
+  static const double _gap = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      padding: EdgeInsets.fromLTRB(
+        pagePadding.left,
+        0,
+        pagePadding.right,
+        pagePadding.bottom,
+      ),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: _chipSize,
+        mainAxisSpacing: _gap,
+        crossAxisSpacing: _gap,
+      ),
+      itemCount: links.length,
+      itemBuilder: (context, index) => _CharChip(link: links[index]),
+    );
+  }
+}
+
+/// A character as a chip, which opens its kanji page. A mutant has no page, so it opens the page
+/// of its base, and its tooltip says "form of 人", as a character link does.
+class _CharChip extends StatelessWidget {
+  const _CharChip({required this.link});
+
+  final CharacterLink link;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final base = link.base;
+    Widget chip = Material(
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () =>
+            openKanjiPage(Navigator.of(context), base ?? link.character),
+        child: Center(
+          child: Text(
+            link.character,
+            style: const TextStyle(fontSize: _CharChips._fontSize, height: 1.2),
+          ),
+        ),
+      ),
+    );
+    if (base != null) {
+      chip = Tooltip(
+        message: 'form of $base',
+        positionDelegate: tooltipAboveRight,
+        child: chip,
+      );
+    }
+    return chip;
+  }
+}
+
 /// A grid of word chips that builds only the chips in view, because a kanji can have thousands
 /// of words. The words are in order of length, where kana do not count: 鳥かご has length 1, as
 /// 鳥 has. Then they are in order of their whole length, and each whole length has its own grid,
 /// whose columns fit the words. A line separates the words of each number of kanji, and the
 /// number is in a narrow column at the left of its words.
 class _WordChips extends StatelessWidget {
-  const _WordChips({super.key, required this.words});
+  const _WordChips({required this.words});
 
   final List<WordSummary> words;
 

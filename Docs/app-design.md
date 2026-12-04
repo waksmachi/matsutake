@@ -265,6 +265,13 @@ each reading, each group in order of frequency: 奇麗 7,364, 綺麗 9,122, き�
     senses. Each kanji of a form is a character link. The kanji of the page, or a mutant of it,
     does not open the page again: under the pointer it turns a muted colour (`outline`), and the
     pointer stays an arrow.
+- **Chars**: the kanji that contain the kanji, as chips, from `Kanji.used_in` and `Kanji.forms`.
+  A chip is the character alone, square, larger than the text of a word chip. A tap opens its
+  kanji page; a mutant opens the page of its base, with the tooltip "form of 人", as a character
+  link does. The sub-tabs, as in Words, are the kanji itself and then each of its forms, each with
+  its count: "人 45" holds the kanji with the component 人, and "亻 201" those with 亻. A sub-tab
+  with no kanji is hidden, and the tab is hidden when all are. The chips keep the order of jpdag,
+  the most frequent kanji first, and the tab builds only the chips in view.
 - **Words**: the other words that contain the kanji, as chips. A chip shows the written form that
   contains the kanji. Its tooltip has the headword with its furigana (or with the reading after it,
   for a headword with no furigana), then the gloss, then in a muted colour the frequency rank of
@@ -291,8 +298,6 @@ A character link is a character in the text that opens its kanji page. It looks 
 around it, with no chip and no underline. Under the pointer, it turns vermilion and the pointer is
 a hand. A mutant has no page, so its link opens the page of its base, and its tooltip says "form of
 人".
-
-The app does not show `Kanji.used_in` and `Kanji.forms`: the kanji that use a kanji.
 
 Each link opens a new page on top of the page, so the back arrow walks back through the chain, for
 example 語 → 吾 → 口.

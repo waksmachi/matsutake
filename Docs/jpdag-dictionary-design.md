@@ -332,7 +332,8 @@ the base lists them in `forms`.
 | `KanjiWords.inside` | The other words, for example 公私混同 |
 | `word_count` | Number of such words, not counting `entries` |
 
-`components`, `used_in`, and `forms` are in code point order. `word_limit` keeps the most frequent
+`components` and `forms` are in code point order. `used_in` and `Form.used_in` have the kanji with a
+`character_frequency` rank first, in order of rank, then the others in code point order. `word_limit` keeps the most frequent
 words of the 3 lists together. Each list is in order of the number of characters of the form that
 are not kana, then the length of the form, then frequency, then the word id. Kana do not count, so
 鳥かご (1) comes before 鳥目 (2), and 鳥打ち (2) after it. `jpdag::kana::length_without_kana`
@@ -394,6 +395,7 @@ temporary file, with `jpdag::schema::CREATE_TABLES` and a few rows, so `jpdag` d
 | `link_to_a_mutant_names_its_base` | In the components of 休, 亻 has the base 人, and 木 has no base |
 | `mutant_has_no_page` | 亻 gives `None`, and 人 gives a `Kanji` |
 | `kanji_lists_the_kanji_of_its_forms` | 人 has the form 亻 with 休 in its `used_in`, 休 is not in the `used_in` of 人, and 木 has no forms |
+| `used_in_puts_frequent_kanji_first` | 木 is in 本 (rank 40), 休 (300), 林, and 森, which have no rank, in that order; the form 亻 of 人 is in 体 (90), then 休 |
 | `mound_and_city_are_two_forms` | 院 has the component ⻖ with the base 阜, and 部 has the component ⻏ with the base 邑. 院 is in the form ⻖ of 阜, and not in the form ⻏ of 邑. |
 | `word_of_a_mutant_opens_a_word_page` | The word 攵 has no `kanji`, and its written form links 攵 with the base 攴 |
 | `kanji_words_use_the_first_form` | A word that has the kanji only in position 2 is not listed |

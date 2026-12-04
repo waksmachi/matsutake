@@ -21,7 +21,8 @@ pub struct Kanji {
     pub meanings: Vec<String>,
     /// Direct components, in code point order.
     pub components: Vec<CharacterLink>,
-    /// Characters that have the kanji as a direct component, in code point order.
+    /// Characters that have the kanji as a direct component: those with a rank in order of rank,
+    /// then the others in code point order.
     pub used_in: Vec<CharacterLink>,
     /// 1 form for each mutant of the kanji, in code point order.
     pub forms: Vec<Form>,
@@ -80,7 +81,7 @@ pub struct CharacterLink {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Form {
     pub mutant: char,
-    /// Characters that have the mutant as a direct component, in code point order.
+    /// Characters that have the mutant as a direct component, in the order of `Kanji.used_in`.
     pub used_in: Vec<CharacterLink>,
 }
 
@@ -94,10 +95,14 @@ SELECT x.component_id AS character, m.base_id AS base
 FROM character_component x LEFT JOIN mutant m ON m.mutant_id = x.component_id
 WHERE x.character_id = ?1 ORDER BY x.component_id";
 
+/// The characters that use a component: those with a frequency rank first, in order of rank, then
+/// the others in code point order.
 const USED_IN: &str = "
 SELECT x.character_id AS character, m.base_id AS base
-FROM character_component x LEFT JOIN mutant m ON m.mutant_id = x.character_id
-WHERE x.component_id = ?1 ORDER BY x.character_id";
+FROM character_component x
+  LEFT JOIN mutant m ON m.mutant_id = x.character_id
+  LEFT JOIN character_frequency f ON f.character_id = x.character_id
+WHERE x.component_id = ?1 ORDER BY f.rank IS NULL, f.rank, x.character_id";
 
 /// The readings, the on readings first. The readings of more common words come first, then the
 /// readings of more words.

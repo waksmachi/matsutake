@@ -731,6 +731,34 @@ fn mound_and_city_are_two_forms() {
 }
 
 #[test]
+fn used_in_puts_frequent_kanji_first() {
+    let fixture = Fixture::new();
+    for character in ['林', '休', '本', '森'] {
+        fixture.component(character, '木');
+    }
+    fixture.component('体', '亻');
+    fixture.component('休', '亻');
+    fixture.mutant('亻', '人');
+    for (character, rank) in [('本', 40), ('休', 300), ('体', 90)] {
+        fixture.execute(
+            "INSERT INTO character_frequency VALUES (?1, ?2, 1)",
+            [u32::from(character), rank],
+        );
+    }
+    let dictionary = fixture.open();
+
+    // The ranked kanji in order of rank, then the others in code point order: 林 before 森.
+    assert_eq!(
+        page(&dictionary, '木').used_in,
+        [kanji('本'), kanji('休'), kanji('林'), kanji('森')]
+    );
+    assert_eq!(
+        page(&dictionary, '人').forms[0].used_in,
+        [kanji('体'), kanji('休')]
+    );
+}
+
+#[test]
 fn word_of_a_mutant_opens_a_word_page() {
     let mut fixture = Fixture::new();
     fixture.mutant('攵', '攴');

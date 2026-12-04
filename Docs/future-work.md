@@ -28,7 +28,6 @@ design says what it does, and an item moves from this list into a design when it
   search puts 野 (8,032) before it. くらい (位) is the same.
 - kanji ranks from a corpus of natural text. The ranks of Tatoeba favour 彼 and 私, because most
   of its sentences come from the Tanaka Corpus, which students wrote.
-- the "Used in" grids in order of frequency. They end in the code point.
 - components in the order that KanjiVG draws them. `character_component` has no order column.
 
 ## 3. Search
