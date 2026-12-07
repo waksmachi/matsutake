@@ -2902,8 +2902,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Kanji dco_decode_kanji(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return Kanji(
       character: dco_decode_String(arr[0]),
       rank: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -2915,6 +2915,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       entries: dco_decode_list_word(arr[7]),
       words: dco_decode_kanji_words(arr[8]),
       wordCount: dco_decode_u_32(arr[9]),
+      strokes: dco_decode_list_stroke(arr[10]),
     );
   }
 
@@ -3103,6 +3104,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<SentenceWord> dco_decode_list_sentence_word(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_sentence_word).toList();
+  }
+
+  @protected
+  List<Stroke> dco_decode_list_stroke(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_stroke).toList();
   }
 
   @protected
@@ -3415,6 +3422,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       explainModel: dco_decode_String(arr[7]),
       explainReasoning: dco_decode_opt_String(arr[8]),
     );
+  }
+
+  @protected
+  Stroke dco_decode_stroke(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 1)
+      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
+    return Stroke(path: dco_decode_list_prim_f_64_strict(arr[0]));
   }
 
   @protected
@@ -4089,6 +4105,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_entries = sse_decode_list_word(deserializer);
     var var_words = sse_decode_kanji_words(deserializer);
     var var_wordCount = sse_decode_u_32(deserializer);
+    var var_strokes = sse_decode_list_stroke(deserializer);
     return Kanji(
       character: var_character,
       rank: var_rank,
@@ -4100,6 +4117,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       entries: var_entries,
       words: var_words,
       wordCount: var_wordCount,
+      strokes: var_strokes,
     );
   }
 
@@ -4447,6 +4465,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <SentenceWord>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_sentence_word(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Stroke> sse_decode_list_stroke(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Stroke>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_stroke(deserializer));
     }
     return ans_;
   }
@@ -4882,6 +4912,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       explainModel: var_explainModel,
       explainReasoning: var_explainReasoning,
     );
+  }
+
+  @protected
+  Stroke sse_decode_stroke(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_list_prim_f_64_strict(deserializer);
+    return Stroke(path: var_path);
   }
 
   @protected
@@ -5528,6 +5565,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_word(self.entries, serializer);
     sse_encode_kanji_words(self.words, serializer);
     sse_encode_u_32(self.wordCount, serializer);
+    sse_encode_list_stroke(self.strokes, serializer);
   }
 
   @protected
@@ -5848,6 +5886,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_sentence_word(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_stroke(List<Stroke> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_stroke(item, serializer);
     }
   }
 
@@ -6192,6 +6239,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.bundlesOff, serializer);
     sse_encode_String(self.explainModel, serializer);
     sse_encode_opt_String(self.explainReasoning, serializer);
+  }
+
+  @protected
+  void sse_encode_stroke(Stroke self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_f_64_strict(self.path, serializer);
   }
 
   @protected

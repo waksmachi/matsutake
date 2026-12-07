@@ -98,6 +98,32 @@ character_component	語	吾
 character_component	語	言
 character_component	飯	⻞
 character_component	飯	反
+# character_stroke: the fixture's strokes are 1 curve each, in relative coordinates; the third
+# stroke of 休 is in no component, and an s command gives its second curve.
+character_stroke	休	1	M10,20 C11,22 13,24 15,26	亻
+character_stroke	休	2	M10,20 C11,22 13,24 15,26	木
+character_stroke	休	3	M30,40 C31,42 33,44 35,46 C37,48 39,50 41,52	NULL
+character_stroke	吾	1	M10,20 C11,22 13,24 15,26	五
+character_stroke	吾	2	M10,20 C11,22 13,24 15,26	口
+character_stroke	性	1	M10,20 C11,22 13,24 15,26	忄
+character_stroke	性	2	M10,20 C11,22 13,24 15,26	生
+character_stroke	恭	1	M10,20 C11,22 13,24 15,26	共
+character_stroke	恭	2	M10,20 C11,22 13,24 15,26	⺗
+character_stroke	持	1	M10,20 C11,22 13,24 15,26	扌
+character_stroke	持	2	M10,20 C11,22 13,24 15,26	寺
+character_stroke	明	1	M10,20 C11,22 13,24 15,26	日
+character_stroke	明	2	M10,20 C11,22 13,24 15,26	月
+character_stroke	每	1	M10,20 C11,22 13,24 15,26	𠂉
+character_stroke	每	2	M10,20 C11,22 13,24 15,26	母
+character_stroke	池	1	M10,20 C11,22 13,24 15,26	氵
+character_stroke	池	2	M10,20 C11,22 13,24 15,26	也
+character_stroke	点	1	M10,20 C11,22 13,24 15,26	占
+character_stroke	点	2	M10,20 C11,22 13,24 15,26	灬
+character_stroke	語	1	M10,20 C11,22 13,24 15,26	言
+character_stroke	語	2	M10,20 C11,22 13,24 15,26	吾
+character_stroke	語	3	M10,20 C11,22 13,24 15,26	吾
+character_stroke	飯	1	M10,20 C11,22 13,24 15,26	⻞
+character_stroke	飯	2	M10,20 C11,22 13,24 15,26	反
 gloss	1	1	correct	NULL
 gloss	10	1	cape	NULL
 gloss	11	1	every day	NULL

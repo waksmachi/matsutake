@@ -4,7 +4,7 @@
 
 `jpdag::dictionary` serves as an interface for querying the JMDict-derived tables of `content.db`: 
 which words and kanji match what the user typed, what a word's entry says, how a kanji connects 
-to its components, and what words use it.
+to its components, how it is written, and what words use it.
 
 ## 2. Scope
 
@@ -279,6 +279,11 @@ pub struct Kanji {
     pub entries: Vec<Word>,
     pub words: KanjiWords,
     pub word_count: u32,
+    pub strokes: Vec<Stroke>,
+}
+
+pub struct Stroke {
+    pub path: Vec<f64>,
 }
 
 pub struct CharacterReading {
@@ -331,6 +336,8 @@ the base lists them in `forms`.
 | `KanjiWords.ending` | Words whose form ends with the character and does not start with it, for example 公私 |
 | `KanjiWords.inside` | The other words, for example 公私混同 |
 | `word_count` | Number of such words, not counting `entries` |
+| `strokes` | The `character_stroke` rows of the character, in position order: its strokes in the order of writing. Empty for a character that KanjiVG does not cover. |
+| `Stroke.path` | The path of the stroke in the 109 × 109 box of KanjiVG (`jpdag::stroke::BOX`), as `jpdag::stroke::parse_path` reads `character_stroke.path`: the start point (x, y), then 6 numbers for each cubic Bézier curve, the 2 control points and the end point |
 
 `components` and `forms` are in code point order. `used_in` and `Form.used_in` have the kanji with a
 `character_frequency` rank first, in order of rank, then the others in code point order. `word_limit` keeps the most frequent
@@ -346,10 +353,12 @@ pub enum Error {
     Sqlite(rusqlite::Error),
     Row(serde_rusqlite::Error),
     SchemaVersion { found: i32, expected: i32 },
+    Stroke { character: char, error: jpdag::stroke::PathError },
 }
 ```
 
-The error type uses `thiserror`.
+`Error::Stroke` is a stroke of `content.db` that `parse_path` does not read. `ingest` writes only
+paths that it reads, so a correct `content.db` never gives it. The error type uses `thiserror`.
 
 ## 8. Tests
 
@@ -414,5 +423,9 @@ temporary file, with `jpdag::schema::CREATE_TABLES` and a few rows, so `jpdag` d
 | `kanji_words_do_not_count_kana_in_their_length` | For 鳥, the order is 鳥かご, 鳥っぽい, 鳥目, then 鳥打ち |
 | `kanji_words_are_split_by_the_position_of_the_kanji` | For 私, 私立 is in `starting`, 公私 is in `ending`, and 公私混同 is in `inside`. A form that starts and ends with 私 is in `starting`. |
 | `character_normalizes_its_input` | ⼝ gives the page of 口 |
+| `kanji_gives_its_strokes_in_order` | 二 with 2 strokes inserted out of order gives them in position order; 口 with no strokes gives none |
+| `kanji_with_a_bad_stroke_is_an_error` | A stroke with `L` gives `Error::Stroke` |
+
+`Docs/ingest-design.md` (Appendix A) lists the tests of `jpdag::stroke`.
 
 The `test` job of CI runs these tests.

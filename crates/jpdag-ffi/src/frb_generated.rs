@@ -3283,6 +3283,7 @@ impl SseDecode for crate::api::Kanji {
         let mut var_entries = <Vec<crate::api::Word>>::sse_decode(deserializer);
         let mut var_words = <crate::api::KanjiWords>::sse_decode(deserializer);
         let mut var_wordCount = <u32>::sse_decode(deserializer);
+        let mut var_strokes = <Vec<crate::api::Stroke>>::sse_decode(deserializer);
         return crate::api::Kanji {
             character: var_character,
             rank: var_rank,
@@ -3294,6 +3295,7 @@ impl SseDecode for crate::api::Kanji {
             entries: var_entries,
             words: var_words,
             word_count: var_wordCount,
+            strokes: var_strokes,
         };
     }
 }
@@ -3643,6 +3645,18 @@ impl SseDecode for Vec<crate::api::SentenceWord> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::SentenceWord>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::Stroke> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::Stroke>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -4101,6 +4115,14 @@ impl SseDecode for crate::api::Settings {
             explain_model: var_explainModel,
             explain_reasoning: var_explainReasoning,
         };
+    }
+}
+
+impl SseDecode for crate::api::Stroke {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <Vec<f64>>::sse_decode(deserializer);
+        return crate::api::Stroke { path: var_path };
     }
 }
 
@@ -4841,6 +4863,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::Kanji {
             self.entries.into_into_dart().into_dart(),
             self.words.into_into_dart().into_dart(),
             self.word_count.into_into_dart().into_dart(),
+            self.strokes.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5131,6 +5154,18 @@ impl flutter_rust_bridge::IntoDart for crate::api::Settings {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::Settings {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::Settings> for crate::api::Settings {
     fn into_into_dart(self) -> crate::api::Settings {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::Stroke {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [self.path.into_into_dart().into_dart()].into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::Stroke {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::Stroke> for crate::api::Stroke {
+    fn into_into_dart(self) -> crate::api::Stroke {
         self
     }
 }
@@ -5684,6 +5719,7 @@ impl SseEncode for crate::api::Kanji {
         <Vec<crate::api::Word>>::sse_encode(self.entries, serializer);
         <crate::api::KanjiWords>::sse_encode(self.words, serializer);
         <u32>::sse_encode(self.word_count, serializer);
+        <Vec<crate::api::Stroke>>::sse_encode(self.strokes, serializer);
     }
 }
 
@@ -5972,6 +6008,16 @@ impl SseEncode for Vec<crate::api::SentenceWord> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::SentenceWord>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::Stroke> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::Stroke>::sse_encode(item, serializer);
         }
     }
 }
@@ -6315,6 +6361,13 @@ impl SseEncode for crate::api::Settings {
         <Vec<String>>::sse_encode(self.bundles_off, serializer);
         <String>::sse_encode(self.explain_model, serializer);
         <Option<String>>::sse_encode(self.explain_reasoning, serializer);
+    }
+}
+
+impl SseEncode for crate::api::Stroke {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<f64>>::sse_encode(self.path, serializer);
     }
 }
 

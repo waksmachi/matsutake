@@ -42,10 +42,12 @@ design says what it does, and an item moves from this list into a design when it
 
 - meaning and readings of each character on each character chip. The kanji page shows them.
 - the other data of a KANJIDIC2 entry: the names of a radical (`<rad_name>`), the radical number,
-  the variants, the stroke count, and the dictionary references
+  the variants, and the dictionary references
 - characters of KANJIDIC2 that no word and no component uses
-- stroke geometry of each KanjiVG entry, so the app can draw a character and show a tooltip for
-  each component when the user points at its strokes
+- the strokes of each component in the stroke order chart: `character_stroke.component_id` names
+  the component that draws each stroke, so the chart can colour the strokes of the component under
+  the pointer in the Components line, and show the component of a stroke in its tooltip
+- an animation of the stroke order, which draws each stroke in turn, along its path
 
 ## 5. Words
 

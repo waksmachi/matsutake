@@ -17,7 +17,9 @@ mod sentence;
 mod tests;
 mod word;
 
-pub use character::{CharacterLink, CharacterReading, Form, Kanji, KanjiWords, ReadingKind};
+pub use character::{
+    CharacterLink, CharacterReading, Form, Kanji, KanjiWords, ReadingKind, Stroke,
+};
 pub use search::{SearchResults, WordSummary};
 pub use sentence::{
     BundleInfo, BundleRole, NameSpan, Sentence, SentenceWord, Translation, furigana_parts,
@@ -43,6 +45,11 @@ pub enum Error {
     DuplicateBundle(String),
     #[error("bundle {0} is not attached")]
     NoBundle(String),
+    #[error("a stroke of {character} in content.db: {error}")]
+    Stroke {
+        character: char,
+        error: crate::stroke::PathError,
+    },
 }
 
 /// A `content.db`, open read-only, with the sentence bundles that it attached.

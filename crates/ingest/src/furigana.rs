@@ -340,6 +340,7 @@ mod tests {
                         .collect(),
                     meanings: Vec::new(),
                     nanori: Vec::new(),
+                    stroke_count: None,
                 },
             );
         }

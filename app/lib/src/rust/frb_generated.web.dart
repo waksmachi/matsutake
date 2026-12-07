@@ -327,6 +327,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SentenceWord> dco_decode_list_sentence_word(dynamic raw);
 
   @protected
+  List<Stroke> dco_decode_list_stroke(dynamic raw);
+
+  @protected
   List<SubtitleFile> dco_decode_list_subtitle_file(dynamic raw);
 
   @protected
@@ -421,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Settings dco_decode_settings(dynamic raw);
+
+  @protected
+  Stroke dco_decode_stroke(dynamic raw);
 
   @protected
   SubtitleFile dco_decode_subtitle_file(dynamic raw);
@@ -756,6 +762,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<Stroke> sse_decode_list_stroke(SseDeserializer deserializer);
+
+  @protected
   List<SubtitleFile> sse_decode_list_subtitle_file(
     SseDeserializer deserializer,
   );
@@ -858,6 +867,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Settings sse_decode_settings(SseDeserializer deserializer);
+
+  @protected
+  Stroke sse_decode_stroke(SseDeserializer deserializer);
 
   @protected
   SubtitleFile sse_decode_subtitle_file(SseDeserializer deserializer);
@@ -1262,6 +1274,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_stroke(List<Stroke> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_subtitle_file(
     List<SubtitleFile> self,
     SseSerializer serializer,
@@ -1386,6 +1401,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_settings(Settings self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stroke(Stroke self, SseSerializer serializer);
 
   @protected
   void sse_encode_subtitle_file(SubtitleFile self, SseSerializer serializer);

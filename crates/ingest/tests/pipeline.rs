@@ -9,13 +9,14 @@ use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 
 /// Tables of `content.db`, in schema order.
-const TABLES: [&str; 27] = [
+const TABLES: [&str; 28] = [
     "word",
     "character",
     "character_meaning",
     "character_reading",
     "character_nanori",
     "character_component",
+    "character_stroke",
     "written_form_kanji",
     "mutant",
     "written_form",
@@ -40,13 +41,15 @@ const TABLES: [&str; 27] = [
 ];
 
 /// Columns that hold a code point. The dump shows the character.
-const CHARACTER_COLUMNS: [(&str, &str); 11] = [
+const CHARACTER_COLUMNS: [(&str, &str); 13] = [
     ("character", "id"),
     ("character_meaning", "character_id"),
     ("character_reading", "character_id"),
     ("character_nanori", "character_id"),
     ("character_component", "character_id"),
     ("character_component", "component_id"),
+    ("character_stroke", "character_id"),
+    ("character_stroke", "component_id"),
     ("written_form_kanji", "kanji_id"),
     ("mutant", "mutant_id"),
     ("mutant", "base_id"),
@@ -210,6 +213,12 @@ fn report_counts_match_the_fixtures() {
         "  ent_seq 1000520: <re_restr>掌",
         "  ent_seq 1000520: <stagk>腕",
         "KanjiVG groups whose kvg:element value does not give exactly 1 code point after normalization: 0",
+        "Characters with strokes: 11",
+        "KanjiVG strokes whose id does not end with -s and their number: 3",
+        "  語 U+8A9E stroke 1: kvg:08a9e-s2",
+        "Characters whose KanjiVG strokes are not the KANJIDIC2 stroke count: 3",
+        "  語 U+8A9E: 3 strokes, KANJIDIC2 14",
+        "  休 U+4F11: 3 strokes, KANJIDIC2 6",
         "Characters with a KANJIDIC2 entry: 3",
         "KANJIDIC2 entries that stage 6 ignores: 2",
         "Mutants with no KANJIDIC2 entry: 7",

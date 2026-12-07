@@ -70,7 +70,8 @@ of the user starts.
 - `Dictionary` is an opaque type: Dart holds a handle, not the data. It wraps `jpdag::Dictionary`
   in a `Mutex`, because 1 SQLite connection serves 1 thread at a time.
 - The bridge gives each `jpdag` type a Dart-friendly twin: a `char` becomes a `String` of 1
-  character, and `u32` stays an integer. `From` conversions do the mapping.
+  character, and `u32` stays an integer. `Stroke.path` becomes a `Float64List`. `From`
+  conversions do the mapping.
 - `flutter_rust_bridge` runs each call on a Rust thread pool, and Dart awaits a `Future`.
 - An `Error` becomes a Dart exception.
 
@@ -111,6 +112,7 @@ app/
   lib/src/search_screen.dart  the search screen, and the search session that its instances share
   lib/src/word_page.dart      the word page, and the header and tabs of each page
   lib/src/kanji_page.dart
+  lib/src/stroke_chart.dart   the stroke order chart of the header of a kanji page
   lib/src/character_link.dart
   lib/src/rust/               the generated bindings
   android/                    the Android runner
@@ -185,10 +187,17 @@ page that the user opens.
 
 **A page**
 
-Each page has a top bar with the back arrow and the search icon. A kanji page then has a header and
-a row of tabs. The content of the selected tab fills the rest of the page, and scrolls by itself. A
-tab with nothing in it is hidden: a kanji that is not a word has no Dict tab, and a kanji in no
-other word has no Words tab. A page with no tab is the header alone.
+Each page has a top bar with the back arrow and the search icon. A kanji page then has a header,
+a row of tabs, and the content of the selected tab under them, in 1 scroll: the page scrolls as a
+whole, and nothing in a tab scrolls by itself. Scrolling down takes the header, then the row of
+tabs, off the top, as any other part of the page; the row of tabs does not stay at the top bar. So
+a tall header, such as the stroke order chart of 鬱, leaves room on a short window as soon as the
+page scrolls. The wheel scrolls the page wherever the pointer is. The content of each tab, and of
+each sub-tab, is a sliver of the page (`CustomScrollView`), so a list of thousands of chips builds
+only the chips in view. A tap on a tab changes the content; a swipe does not, because a swipe
+across the page would compete with the scroll. A tab with nothing in it is hidden: a kanji that is
+not a word has no Dict tab, and a kanji in no other word has no Words tab. A page with no tab is
+the header alone, which scrolls.
 
 **Word page**
 
@@ -240,22 +249,43 @@ each reading, each group in order of frequency: 奇麗 7,364, 綺麗 9,122, き�
 
 **Kanji page**
 
-- **The header**: the character, large, with its **frequency rank** (`Kanji.rank`) under it, as
-  the word page shows the rank of a word: small, muted, after a chart icon, with the tooltip
-  "Frequency rank (Tatoeba)". A kanji that no sentence of Tatoeba has shows "unranked". The rank
-  takes the space that the readings leave beside the character, so it adds no line. Beside the
-  character, the readings and the meanings:
-  - A line with the label "On" and the first 3 on readings, and a line with the label "Kun" and
-    the first 3 kun readings, each in the order of `Kanji.readings` (the readings of common words
-    first), with a `VerticalDivider` between 2
-    readings. A line with no reading is hidden.
-  - A kun reading shows its okurigana in a lighter colour, without the `.`, and keeps the `-` of a
-    prefix or a suffix.
-  - A line with the label "Components" and the components of the kanji, each a character link,
-    with a `VerticalDivider` between 2 components. A kanji with no component data has no line. The
-    labels are 1 column, so the 3 lines start at the same place.
-  - The first 5 meanings, with a `VerticalDivider` between 2 meanings. A long list
-    wraps between meanings, and a line does not start with a divider.
+- **The header** has 2 rows.
+  - The first row has the character, large, with its **frequency rank** (`Kanji.rank`) under it,
+    as the word page shows the rank of a word: small, muted, after a chart icon, with the tooltip
+    "Frequency rank (Tatoeba)". A kanji that no sentence of Tatoeba has shows "unranked". The
+    page shows no stroke count: the chart has a cell for each stroke.
+  - Beside them, the **stroke order chart**: a cell for each stroke, in 1 grid of dotted lines in
+    `outlineVariant`, each cell with a fainter dotted cross at its centre.
+    - The cell of a stroke shows the strokes before it in the colour of the text, the stroke in
+      vermilion with a dot at its start, and the strokes after it faintly, so that the learner sees
+      where it goes in the whole.
+    - The cells fill rows, the stroke order reading left to right, then down. A row has 6 cells in
+      a compact window, narrower than 600 points (the compact window class of Material), such as
+      that of a phone, and 10 in a wider one, such as that of a desktop. On a phone, 語 (14
+      strokes) is 3 rows and 鬱 (29) is 5; on a desktop, 語 is 2 rows and 鬱 is 3. A kanji of
+      fewer strokes than a row has 1 row of its strokes alone.
+    - A cell is 56 points. If the page has no room for a row, the cells shrink so that it keeps its
+      columns, down to 40 points, in steps of 4 points so that the dots of the lines of 2 cells
+      meet: a phone of 390 points gives 44. Past that, a row takes as many columns as fit.
+    - A stroke is as wide as KanjiVG draws it (3 units of its box of 109), and 1.5 points at
+      least.
+  - The second row, across the page, has the readings, the components, and the meanings:
+    - A line with the label "On" and the first 3 on readings, and a line with the label "Kun" and
+      the first 3 kun readings, each in the order of `Kanji.readings` (the readings of common words
+      first), with a `VerticalDivider` between 2
+      readings. A line with no reading is hidden.
+    - A kun reading shows its okurigana in a lighter colour, without the `.`, and keeps the `-` of a
+      prefix or a suffix.
+    - A line with the label "Components" and the components of the kanji, each a character link,
+      with a `VerticalDivider` between 2 components. A kanji with no component data has no line. The
+      labels are 1 column, so the 3 lines start at the same place.
+    - The first 5 meanings, with a `VerticalDivider` between 2 meanings. A long list
+      wraps between meanings, and a line does not start with a divider.
+  - A character that KanjiVG does not cover has no strokes: its first row is the character with
+    its rank alone.
+  - The cells come from KanjiVG, and the large character of the header from the font, so their
+    shapes can differ a little. For 93 characters, the number of strokes of KanjiVG is not the
+    stroke count of KANJIDIC2 (`Docs/ingest-design.md`, section 6.7).
 - **Dict**: when the kanji is also a word, the entry of each word, 1 after the other, with a line
   between them, the most frequent word first (方 as ほう, then かた). The words with the kanji as
   a later written form follow: 路 has じ and ち, then みち (道・途・路・径). There is nothing to expand or

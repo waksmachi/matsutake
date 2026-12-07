@@ -1,7 +1,7 @@
 //! Schema of `content.db`.
 
 /// Value of `PRAGMA user_version` in a `content.db` with the tables of [`CREATE_TABLES`].
-pub const SCHEMA_VERSION: i32 = 10;
+pub const SCHEMA_VERSION: i32 = 11;
 
 /// The last frequency rank that orders words. Many words past it share a rank, because they occur
 /// a few times each in the dramas of Jiten, so their ranks are noise: lists treat them as 1 band of
@@ -52,6 +52,15 @@ CREATE TABLE character_component (
   character_id INTEGER NOT NULL REFERENCES character(id),
   component_id INTEGER NOT NULL REFERENCES character(id),
   PRIMARY KEY (character_id, component_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE character_stroke (                             -- the strokes of KanjiVG, in order
+  character_id INTEGER NOT NULL REFERENCES character(id),
+  position     INTEGER NOT NULL,                            -- the number of the stroke, from 1
+  path         TEXT NOT NULL,                               -- SVG path data: M, then C, absolute,
+                                                            -- in the 109 × 109 box of KanjiVG
+  component_id INTEGER REFERENCES character(id),            -- the direct component that draws it
+  PRIMARY KEY (character_id, position)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE written_form_kanji (

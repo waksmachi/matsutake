@@ -113,14 +113,16 @@ class PageScaffold extends StatelessWidget {
   }
 }
 
-/// A header, then a row of tabs, with the content of the selected tab below them. Each tab
-/// scrolls by itself. A page with no tab is the header alone.
+/// A header, then a row of tabs, with the content of the selected tab below them, in 1 scroll: the
+/// page scrolls as a whole, and the content of a tab does not scroll by itself. The content of each
+/// tab is a sliver, so a long list builds only what is in view. A page with no tab is the header
+/// alone, which scrolls.
 class TabbedPage extends StatelessWidget {
   const TabbedPage({super.key, required this.header, required this.tabs});
 
   final Widget header;
 
-  /// The content of each tab, by its label.
+  /// The content of each tab, as a sliver, by its label.
   final Map<String, Widget> tabs;
 
   @override
@@ -130,23 +132,39 @@ class TabbedPage extends StatelessWidget {
       child: this.header,
     );
     if (tabs.isEmpty) {
-      return Align(alignment: Alignment.topLeft, child: header);
+      return SingleChildScrollView(
+        child: Align(alignment: Alignment.topLeft, child: header),
+      );
     }
+    final contents = tabs.values.toList();
     return DefaultTabController(
       length: tabs.length,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [for (final label in tabs.keys) Tab(text: label)],
-          ),
-          // Space below the line of the tab bar, before the content of the tab.
-          const SizedBox(height: 8),
-          Expanded(child: TabBarView(children: tabs.values.toList())),
-        ],
+      child: Builder(
+        builder: (context) {
+          final controller = DefaultTabController.of(context);
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: header),
+              SliverToBoxAdapter(
+                child: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [for (final label in tabs.keys) Tab(text: label)],
+                ),
+              ),
+              // Space below the line of the tab bar, before the content of the tab.
+              const SliverToBoxAdapter(child: SizedBox(height: 8)),
+              // The content of the selected tab. Each tab starts again from its first sub-tab.
+              ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) => KeyedSubtree(
+                  key: ValueKey(controller.index),
+                  child: contents[controller.index],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

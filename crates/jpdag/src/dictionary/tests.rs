@@ -232,6 +232,15 @@ impl Fixture {
         );
     }
 
+    /// Gives a character a stroke, as SVG path data.
+    fn stroke(&self, character: char, position: u32, path: &str) {
+        self.character(character);
+        self.execute(
+            "INSERT INTO character_stroke VALUES (?1, ?2, ?3, NULL)",
+            params![u32::from(character), position, path],
+        );
+    }
+
     /// 休 with the components 亻 and 木, and 亻 with the base 人.
     fn with_rest(self) -> Fixture {
         self.component('休', '亻');
@@ -842,6 +851,46 @@ fn kanji_gives_its_rank_in_tatoeba() {
     let dictionary = fixture.open();
     assert_eq!(page(&dictionary, '日').rank, Some(12));
     assert_eq!(page(&dictionary, '曜').rank, None);
+}
+
+#[test]
+fn kanji_gives_its_strokes_in_order() {
+    let mut fixture = Fixture::new();
+    fixture.word(1, &["二"], &["に"], &["two"]);
+    fixture.word(2, &["口"], &["くち"], &["mouth"]);
+    // Inserted out of order.
+    fixture.stroke('二', 2, "M20,70 C40,70 60,70 90,70");
+    fixture.stroke('二', 1, "M30,30 C40,30 60,30 80,30");
+    let dictionary = fixture.open();
+
+    let strokes = page(&dictionary, '二').strokes;
+    assert_eq!(
+        strokes.iter().map(|s| s.path.clone()).collect::<Vec<_>>(),
+        [
+            vec![30.0, 30.0, 40.0, 30.0, 60.0, 30.0, 80.0, 30.0],
+            vec![20.0, 70.0, 40.0, 70.0, 60.0, 70.0, 90.0, 70.0],
+        ]
+    );
+    // KanjiVG does not cover 口 here.
+    assert_eq!(page(&dictionary, '口').strokes, []);
+}
+
+#[test]
+fn kanji_with_a_bad_stroke_is_an_error() {
+    let mut fixture = Fixture::new();
+    fixture.word(1, &["一"], &["いち"], &["one"]);
+    fixture.stroke('一', 1, "M0,0 L5,5");
+    let error = fixture.open().character('一', 10).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::Stroke {
+                character: '一',
+                ..
+            }
+        ),
+        "{error}"
+    );
 }
 
 #[test]

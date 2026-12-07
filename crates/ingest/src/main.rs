@@ -18,7 +18,7 @@ mod source;
 mod tatoeba_readings;
 mod words;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
@@ -115,6 +115,7 @@ fn parse_args() -> Result<Args> {
 struct Findings {
     set: components::CharacterSet,
     kvg_unresolved: Vec<kanjivg::UnresolvedGroup>,
+    kvg_misnumbered: Vec<kanjivg::MisnumberedStroke>,
     not_kanjivg_components: Vec<char>,
     /// Kanji of the written forms.
     form_kanji: BTreeSet<char>,
@@ -204,6 +205,22 @@ fn run(args: &Args) -> Result<String> {
         })
         .collect();
     let pair = |&(a, b): &(char, char)| (a as u32, b as u32);
+    let mut stroked: Vec<char> = kvg
+        .strokes
+        .keys()
+        .filter(|c| set.characters.contains(c))
+        .copied()
+        .collect();
+    stroked.sort();
+    let character_strokes = stroked
+        .iter()
+        .flat_map(|c| {
+            (1..).zip(&kvg.strokes[c]).map(|(position, stroke)| {
+                let component = stroke.component.map(|d| d as u32);
+                (*c as u32, position, stroke.path.clone(), component)
+            })
+        })
+        .collect();
     let rows = db::Rows {
         entries,
         written_form_kanji: kanji_links.iter().map(|&(id, k)| (id, k as u32)).collect(),
@@ -212,6 +229,7 @@ fn run(args: &Args) -> Result<String> {
         character_readings,
         character_nanori: kanjidic.nanori_rows(),
         character_components: set.character_components.iter().map(pair).collect(),
+        character_strokes,
         mutants: set.mutants.iter().map(pair).collect(),
         furigana: std::mem::take(&mut furigana.rows),
         accents: std::mem::take(&mut accents.rows),
@@ -278,6 +296,7 @@ fn run(args: &Args) -> Result<String> {
     let findings = Findings {
         set,
         kvg_unresolved: kvg.unresolved,
+        kvg_misnumbered: kvg.misnumbered,
         not_kanjivg_components,
         form_kanji: kanji_links.iter().map(|&(_, k)| k).collect(),
         kanjidic,
@@ -370,6 +389,8 @@ fn report(rows: &db::Rows, findings: &Findings, size: u64) -> String {
         let _ = writeln!(r, "  {}: {}", describe(group.kanji), group.element);
     }
 
+    report_strokes(&mut r, findings, rows);
+
     let _ = writeln!(r, "\nmutant rows: {}", set.mutants.len());
     for &(mutant, base) in &set.mutants {
         let _ = writeln!(r, "  {} → {}", describe(mutant), describe(base));
@@ -396,6 +417,53 @@ fn report(rows: &db::Rows, findings: &Findings, size: u64) -> String {
         size as f64 / 1e6
     );
     r
+}
+
+/// Adds the strokes of stage 3 to the report `r`, with the characters whose number of strokes is
+/// not the stroke count of KANJIDIC2.
+fn report_strokes(r: &mut String, findings: &Findings, rows: &db::Rows) {
+    let mut counts: BTreeMap<u32, u32> = BTreeMap::new();
+    for &(character_id, ..) in &rows.character_strokes {
+        *counts.entry(character_id).or_default() += 1;
+    }
+    let _ = writeln!(r, "\nCharacters with strokes: {}", counts.len());
+
+    let misnumbered = &findings.kvg_misnumbered;
+    let _ = writeln!(
+        r,
+        "\nKanjiVG strokes whose id does not end with -s and their number: {}",
+        misnumbered.len()
+    );
+    for stroke in misnumbered {
+        let id = stroke.id.as_deref().unwrap_or("no id");
+        let _ = writeln!(
+            r,
+            "  {} stroke {}: {id}",
+            describe(stroke.kanji),
+            stroke.position
+        );
+    }
+
+    let differ: Vec<(char, u32, u32)> = counts
+        .iter()
+        .filter_map(|(&id, &count)| {
+            let c = char::from_u32(id)?;
+            let kanjidic = findings.kanjidic.entries.get(&c)?.stroke_count?;
+            (kanjidic != count).then_some((c, count, kanjidic))
+        })
+        .collect();
+    let _ = writeln!(
+        r,
+        "\nCharacters whose KanjiVG strokes are not the KANJIDIC2 stroke count: {}",
+        differ.len()
+    );
+    for (c, count, kanjidic) in differ {
+        let _ = writeln!(
+            r,
+            "  {}: {count} strokes, KANJIDIC2 {kanjidic}",
+            describe(c)
+        );
+    }
 }
 
 /// Adds the findings of stage 6 to the report `r`.

@@ -120,6 +120,14 @@ pub struct Kanji {
     pub entries: Vec<Word>,
     pub words: KanjiWords,
     pub word_count: u32,
+    pub strokes: Vec<Stroke>,
+}
+
+/// A stroke of a kanji, in the 109 × 109 box of KanjiVG.
+pub struct Stroke {
+    /// The start point (x, y), then 6 numbers for each cubic Bézier curve: the 2 control points
+    /// and the end point.
+    pub path: Vec<f64>,
 }
 
 pub struct CharacterReading {
@@ -802,7 +810,14 @@ impl From<jpdag::dictionary::Kanji> for Kanji {
             entries: convert(kanji.entries),
             words: kanji.words.into(),
             word_count: kanji.word_count,
+            strokes: convert(kanji.strokes),
         }
+    }
+}
+
+impl From<jpdag::dictionary::Stroke> for Stroke {
+    fn from(stroke: jpdag::dictionary::Stroke) -> Self {
+        Stroke { path: stroke.path }
     }
 }
 

@@ -43,6 +43,8 @@ pub struct Entry {
     pub meanings: Vec<String>,
     /// Name readings (`<nanori>`), in file order.
     pub nanori: Vec<String>,
+    /// The first `<stroke_count>`: the number of strokes. Those after it are common miscounts.
+    pub stroke_count: Option<u32>,
 }
 
 #[derive(Debug, Default)]
@@ -183,6 +185,13 @@ pub fn parse(input: Source, characters: &BTreeSet<char>) -> Result<Kanjidic> {
                         }
                     }
                     ("nanori", Some(e)) => e.nanori.push(value.to_owned()),
+                    ("stroke_count", Some(e)) => {
+                        if e.stroke_count.is_none() {
+                            e.stroke_count = Some(value.parse().map_err(|_| {
+                                anyhow!("KANJIDIC2 line {start_line}: stroke count {value:?}")
+                            })?);
+                        }
+                    }
                     ("character", Some(_)) => {
                         let done = entry.take().expect("inside a character");
                         match literal.take() {
@@ -281,6 +290,7 @@ mod tests {
             ],
             meanings: vec!["word".into(), "speech".into(), "language".into()],
             nanori: vec![],
+            stroke_count: Some(14),
         }
     }
 
@@ -330,6 +340,14 @@ mod tests {
                 (0x8A9E, 2, "speech".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn first_stroke_count_is_kept() {
+        // The second count is a common miscount.
+        let body = "<character>\n<literal>語</literal>\n<misc>\n<stroke_count>14</stroke_count>\n\
+                    <stroke_count>13</stroke_count>\n</misc>\n</character>";
+        assert_eq!(entry(body, '語').stroke_count, Some(14));
     }
 
     #[test]

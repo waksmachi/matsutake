@@ -18,7 +18,7 @@ pub struct Source {
     pub attribution: &'static str,
 }
 
-/// Rows of the 27 tables. Each character is a code point.
+/// Rows of the 28 tables. Each character is a code point.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Rows {
     /// Rows of `word`, the entry tables, and the tag tables.
@@ -34,6 +34,8 @@ pub struct Rows {
     pub character_nanori: Vec<(u32, u32, String)>,
     /// Each row as (character_id, component_id).
     pub character_components: Vec<(u32, u32)>,
+    /// Each row as (character_id, position, path, component_id).
+    pub character_strokes: Vec<(u32, u32, String, Option<u32>)>,
     /// Each row as (mutant_id, base_id).
     pub mutants: Vec<(u32, u32)>,
     /// Each row as (written_form_id, reading_id, position, start, length, kana).
@@ -55,7 +57,7 @@ pub struct Rows {
 
 impl Rows {
     /// Number of rows in each table, in schema order.
-    pub fn counts(&self) -> [(&'static str, usize); 27] {
+    pub fn counts(&self) -> [(&'static str, usize); 28] {
         let e = &self.entries;
         [
             ("word", e.words.len()),
@@ -64,6 +66,7 @@ impl Rows {
             ("character_reading", self.character_readings.len()),
             ("character_nanori", self.character_nanori.len()),
             ("character_component", self.character_components.len()),
+            ("character_stroke", self.character_strokes.len()),
             ("written_form_kanji", self.written_form_kanji.len()),
             ("mutant", self.mutants.len()),
             ("written_form", e.written_forms.len()),
@@ -151,6 +154,10 @@ fn insert_rows(tx: &Transaction, rows: &Rows) -> Result<()> {
     let mut insert = tx.prepare("INSERT INTO character_nanori VALUES (?1, ?2, ?3)")?;
     for (character_id, position, text) in &rows.character_nanori {
         insert.execute(params![character_id, position, text])?;
+    }
+    let mut insert = tx.prepare("INSERT INTO character_stroke VALUES (?1, ?2, ?3, ?4)")?;
+    for (character_id, position, path, component_id) in &rows.character_strokes {
+        insert.execute(params![character_id, position, path, component_id])?;
     }
     let mut insert = tx.prepare("INSERT INTO written_form VALUES (?1, ?2, ?3, ?4)")?;
     for k in &e.written_forms {
@@ -340,6 +347,15 @@ mod tests {
             ],
             character_nanori: vec![(0x4F11, 1, "よし".into())],
             character_components: vec![(0x4F11, 0x4EBB), (0x4F11, 0x6728)],
+            character_strokes: vec![
+                (
+                    0x4F11,
+                    1,
+                    "M33.5,15.5 C33.63,16.58 33.46,18 33.05,19.4".into(),
+                    Some(0x4EBB),
+                ),
+                (0x4F11, 2, "M60,50 C62,52 65,56 90,80".into(), None),
+            ],
             mutants: vec![(0x4EBB, 0x4EBA)],
             furigana: vec![(1, 1, 1, 0, 1, "やす".into())],
             accents: vec![(1, 1, 1, 2)],
@@ -363,9 +379,13 @@ mod tests {
         write(&dir, &Rows::default()).unwrap();
         let conn = Connection::open(dir.join("content.db")).unwrap();
         let tables = names(&conn, "table");
-        assert_eq!(tables.len(), 27, "{tables:?}");
+        assert_eq!(tables.len(), 28, "{tables:?}");
         assert_eq!(names(&conn, "index").len(), 9);
         assert_eq!(columns(&conn, "mutant"), ["mutant_id", "base_id"]);
+        assert_eq!(
+            columns(&conn, "character_stroke"),
+            ["character_id", "position", "path", "component_id"]
+        );
         assert_eq!(
             columns(&conn, "character_reading"),
             [
@@ -421,6 +441,13 @@ mod tests {
             ["よし"]
         );
         assert_eq!(strings(&conn, "SELECT version FROM source"), ["2026-09-28"]);
+        assert_eq!(
+            strings(&conn, "SELECT path FROM character_stroke ORDER BY position"),
+            [
+                "M33.5,15.5 C33.63,16.58 33.46,18 33.05,19.4",
+                "M60,50 C62,52 65,56 90,80"
+            ]
+        );
     }
 
     #[test]

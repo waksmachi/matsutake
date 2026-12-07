@@ -15,7 +15,7 @@ database of the app, from free public data sources.
 The `ingest` crate builds the graph in stages.
 
 1. *JMdict* gives the words, with their written forms, readings, senses, glosses, and tags.
-2. *KanjiVG* gives the component tree of each character.
+2. *KanjiVG* gives the component tree of each character, and its strokes in the order of writing.
 3. `data/mutants.tsv`, a list in this repository, gives the mutant mapping.
 4. *KANJIDIC2* gives the details of each character of the graph: its meanings and its readings.
    KANJIDIC2 adds no character to the graph.
@@ -32,7 +32,7 @@ The `ingest` crate builds the graph in stages.
 
 ## 2. Scope
 
-This design covers 27 tables in 5 groups.
+This design covers 28 tables in 5 groups.
 
 The graph:
 
@@ -44,13 +44,14 @@ The graph:
 | `character_component` | Direct components of each character |
 | `mutant` | Base of each mutant |
 
-The details of each character, from KANJIDIC2:
+The details of each character, from KANJIDIC2, KanjiVG, and Tatoeba:
 
 | Table | Content |
 | --- | --- |
-| `character_meaning` | English meanings of each character (`<meaning>`) |
-| `character_reading` | On readings and kun readings of each character (`<reading>`), with the number of words that use each reading (from JmdictFurigana) |
-| `character_nanori` | Readings of each character that occur only in names (`<nanori>`) |
+| `character_meaning` | English meanings of each character (KANJIDIC2 `<meaning>`) |
+| `character_reading` | On readings and kun readings of each character (KANJIDIC2 `<reading>`), with the number of words that use each reading (from JmdictFurigana) |
+| `character_nanori` | Readings of each character that occur only in names (KANJIDIC2 `<nanori>`) |
+| `character_stroke` | The strokes of each character in the order of writing, from KanjiVG: the path of each, and the direct component that draws it |
 | `character_frequency` | The frequency rank of each kanji in the Japanese sentences of Tatoeba, and its count |
 
 The structure of each JMdict entry:
@@ -101,6 +102,7 @@ The provenance of the data:
 | Sense note | A free-text note about the use of 1 sense, for example "before a verb in negative form". The `<s_inf>` element gives the note. |
 | Tag | A JMdict entity, for example `uk`, in 1 of 6 categories: `ke_inf`, `re_inf`, `pos`, `field`, `misc`, or `dial` |
 | Group | A `<g>` element of KanjiVG. A group holds the strokes of 1 part of a character. |
+| Stroke | A `<path>` element of KanjiVG: 1 stroke of the brush, as SVG path data in a box of 109 × 109 |
 | KanjiVG entry | A `<kanji>` element of KanjiVG that stage 3 keeps. A KanjiVG entry describes 1 character. |
 | Direct component | A component at the highest level of the groups of a character (section 6.4). 言 and 吾 are the direct components of 語. |
 | KanjiVG component | A character that is a direct component of 1 or more KanjiVG entries |
@@ -122,8 +124,8 @@ The provenance of the data:
 | Source | File | Publisher | Licence | Use |
 | --- | --- | --- | --- | --- |
 | JMdict | `JMdict_e.gz` | EDRDG | CC BY-SA 4.0 | Entries, written forms, readings, senses, and tags |
-| KanjiVG | `kanjivg-YYYYMMDD.xml.gz`, from the GitHub release | KanjiVG project | CC BY-SA 3.0 | Components of each character |
-| KANJIDIC2 | `kanjidic2.xml.gz` | EDRDG | CC BY-SA 4.0 | Meanings and readings of each character |
+| KanjiVG | `kanjivg-YYYYMMDD.xml.gz`, from the GitHub release | KanjiVG project | CC BY-SA 3.0 | Components and strokes of each character |
+| KANJIDIC2 | `kanjidic2.xml.gz` | EDRDG | CC BY-SA 4.0 | Meanings and readings of each character, and the stroke count that the build report compares with KanjiVG |
 | JmdictFurigana | `JmdictFurigana-YYYY-MM-DD.txt`, from the GitHub release | Doublevil | CC BY-SA, the licence of JMdict | The kanji of each written form that each part of its reading belongs to |
 | Kanjium | `kanjium-accents-COMMIT.txt`, `data/source_files/raw/accents.txt` at a commit of the GitHub repository | Uros O. (mifunetoshiro) | CC BY-SA 4.0 | The pitch accents of each written form and reading |
 | Jiten | `jiten-drama.zip`, the Yomitan frequency dictionary of the drama list of jiten.moe | Jiten | CC BY-SA 4.0 | The frequency rank of each word in the subtitles of Japanese TV dramas |
@@ -204,6 +206,15 @@ CREATE TABLE character_component (
   character_id INTEGER NOT NULL REFERENCES character(id),
   component_id INTEGER NOT NULL REFERENCES character(id),
   PRIMARY KEY (character_id, component_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE character_stroke (                             -- the strokes of KanjiVG, in order
+  character_id INTEGER NOT NULL REFERENCES character(id),
+  position     INTEGER NOT NULL,                            -- the number of the stroke, from 1
+  path         TEXT NOT NULL,                               -- SVG path data: M, then C, absolute,
+                                                            -- in the 109 × 109 box of KanjiVG
+  component_id INTEGER REFERENCES character(id),            -- the direct component that draws it
+  PRIMARY KEY (character_id, position)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE written_form_kanji (
@@ -373,11 +384,17 @@ the cards in the order of their ranks.
 
 `word` is represented by its JMdict `ent_seq`, and `character` is its code point.
 
+`character_stroke` holds the strokes of each character that has a KanjiVG entry with strokes, so a
+character with no rows is an uncovered character. `component_id` is NULL for a stroke that no
+group of a direct component holds. No query reads it yet: it is there so that the app can show the
+strokes of each component.
+
 `content.db` does not record whether a character has a KANJIDIC2 entry: a character with no entry,
 and a character whose entry has no meaning and no reading, look the same. `character_reading` has
 no index on `text`.
 
-This schema is `SCHEMA_VERSION` 10. Version 9 had no `character_nanori`, version 8 had no
+This schema is `SCHEMA_VERSION` 11. Version 10 had no `character_stroke`, version 9 had no
+`character_nanori`, version 8 had no
 `card_frequency`, version 7 had no
 `character_frequency`, version 6 had no
 `character_reading.common_word_count`,
@@ -444,7 +461,7 @@ as in 部. KanjiVG names the right one in each kanji, so they also stay 2 charac
 | --- | --- | --- |
 | 1. Parse JMdict | `JMdict_e.gz` | Each entry, with its written forms, readings, senses, and tags |
 | 2. Build the word rows | Stage 1 | Rows of `word`, `written_form_kanji`, the entry tables, and the tag tables |
-| 3. Parse KanjiVG | `kanjivg-*.xml.gz` | Direct components of each KanjiVG entry |
+| 3. Parse KanjiVG | `kanjivg-*.xml.gz` | Direct components and strokes of each KanjiVG entry |
 | 4. Read the mutants | `data/mutants.tsv`, and the KanjiVG components of stage 3 | Candidate `mutant` rows |
 | 5. Complete the character set | Stages 2, 3, and 4 | `character`, `character_component`, and `mutant` rows |
 | 6. Read KANJIDIC2 | `kanjidic2.xml.gz`, and the character set of stage 5 | `character_meaning`, `character_reading`, and `character_nanori` rows |
@@ -453,7 +470,7 @@ as in 部. KanjiVG names the right one in each kanji, so they also stay 2 charac
 | 9. Read the ranks | `jiten-drama.zip`, and the rows of stage 2 | `written_form_frequency` and `reading_frequency` rows |
 | 10. Count the kanji | `tatoeba-*/jpn_sentences_detailed.tsv`, and the character set of stage 5 | `character_frequency` rows |
 | 11. Rank the cards | `tatoeba-*/jpn_indices.csv` and `jpn_transcriptions.tsv`, and the rows of stages 2 and 9 | `card_frequency` rows |
-| 12. Write `content.db` | Stages 1 to 11 | `character_reading.common_word_count`, and `content.db` |
+| 12. Write `content.db` | Stages 1 to 11 | `character_reading.common_word_count`, `character_stroke` rows of the character set, and `content.db` |
 
 ### 6.1 Normalization
 
@@ -623,6 +640,38 @@ KanjiVG gives some components without a code point. KanjiVG then uses a Chinese 
 group with such a component gives no direct component, so the parser visits its child groups. The
 build report lists these groups.
 
+**Strokes.** Each `<path>` element of a KanjiVG entry is 1 stroke, at any depth of the groups.
+KanjiVG writes the strokes in the order of writing, and ends the `id` of each with `-s` and its
+number, as in `kvg:08a9e-s1`. These are the first 2 strokes of 語:
+
+```xml
+<g id="kvg:08a9e-g1" kvg:element="言" kvg:position="left" kvg:radical="general">
+  <path id="kvg:08a9e-s1" kvg:type="㇔" d="M26,15.25c2.82,1.41,7.29,5.8,8,8"/>
+  <path id="kvg:08a9e-s2" kvg:type="㇐" d="M12.37,32.97c1.25,0.28,2.88,0.66,4.36,0.53c7.02-0.59,…"/>
+```
+
+1. Number the `<path>` elements of the entry in file order, from 1.
+2. If the `id` of a stroke does not end with `-s` and its number, list the stroke in the build
+   report. The number of the file order stays.
+3. Read the `d` attribute with `jpdag::stroke::parse_path`. KanjiVG writes 1 `M` or `m`, then `C`,
+   `c`, `S`, and `s` commands. The function gives absolute coordinates, and makes each `S` or `s`
+   a `C` whose first control point is the reflection of the last control point of the curve
+   before.
+4. If the path has another command, such as a line or `z`, a second move, or no curve, stop the
+   build, with the line number.
+5. Write the path again with `jpdag::stroke::format_path`: `M`, then a `C` for each curve, each
+   number rounded to 2 decimals. The first stroke of 語 becomes `M26,15.25 C28.82,16.66
+   33.29,21.05 34,23.25`.
+6. The component of the stroke is the direct component of the group that holds it, at any depth:
+   the second stroke of 語 is in the group 言, and the fifth in 口 inside 言, so both have the
+   component 言. A stroke that no group of a direct component holds has none.
+
+The path keeps SVG syntax, so a developer can paste it into an SVG file, and the dictionary reads it
+with the same function. Absolute coordinates with `C` alone make each stroke a start point and a
+list of curves, which the app draws with no SVG parser. Stage 12 writes the strokes of the
+characters of the character set. The KanjiVG release r20250816 gives strokes to 5,619 of them,
+and to 3,008 of the 3,017 kanji with a rank; 68,483 strokes in all.
+
 Stage 3 also reads the file's version: the date in the header comment "This file was generated
 on YYYY-MM-DD". If the file has no such comment, the version is NULL, and the build report says so.
 
@@ -723,8 +772,9 @@ characters its details. This element shows the parts of the entry of 語 that st
    `kun`.
 5. Keep the text of each `<meaning>` that has no `m_lang` attribute.
 6. Keep the text of each `<nanori>`.
-7. Discard all other elements.
-8. If 2 elements give the same character, stop the build.
+7. Keep the number of the first `<stroke_count>`. The next ones of an entry are common miscounts.
+8. Discard all other elements.
+9. If 2 elements give the same character, stop the build.
 
 Stage 6 keeps the readings of an entry in file order, with 1 sequence of positions for the on
 readings and the kun readings together. It keeps the meanings and the nanori in file order. Each
@@ -739,6 +789,11 @@ Step 3 does not normalize the literal. The character set holds normalized code p
 entry of a compatibility ideograph, for example U+FA19, matches no character, and step 3 ignores
 it. Normalization replaces U+FA19 with 神, and 神 has its own entry. If step 3 normalized the
 literal, 2 entries would give 神.
+
+**Stroke count.** No table holds the stroke count of KANJIDIC2: the kanji page counts the strokes
+of KanjiVG, which it draws. The build report lists each character whose number of KanjiVG strokes
+is not its KANJIDIC2 stroke count, as a check of the 2 sources: 93 characters with r20250816, 43 of
+them with a rank, such as 僅 (13 and 12) and 噌 (15 and 14).
 
 **Kun readings.** Stage 6 keeps the text as KANJIDIC2 writes it, with the `.` and the `-`, for
 example かた.る and なま-. The dictionary decides how to show these marks.
@@ -765,7 +820,6 @@ of the base in their place, through `mutant`.
 | Element | Content | Reason |
 | --- | --- | --- |
 | `<freq>` | Rank of a character in a count of newspaper text | No list uses it |
-| `<stroke_count>` | Number of strokes of a character | No page shows it, and no list uses it for its order |
 | `<grade>` | School list that holds a character: the year of elementary school, the other Jōyō kanji, or the kanji for names | No page shows it |
 | `<jlpt>` | Level of the Japanese Language Proficiency Test | The levels are those of the test before 2010, which had 4 levels and not 5 |
 | `<rad_name>` | Name of a radical, for example りっしんべん for 忄 | Needs a place on the mutant page |
@@ -990,7 +1044,7 @@ Stage 12 writes a new file and replaces `content.db` only after all checks pass.
 leaves the previous `content.db` unchanged.
 
 1. Open `content.db.tmp` in the output directory.
-2. Create the 27 tables and the indexes with the statements of `jpdag::schema`.
+2. Create the 28 tables and the indexes with the statements of `jpdag::schema`.
 3. Set `PRAGMA user_version` to `SCHEMA_VERSION`.
 4. Insert all rows in 1 transaction.
 5. Run `PRAGMA foreign_key_check`.
@@ -1023,6 +1077,9 @@ report shows what the sources gave and what the pipeline discarded:
 - each `<re_restr>`, `<stagk>`, or `<stagr>` restriction that stage 2 skips, with the `ent_seq` of
   its entry
 - each KanjiVG group whose `kvg:element` value does not give exactly 1 code point after normalization
+- number of characters with strokes
+- each KanjiVG stroke whose `id` does not end with `-s` and its number
+- each character whose number of KanjiVG strokes is not its KANJIDIC2 stroke count, with both
 - each `mutant` row
 - each mutant in `data/mutants.tsv` that is not a KanjiVG component
 - number of characters with a KANJIDIC2 entry, and the number of KANJIDIC2 entries that stage 6
@@ -1084,6 +1141,7 @@ cargo test -p ingest --test build_checks -- --ignored
 | `cards_have_ranks_by_their_readings` | 日本＝にほん and 一人＝ひとり are in the top 1,000, ahead of 日本＝にっぽん and far ahead of 一人＝いちにん; 言う＝いう is ahead of 言う＝ゆう; 一度＝いちど is far ahead of 一度＝ひとたび; きれい in kana is ahead of 綺麗; and no search-only form has a card |
 | `kanji_have_frequency_ranks` | 人, 日, and 一 are in the top 20, 道 has a better rank than 径, and 2,500 or more kanji have a rank |
 | `kanji_have_their_nanori_apart` | 信 has the nanori のぶ, which is not 1 of its readings |
+| `kanji_have_their_strokes` | 語 has 14 strokes whose paths `jpdag::stroke::parse_path` reads, the first 7 with the component 言 and the last 7 with 吾, and 3,000 or more kanji with a rank have strokes |
 | `golden_character_details_exist` | 語 has the meanings word, speech, and language in that order, the on reading ゴ, and the kun readings かた.る and かた.らう |
 | `mutants_keep_their_radical_meanings` | 氵 has the meaning water, and ⻞, which has no KANJIDIC2 entry, has no meaning and no reading |
 | `readings_have_word_counts` | More words use ゴ of 語 than かた.る, かた.る has a count, and ガク of 学 has a count of 100 or more |
@@ -1121,6 +1179,21 @@ Each row gives the name of the test function of the case.
 | `radical_mound_and_radical_city_are_unchanged` | ⻖ (U+2ED6) and ⻏ (U+2ECF) | ⻖ (U+2ED6) and ⻏ (U+2ECF) |
 | `radical_dog_merges_with_its_ideograph` | ⺨ (U+2EA8) | 犭 (U+72AD) |
 | `radical_small_is_unchanged` | ⺌ (U+2E8C) | ⺌ (U+2E8C) |
+
+### `jpdag::stroke` (`crates/jpdag/src/stroke.rs`)
+
+| Test | Input | Expected result |
+| --- | --- | --- |
+| `absolute_curve` | `M26,15.25C28.82,16.66,33.29,21.05,34,23.25` | The start point and 6 numbers |
+| `relative_curves_add_up` | `m` and 2 `c` curves | Absolute coordinates, each from the end of the curve before |
+| `numbers_without_separators` | `c7.02-0.59,17.78-1.75.5.5` | A sign or a second `.` starts a number |
+| `relative_move_starts_at_the_origin` | `m1,2…` | Start point (1, 2) |
+| `smooth_curve_reflects_the_last_control_point` | `S` and `s` after a `C` | First control point reflected about the current point; `S` and `s` give the same points |
+| `smooth_curve_first_uses_the_current_point` | `S` after the move | First control point is the current point |
+| `commands_repeat` | 12 numbers after 1 `c` | 2 curves |
+| `rejects_other_paths` | An empty path, a move alone, a curve first, `L`, an implicit line, a missing number, 2 moves, and `z` | An error for each |
+| `format_rounds_to_2_decimals` | 0.1 + 0.2, -0.001, and 3.456 | `0.3`, `0`, and `3.46`, with no trailing zeros |
+| `formatted_path_parses_to_the_same_points` | A KanjiVG path, written and read again | The same text |
 
 ### `jmdict.rs`
 
@@ -1190,6 +1263,11 @@ Each row gives the name of the test function of the case.
 | `radical_eat_two_is_a_component` | `kvg:element="⻞"` | Direct component ⻞ |
 | `entry_that_normalization_changes_is_ignored` | `<kanji>` element of ⺨ | No KanjiVG entry |
 | `generated_comment_gives_the_version` | Comment "This file was generated on 2025-08-16 from the most recent KanjiVG data." | Version 2025-08-16 |
+| `strokes_come_in_file_order_in_absolute_coordinates` | 休 with 5 strokes, with `c`, `C`, `s`, and `m`, some in nested groups | 5 strokes in file order, in absolute coordinates with `M` and `C` |
+| `stroke_names_the_direct_component_that_holds_it` | The same 休, with a stroke in a group with no element inside 木, and a stroke in the top group | Components 亻, 亻, 木, 木, and none |
+| `entry_with_no_stroke_has_no_strokes` | An entry with groups and no `<path>` | Components, and no strokes |
+| `stroke_out_of_number_is_reported` | A stroke whose `id` ends with `-s7` in position 2 | The stroke keeps position 2, and the build report lists it |
+| `path_that_is_not_a_curve_stops_the_build` | A path with `L` | Build fails, and the error gives the line number |
 
 ### `mutants.rs`
 
@@ -1219,11 +1297,12 @@ Each row gives the name of the test function of the case.
 
 | Test | Input | Expected result |
 | --- | --- | --- |
-| `keeps_the_details_of_an_entry` | Entry of 語 from section 6.7 | 3 readings and 3 meanings |
+| `keeps_the_details_of_an_entry` | Entry of 語 from section 6.7, with its `<stroke_count>` | 3 readings, 3 meanings, and the stroke count 14 |
 | `readings_keep_their_order_and_type` | `ja_on` ゴ, then `ja_kun` かた.る and かた.らう | Positions 1 to 3, with the types `on`, `kun`, and `kun`, and the text with its `.` |
 | `other_reading_types_are_discarded` | Readings of the types `pinyin`, `korean_r`, `korean_h`, and `vietnam` | No readings |
 | `meanings_of_other_languages_are_discarded` | A `<meaning>` with `m_lang="fr"` between 2 English meanings | 2 English meanings, with the positions 1 and 2 |
 | `entry_without_readings_and_meanings` | An entry with a `<literal>` only | No readings and no meanings |
+| `first_stroke_count_is_kept` | 2 `<stroke_count>` elements, 14 and 13 | Stroke count 14 |
 | `nanori_are_kept_apart_from_the_readings` | An entry of 生 with the on reading セイ and the nanori あさ and いく | 1 reading, セイ, and the nanori あさ and いく, as 2 `character_nanori` rows |
 | `character_outside_the_set_is_ignored` | An entry whose literal is not in the character set | No entry, and the build report counts it |
 | `literal_is_not_normalized` | Entry of U+FA19, a compatibility ideograph, with 神 in the set | No entry for U+FA19, and no details for 神 from it |
@@ -1318,7 +1397,7 @@ Each row gives the name of the test function of the case.
 
 | Test | Input | Expected result |
 | --- | --- | --- |
-| `empty_build_creates_the_schema` | A build with no rows | 27 tables and the indexes of section 5. `PRAGMA user_version` equals `SCHEMA_VERSION`. |
+| `empty_build_creates_the_schema` | A build with no rows | 28 tables and the indexes of section 5. `PRAGMA user_version` equals `SCHEMA_VERSION`. |
 | `rows_round_trip` | A small set of rows | Same rows in each table |
 | `foreign_key_violation_fails_the_build` | A `written_form_kanji` row whose `kanji_id` has no `character` row | Build fails, and no `content.db` exists |
 | `failed_build_keeps_the_previous_db` | A failure after the insert, with a previous `content.db` | Previous `content.db` is unchanged, and no `content.db.tmp` exists |
@@ -1327,7 +1406,7 @@ Each row gives the name of the test function of the case.
 
 | Test | Input | Expected result |
 | --- | --- | --- |
-| `fixture_rows_equal_expected` | Fixture sources in `tests/fixtures/` | Rows of the 27 tables equal the rows in `tests/fixtures/expected.tsv` |
+| `fixture_rows_equal_expected` | Fixture sources in `tests/fixtures/` | Rows of the 28 tables equal the rows in `tests/fixtures/expected.tsv` |
 | `two_runs_give_the_same_rows` | 2 runs on the same fixtures | Same rows in each table |
 | `report_counts_match_the_fixtures` | Fixture sources | Counts in the build report that match the fixtures |
 
@@ -1336,7 +1415,10 @@ The fixtures hold:
 - 1 JMdict entry for each case of `kanji_links.rs`
 - JMdict entries with readings, senses, glosses, restrictions, and tags of each category, for the
   cases of `words.rs`
-- KanjiVG entries of 語, 吾, and 休
+- KanjiVG entries of 語, 吾, and 休. Each stroke is 1 curve in relative coordinates. The strokes of
+  語 end their ids with `-s2`, `-s4`, and `-s5`, which the build report lists, and 休 has a third
+  stroke outside its components, with an `s` curve. All 3 have fewer strokes than their KANJIDIC2
+  stroke counts, which the build report lists.
 - 1 KanjiVG entry with a direct component that has no KanjiVG entry
 - 1 KanjiVG entry with the direct component ⻞
 - 1 kanji of a word with no KanjiVG entry

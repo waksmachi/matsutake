@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `convert`, `lock`, `lock`, `new_files`, `now`, `pack_of`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The last frequency rank that orders words: the ranks past it are noise.
 int commonRank() => RustLib.instance.api.crateApiCommonRank();
@@ -1072,6 +1072,7 @@ class Kanji {
   final List<Word> entries;
   final KanjiWords words;
   final int wordCount;
+  final List<Stroke> strokes;
 
   const Kanji({
     required this.character,
@@ -1084,6 +1085,7 @@ class Kanji {
     required this.entries,
     required this.words,
     required this.wordCount,
+    required this.strokes,
   });
 
   @override
@@ -1097,7 +1099,8 @@ class Kanji {
       forms.hashCode ^
       entries.hashCode ^
       words.hashCode ^
-      wordCount.hashCode;
+      wordCount.hashCode ^
+      strokes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1113,7 +1116,8 @@ class Kanji {
           forms == other.forms &&
           entries == other.entries &&
           words == other.words &&
-          wordCount == other.wordCount;
+          wordCount == other.wordCount &&
+          strokes == other.strokes;
 }
 
 class KanjiWords {
@@ -1613,6 +1617,23 @@ class Settings {
           bundlesOff == other.bundlesOff &&
           explainModel == other.explainModel &&
           explainReasoning == other.explainReasoning;
+}
+
+/// A stroke of a kanji, in the 109 × 109 box of KanjiVG.
+class Stroke {
+  /// The start point (x, y), then 6 numbers for each cubic Bézier curve: the 2 control points
+  /// and the end point.
+  final Float64List path;
+
+  const Stroke({required this.path});
+
+  @override
+  int get hashCode => path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Stroke && runtimeType == other.runtimeType && path == other.path;
 }
 
 /// A subtitle file, and the Jimaku entry and file that it came from, if it did.

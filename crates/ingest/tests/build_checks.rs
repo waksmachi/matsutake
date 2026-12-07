@@ -286,6 +286,34 @@ fn golden_character_details_exist() {
 
 #[test]
 #[ignore]
+fn kanji_have_their_strokes() {
+    let conn = content_db();
+    let paths = strings(
+        &conn,
+        "SELECT path FROM character_stroke WHERE character_id = ?1 ORDER BY position",
+        '語',
+    );
+    assert_eq!(paths.len(), 14);
+    for path in &paths {
+        jpdag::stroke::parse_path(path).unwrap();
+    }
+    let components = strings(
+        &conn,
+        "SELECT char(component_id) FROM character_stroke WHERE character_id = ?1 ORDER BY position",
+        '語',
+    );
+    assert_eq!(components[..7], ["言"; 7]);
+    assert_eq!(components[7..], ["吾"; 7]);
+    let ranked_with_strokes = count(
+        &conn,
+        "SELECT count(*) FROM character_frequency f WHERE EXISTS (
+           SELECT 1 FROM character_stroke s WHERE s.character_id = f.character_id)",
+    );
+    assert!(ranked_with_strokes >= 3000, "{ranked_with_strokes}");
+}
+
+#[test]
+#[ignore]
 fn kanji_have_their_nanori_apart() {
     let conn = content_db();
     let nanori = strings(

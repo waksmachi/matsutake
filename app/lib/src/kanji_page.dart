@@ -4,10 +4,11 @@ import 'character_link.dart';
 import 'dictionary.dart';
 import 'rust/api.dart' hide character;
 import 'rust/api.dart' as api show character;
+import 'stroke_chart.dart';
 import 'word_page.dart';
 import 'tooltip.dart';
 
-/// The page asks for each word of the kanji, because the Words tab scrolls.
+/// The page asks for each word of the kanji, because the Words tab builds only the chips in view.
 const _wordLimit = 1 << 20;
 
 /// The number of on readings and of kun readings in the header, in order of word count.
@@ -25,8 +26,8 @@ void openKanjiPage(NavigatorState navigator, String character) {
   );
 }
 
-/// The page of a kanji: the kanji and its first readings at the top, then the tabs Dict, Chars,
-/// and Words.
+/// The page of a kanji: the kanji and its stroke order at the top, its first readings under them,
+/// then the tabs Dict, Chars, and Words.
 class KanjiPage extends StatefulWidget {
   const KanjiPage({super.key, required this.character});
 
@@ -50,27 +51,42 @@ class _KanjiPageState extends State<KanjiPage> {
         future: _kanji,
         missing: 'This character is not in the dictionary.',
         builder: (context, kanji) => TabbedPage(
-          header: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          // The kanji and its stroke order, then the readings and the meanings under them.
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // The frequency rank is under the kanji, in the space that the readings leave.
-              Column(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SelectableText(
-                    kanji.character,
-                    style: const TextStyle(fontSize: 64, height: 1.2),
+                  // The frequency rank is under the kanji.
+                  Column(
+                    children: [
+                      SelectableText(
+                        kanji.character,
+                        style: const TextStyle(fontSize: 64, height: 1.2),
+                      ),
+                      RankLabel(
+                        label: switch (kanji.rank) {
+                          final rank? => grouped(rank),
+                          null => 'unranked',
+                        },
+                        tooltip: 'Frequency rank (Tatoeba)',
+                      ),
+                    ],
                   ),
-                  RankLabel(
-                    label: switch (kanji.rank) {
-                      final rank? => grouped(rank),
-                      null => 'unranked',
-                    },
-                    tooltip: 'Frequency rank (Tatoeba)',
-                  ),
+                  if (kanji.strokes.isNotEmpty) ...[
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: StrokeChart(strokes: kanji.strokes),
+                      ),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(width: 24),
-              Expanded(child: _KanjiDetails(kanji: kanji)),
+              const SizedBox(height: 12),
+              _KanjiDetails(kanji: kanji),
             ],
           ),
           // A tab with nothing in it is hidden.
@@ -113,41 +129,35 @@ class _KanjiDetails extends StatelessWidget {
     final label = theme.textTheme.labelMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // The labels are 1 column, so the lines start at the same place.
-          Table(
-            columnWidths: const {
-              0: IntrinsicColumnWidth(),
-              1: FlexColumnWidth(),
-            },
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            children: [
-              for (final (text, content) in lines)
-                TableRow(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Text(text, style: label),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: content,
-                    ),
-                  ],
-                ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // The labels are 1 column, so the lines start at the same place.
+        Table(
+          columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth()},
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          children: [
+            for (final (text, content) in lines)
+              TableRow(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Text(text, style: label),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: content,
+                  ),
+                ],
+              ),
+          ],
+        ),
+        if (meanings.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: _Meanings(meanings: meanings.toList()),
           ),
-          if (meanings.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: _Meanings(meanings: meanings.toList()),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -230,10 +240,9 @@ class _DictTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return SingleChildScrollView(
+    return SliverPadding(
       padding: pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      sliver: SliverList.list(
         children: [
           for (final (index, entry) in kanji.entries.indexed) ...[
             if (index > 0) Divider(height: 24, color: colors.outlineVariant),
@@ -295,11 +304,11 @@ class _WordsTab extends StatelessWidget {
 }
 
 /// The content of a tab in sub-tabs: the sub-tabs at the top, and the content of the selected one
-/// under them. Each sub-tab scrolls on its own, from the top.
+/// under them, as a sliver.
 class _SubTabbed extends StatefulWidget {
   const _SubTabbed({required this.tabs});
 
-  /// The label and the content of each sub-tab. There is 1 at least.
+  /// The label and the content, a sliver, of each sub-tab. There is 1 at least.
   final List<(String, Widget)> tabs;
 
   @override
@@ -311,25 +320,24 @@ class _SubTabbedState extends State<_SubTabbed> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            pagePadding.left,
-            pagePadding.top,
-            pagePadding.right,
-            16,
-          ),
-          child: _SubTabs(
-            labels: [for (final (label, _) in widget.tabs) label],
-            selected: _tab,
-            onSelected: (tab) => setState(() => _tab = tab),
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              pagePadding.left,
+              pagePadding.top,
+              pagePadding.right,
+              16,
+            ),
+            child: _SubTabs(
+              labels: [for (final (label, _) in widget.tabs) label],
+              selected: _tab,
+              onSelected: (tab) => setState(() => _tab = tab),
+            ),
           ),
         ),
-        Expanded(
-          child: KeyedSubtree(key: ValueKey(_tab), child: widget.tabs[_tab].$2),
-        ),
+        KeyedSubtree(key: ValueKey(_tab), child: widget.tabs[_tab].$2),
       ],
     );
   }
@@ -401,20 +409,22 @@ class _CharChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
+    return SliverPadding(
       padding: EdgeInsets.fromLTRB(
         pagePadding.left,
         0,
         pagePadding.right,
         pagePadding.bottom,
       ),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: _chipSize,
-        mainAxisSpacing: _gap,
-        crossAxisSpacing: _gap,
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: _chipSize,
+          mainAxisSpacing: _gap,
+          crossAxisSpacing: _gap,
+        ),
+        itemCount: links.length,
+        itemBuilder: (context, index) => _CharChip(link: links[index]),
       ),
-      itemCount: links.length,
-      itemBuilder: (context, index) => _CharChip(link: links[index]),
     );
   }
 }
@@ -493,11 +503,11 @@ class _WordChips extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final countStyle = Theme.of(context).textTheme.labelSmall
         ?.copyWith(color: colors.onSurfaceVariant);
-    return LayoutBuilder(
+    return SliverLayoutBuilder(
       builder: (context, constraints) {
         final width =
-            constraints.maxWidth - pagePadding.horizontal - _countWidth;
-        return CustomScrollView(
+            constraints.crossAxisExtent - pagePadding.horizontal - _countWidth;
+        return SliverMainAxisGroup(
           slivers: [
             for (final (index, group) in groups.indexed) ...[
               SliverPadding(

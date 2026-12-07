@@ -7,9 +7,10 @@ use serde::Deserialize;
 
 use super::{Dictionary, Error, Word, WordSummary, sql_count, word_rank};
 use crate::normalize::{normalize_char, normalize_str};
+use crate::stroke::parse_path;
 
 /// Page of a kanji.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Kanji {
     pub character: char,
     /// The frequency rank of the kanji in the sentences of Tatoeba, if it occurs in them.
@@ -35,6 +36,17 @@ pub struct Kanji {
     pub words: KanjiWords,
     /// Number of such words, which can exceed the number in `words`.
     pub word_count: u32,
+    /// The strokes of the kanji in the order of writing, from KanjiVG. Empty for a character that
+    /// KanjiVG does not cover.
+    pub strokes: Vec<Stroke>,
+}
+
+/// A stroke of a kanji, in the 109 × 109 box of KanjiVG ([`crate::stroke::BOX`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stroke {
+    /// The start point (x, y), then 6 numbers for each cubic Bézier curve: the 2 control points
+    /// and the end point.
+    pub path: Vec<f64>,
 }
 
 /// Words that contain a kanji, by the position of the kanji in the written form at position 1.
@@ -110,6 +122,9 @@ const READINGS: &str = "
 SELECT type AS kind, text, word_count FROM character_reading
 WHERE character_id = ?1
 ORDER BY type = 'kun', common_word_count DESC, word_count DESC, position";
+
+const STROKES: &str = "
+SELECT path FROM character_stroke WHERE character_id = ?1 ORDER BY position";
 
 const RANK: &str = "
 SELECT rank FROM character_frequency WHERE character_id = ?1";
@@ -221,6 +236,12 @@ impl Dictionary {
             list.push(summary);
         }
         let readings = self.rows::<ReadingRow>(READINGS, [id])?;
+        let strokes = self
+            .rows::<String>(STROKES, [id])?
+            .iter()
+            .map(|data| parse_path(data).map(|path| Stroke { path }))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| Error::Stroke { character, error })?;
         Ok(Some(Kanji {
             character,
             rank: self.row(RANK, [id])?,
@@ -239,6 +260,7 @@ impl Dictionary {
             entries,
             words,
             word_count: self.row(WORD_COUNT, [id])?.unwrap_or(0),
+            strokes,
         }))
     }
 

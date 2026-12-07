@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use anyhow::{Result, anyhow, bail};
 use jpdag::normalize::{normalize, normalize_str};
+use jpdag::stroke::{format_path, parse_path};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
@@ -13,6 +14,10 @@ use crate::source::Source;
 pub struct KanjiVg {
     /// Direct components of each KanjiVG entry, in group order.
     pub entries: HashMap<char, Vec<char>>,
+    /// Strokes of each KanjiVG entry with 1 or more, in the order of writing.
+    pub strokes: HashMap<char, Vec<Stroke>>,
+    /// Strokes whose `id` does not end with `-s` and their number.
+    pub misnumbered: Vec<MisnumberedStroke>,
     /// Groups whose `kvg:element` value does not give exactly 1 code point after normalization.
     pub unresolved: Vec<UnresolvedGroup>,
     /// Date in the header comment "This file was generated on YYYY-MM-DD".
@@ -27,45 +32,110 @@ pub struct UnresolvedGroup {
     pub element: String,
 }
 
+/// A stroke of a KanjiVG entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stroke {
+    /// The path data of the stroke, in absolute coordinates with only `M` and `C`.
+    pub path: String,
+    /// The direct component whose group holds the stroke, if one does.
+    pub component: Option<char>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MisnumberedStroke {
+    /// Character of the KanjiVG entry that holds the stroke.
+    pub kanji: char,
+    /// The number of the stroke in the order of the file.
+    pub position: usize,
+    /// `id` of the `<path>` element, if it has one.
+    pub id: Option<String>,
+}
+
 /// A KanjiVG entry that the parser reads.
 struct OpenEntry {
     kanji: char,
     components: Vec<char>,
-    /// For each open group: true if the group or a group that holds it gives a direct component.
-    groups: Vec<bool>,
+    strokes: Vec<Stroke>,
+    /// For each open group: the direct component that the group or a group that holds it gives.
+    groups: Vec<Option<char>>,
 }
 
 impl OpenEntry {
+    fn new(kanji: char) -> OpenEntry {
+        OpenEntry {
+            kanji,
+            components: Vec::new(),
+            strokes: Vec::new(),
+            groups: Vec::new(),
+        }
+    }
+
     fn open_group(&mut self, group: &BytesStart, unresolved: &mut Vec<UnresolvedGroup>) {
-        let Some(&stop) = self.groups.last() else {
+        let Some(&outer) = self.groups.last() else {
             // The top group.
-            self.groups.push(false);
+            self.groups.push(None);
             return;
         };
-        if stop {
-            self.groups.push(true);
+        if outer.is_some() {
+            self.groups.push(outer);
             return;
         }
-        let gives_component = match attribute(group, "kvg:element") {
-            None => false,
+        let component = match attribute(group, "kvg:element") {
+            None => None,
             Some(element) => match single_char(&normalize_str(&element)) {
-                Some(c) if c == self.kanji => false,
+                Some(c) if c == self.kanji => None,
                 Some(c) => {
                     if !self.components.contains(&c) {
                         self.components.push(c);
                     }
-                    true
+                    Some(c)
                 }
                 None => {
                     unresolved.push(UnresolvedGroup {
                         kanji: self.kanji,
                         element,
                     });
-                    false
+                    None
                 }
             },
         };
-        self.groups.push(gives_component);
+        self.groups.push(component);
+    }
+
+    /// Reads a `<path>` element: the next stroke of the entry.
+    fn path(
+        &mut self,
+        path: &BytesStart,
+        line: u64,
+        misnumbered: &mut Vec<MisnumberedStroke>,
+    ) -> Result<()> {
+        let data = attribute(path, "d")
+            .ok_or_else(|| anyhow!("KanjiVG line {line}: <path> with no d attribute"))?;
+        let points = parse_path(&data).map_err(|e| anyhow!("KanjiVG line {line}: {e}"))?;
+        let position = self.strokes.len() + 1;
+        let id = attribute(path, "id");
+        if !id
+            .as_deref()
+            .is_some_and(|id| id.ends_with(&format!("-s{position}")))
+        {
+            misnumbered.push(MisnumberedStroke {
+                kanji: self.kanji,
+                position,
+                id,
+            });
+        }
+        self.strokes.push(Stroke {
+            path: format_path(&points),
+            component: self.groups.last().copied().flatten(),
+        });
+        Ok(())
+    }
+
+    fn close(self, result: &mut KanjiVg) {
+        if !self.strokes.is_empty() {
+            result.strokes.insert(self.kanji, self.strokes);
+        }
+        result.entries.insert(self.kanji, self.components);
     }
 }
 
@@ -152,19 +222,15 @@ pub fn parse(input: Source) -> Result<KanjiVg> {
                     // Inside an ignored <kanji> element.
                 } else if e.name().as_ref() == "kanji" {
                     match entry_kanji(&e) {
-                        Some(kanji) => {
-                            entry = Some(OpenEntry {
-                                kanji,
-                                components: Vec::new(),
-                                groups: Vec::new(),
-                            })
-                        }
+                        Some(kanji) => entry = Some(OpenEntry::new(kanji)),
                         None => ignored = Some(depth),
                     }
-                } else if e.name().as_ref() == "g"
-                    && let Some(entry) = entry.as_mut()
-                {
-                    entry.open_group(&e, &mut result.unresolved);
+                } else if let Some(entry) = entry.as_mut() {
+                    match e.name().as_ref() {
+                        "g" => entry.open_group(&e, &mut result.unresolved),
+                        "path" => entry.path(&e, line, &mut result.misnumbered)?,
+                        _ => {}
+                    }
                 }
             }
             Event::Empty(e) => {
@@ -173,11 +239,15 @@ pub fn parse(input: Source) -> Result<KanjiVg> {
                         if let Some(kanji) = entry_kanji(&e) {
                             result.entries.insert(kanji, Vec::new());
                         }
-                    } else if e.name().as_ref() == "g"
-                        && let Some(entry) = entry.as_mut()
-                    {
-                        entry.open_group(&e, &mut result.unresolved);
-                        entry.groups.pop();
+                    } else if let Some(entry) = entry.as_mut() {
+                        match e.name().as_ref() {
+                            "g" => {
+                                entry.open_group(&e, &mut result.unresolved);
+                                entry.groups.pop();
+                            }
+                            "path" => entry.path(&e, line, &mut result.misnumbered)?,
+                            _ => {}
+                        }
                     }
                 }
             }
@@ -188,7 +258,7 @@ pub fn parse(input: Source) -> Result<KanjiVg> {
                 } else if ignored.is_none() {
                     if e.name().as_ref() == "kanji" {
                         if let Some(done) = entry.take() {
-                            result.entries.insert(done.kanji, done.components);
+                            done.close(&mut result);
                         }
                     } else if e.name().as_ref() == "g"
                         && let Some(entry) = entry.as_mut()
@@ -225,7 +295,7 @@ mod tests {
     const GO: &str = r#"<kanji id="kvg:kanji_08a9e">
 <g id="kvg:08a9e" kvg:element="語">
   <g id="kvg:08a9e-g1" kvg:element="言" kvg:position="left" kvg:radical="general">
-    <g id="kvg:08a9e-g2" kvg:element="口"><path id="kvg:08a9e-s1" d="M0,0"/></g>
+    <g id="kvg:08a9e-g2" kvg:element="口"><path id="kvg:08a9e-s1" d="M0,0c1,1,2,2,3,3"/></g>
   </g>
   <g id="kvg:08a9e-g3" kvg:element="吾" kvg:position="right" kvg:phon="吾">
     <g id="kvg:08a9e-g4" kvg:element="五">
@@ -277,7 +347,7 @@ mod tests {
 
     #[test]
     fn character_is_not_its_own_component() {
-        let kvg = parse_str(&entry("053e3", "口", r#"<path d="M0,0"/>"#));
+        let kvg = parse_str(&entry("053e3", "口", r#"<path d="M0,0c1,1,2,2,3,3"/>"#));
         assert_eq!(components(&kvg, '口'), Vec::<char>::new());
     }
 
@@ -354,6 +424,85 @@ mod tests {
         let kvg = parse(source::open(Cursor::new(doc.as_bytes().to_vec())).unwrap()).unwrap();
         assert_eq!(kvg.version.as_deref(), Some("2025-08-16"));
         assert_eq!(parse_str("").version, None);
+    }
+
+    /// 休 with 2 strokes in 亻, 2 in 木, and the third stroke of 木 outside any component.
+    const REST: &str = r#"<kanji id="kvg:kanji_04f11">
+<g id="kvg:04f11" kvg:element="休">
+  <g id="kvg:04f11-g1" kvg:element="亻" kvg:original="人">
+    <path id="kvg:04f11-s1" d="M33.5,15.5c0.13,1.08-0.04,2.5-0.45,3.9"/>
+    <path id="kvg:04f11-s2" d="M27.25,38.86C28.29,40,28.5,42,28.5,44"/>
+  </g>
+  <g id="kvg:04f11-g2" kvg:element="木">
+    <g id="kvg:04f11-g3"><path id="kvg:04f11-s3" d="M44.3,40.4c1.69,0.79,3.38,0.53,5.05,0.37s10,-1,12,-2"/></g>
+    <path id="kvg:04f11-s4" d="m66.74,16.5c1.04,1.04,1.27,2.5,1.27,3.66"/>
+  </g>
+  <path id="kvg:04f11-s5" d="M60,50C62,52,65,56,90,80"/>
+</g>
+</kanji>"#;
+
+    #[test]
+    fn strokes_come_in_file_order_in_absolute_coordinates() {
+        let kvg = parse_str(REST);
+        let strokes = &kvg.strokes[&'休'];
+        let paths: Vec<&str> = strokes.iter().map(|s| s.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "M33.5,15.5 C33.63,16.58 33.46,18 33.05,19.4",
+                "M27.25,38.86 C28.29,40 28.5,42 28.5,44",
+                // `s` reflects the control point (47.68, 40.93) about (49.35, 40.77).
+                "M44.3,40.4 C45.99,41.19 47.68,40.93 49.35,40.77 C51.02,40.61 59.35,39.77 61.35,38.77",
+                "M66.74,16.5 C67.78,17.54 68.01,19 68.01,20.16",
+                "M60,50 C62,52 65,56 90,80",
+            ]
+        );
+        assert!(kvg.misnumbered.is_empty());
+    }
+
+    #[test]
+    fn stroke_names_the_direct_component_that_holds_it() {
+        let kvg = parse_str(REST);
+        let components: Vec<Option<char>> =
+            kvg.strokes[&'休'].iter().map(|s| s.component).collect();
+        // 亻 holds strokes 1 and 2, 木 holds 3 through a group with no element, and 4.
+        assert_eq!(
+            components,
+            [Some('亻'), Some('亻'), Some('木'), Some('木'), None]
+        );
+    }
+
+    #[test]
+    fn entry_with_no_stroke_has_no_strokes() {
+        let kvg = parse_str(&entry("04f11", "休", r#"<g kvg:element="亻"/>"#));
+        assert!(kvg.entries.contains_key(&'休'));
+        assert!(!kvg.strokes.contains_key(&'休'));
+    }
+
+    #[test]
+    fn stroke_out_of_number_is_reported() {
+        let kvg = parse_str(&REST.replace("04f11-s2", "04f11-s7"));
+        assert_eq!(kvg.strokes[&'休'].len(), 5);
+        assert_eq!(
+            kvg.misnumbered,
+            [MisnumberedStroke {
+                kanji: '休',
+                position: 2,
+                id: Some("kvg:04f11-s7".into()),
+            }]
+        );
+    }
+
+    #[test]
+    fn path_that_is_not_a_curve_stops_the_build() {
+        let doc = format!(
+            "<kanjivg>\n{}\n</kanjivg>\n",
+            REST.replace("M60,50C62,52,65,56,90,80", "M60,50L90,80")
+        );
+        let error = parse(source::open(Cursor::new(doc.into_bytes())).unwrap())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("KanjiVG line 12"), "{error}");
     }
 
     #[test]
