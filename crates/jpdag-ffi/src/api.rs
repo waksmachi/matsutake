@@ -1093,6 +1093,8 @@ pub struct JimakuEntry {
     pub name: String,
     pub japanese_name: Option<String>,
     pub english_name: Option<String>,
+    /// The show on AniList, for the poster of a pack.
+    pub anilist_id: Option<i64>,
 }
 
 pub struct JimakuFile {
@@ -1210,15 +1212,25 @@ pub fn create_pack(
     root: String,
     title: String,
     jimaku_entry: Option<i64>,
+    anilist_id: Option<i64>,
     files: Vec<SubtitleFile>,
     now: i64,
 ) -> Result<Pack> {
     let root = Path::new(&root);
     let entry = jimaku_entry.map(|e| e as u64);
+    let show = anilist_id.and_then(|s| u32::try_from(s).ok());
     Ok(pack_of(
         root,
-        bundler::pack::create(root, &title, entry, &new_files(files), now)?,
+        bundler::pack::create(root, &title, entry, show, &new_files(files), now)?,
     ))
+}
+
+/// The path of the poster of a pack, which the first call downloads from AniList, or none if its
+/// show is not on AniList. A pack made before packs kept their show asks Jimaku with `jimaku_key`.
+pub fn pack_poster(root: String, id: String, jimaku_key: Option<String>) -> Result<Option<String>> {
+    let jimaku = jimaku_key.map(|key| bundler::jimaku::Jimaku::new(&key));
+    let path = bundler::pack::poster(Path::new(&root), &id, jimaku.as_ref())?;
+    Ok(path.map(|p| p.to_string_lossy().into_owned()))
 }
 
 /// Adds files to a pack. [`run_pack`] does those that were not done before.
@@ -1396,6 +1408,7 @@ impl From<bundler::jimaku::Entry> for JimakuEntry {
             name: e.name,
             japanese_name: e.japanese_name,
             english_name: e.english_name,
+            anilist_id: e.anilist_id.map(i64::from),
         }
     }
 }

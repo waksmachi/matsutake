@@ -1,6 +1,7 @@
 //! The bundler: Japanese text into a sentence bundle.
 
 pub mod adapters;
+pub mod anilist;
 pub mod ass;
 pub mod data;
 pub mod dictcheck;

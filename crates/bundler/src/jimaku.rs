@@ -28,6 +28,9 @@ pub struct Entry {
     pub japanese_name: Option<String>,
     #[serde(default)]
     pub english_name: Option<String>,
+    /// The show on AniList, whose poster the pack shows.
+    #[serde(default)]
+    pub anilist_id: Option<u32>,
 }
 
 /// A file of an entry.

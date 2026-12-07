@@ -580,7 +580,7 @@ fn run() -> Result<(), Error> {
             match what {
                 "new" => {
                     let p =
-                        pack::create(root, a.get("title").unwrap_or("Show"), None, &files()?, now)?;
+                        pack::create(root, a.get("title").unwrap_or("Show"), None, None, &files()?, now)?;
                     println!("{}", p.id);
                 }
                 "add" => {

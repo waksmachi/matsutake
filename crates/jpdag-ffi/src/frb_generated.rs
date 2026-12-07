@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1840197415;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1483134056;
 
 // Section: executor
 
@@ -662,6 +662,7 @@ fn wire__crate__api__create_pack_impl(
             let api_root = <String>::sse_decode(&mut deserializer);
             let api_title = <String>::sse_decode(&mut deserializer);
             let api_jimaku_entry = <Option<i64>>::sse_decode(&mut deserializer);
+            let api_anilist_id = <Option<i64>>::sse_decode(&mut deserializer);
             let api_files = <Vec<crate::api::SubtitleFile>>::sse_decode(&mut deserializer);
             let api_now = <i64>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -672,6 +673,7 @@ fn wire__crate__api__create_pack_impl(
                             api_root,
                             api_title,
                             api_jimaku_entry,
+                            api_anilist_id,
                             api_files,
                             api_now,
                         )?;
@@ -1604,6 +1606,43 @@ fn wire__crate__api__open_user_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::open_user(api_path, api_content_path)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__pack_poster_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pack_poster",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_root = <String>::sse_decode(&mut deserializer);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_jimaku_key = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::pack_poster(api_root, api_id, api_jimaku_key)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -3233,11 +3272,13 @@ impl SseDecode for crate::api::JimakuEntry {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_japaneseName = <Option<String>>::sse_decode(deserializer);
         let mut var_englishName = <Option<String>>::sse_decode(deserializer);
+        let mut var_anilistId = <Option<i64>>::sse_decode(deserializer);
         return crate::api::JimakuEntry {
             id: var_id,
             name: var_name,
             japanese_name: var_japaneseName,
             english_name: var_englishName,
+            anilist_id: var_anilistId,
         };
     }
 }
@@ -4295,26 +4336,27 @@ fn pde_ffi_dispatcher_primary_impl(
         30 => wire__crate__api__next_card_impl(port, ptr, rust_vec_len, data_len),
         31 => wire__crate__api__open_dictionary_impl(port, ptr, rust_vec_len, data_len),
         32 => wire__crate__api__open_user_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__packs_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__queue_counts_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__read_bundle_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__read_subtitles_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__remove_from_deck_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__remove_pack_file_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__rename_deck_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__rename_pack_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__review_days_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__run_pack_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__search_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__sentence_count_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__sentences_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__set_card_order_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__set_focus_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__set_setting_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__undo_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__unmark_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__word_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__word_cards_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__pack_poster_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__packs_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__queue_counts_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__read_bundle_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__read_subtitles_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__remove_from_deck_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__remove_pack_file_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__rename_deck_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__rename_pack_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__review_days_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__run_pack_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__search_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__sentence_count_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__sentences_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__set_card_order_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__set_focus_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__set_setting_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__undo_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__unmark_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__word_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__word_cards_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4331,8 +4373,8 @@ fn pde_ffi_dispatcher_sync_impl(
         9 => wire__crate__api__cancel_build_impl(ptr, rust_vec_len, data_len),
         11 => wire__crate__api__common_rank_impl(ptr, rust_vec_len, data_len),
         29 => wire__crate__api__new_build_cancel_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__rare_rank_impl(ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__settings_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__rare_rank_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__settings_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4805,6 +4847,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::JimakuEntry {
             self.name.into_into_dart().into_dart(),
             self.japanese_name.into_into_dart().into_dart(),
             self.english_name.into_into_dart().into_dart(),
+            self.anilist_id.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5685,6 +5728,7 @@ impl SseEncode for crate::api::JimakuEntry {
         <String>::sse_encode(self.name, serializer);
         <Option<String>>::sse_encode(self.japanese_name, serializer);
         <Option<String>>::sse_encode(self.english_name, serializer);
+        <Option<i64>>::sse_encode(self.anilist_id, serializer);
     }
 }
 

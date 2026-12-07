@@ -344,14 +344,28 @@ Future<Pack> createPack({
   required String root,
   required String title,
   PlatformInt64? jimakuEntry,
+  PlatformInt64? anilistId,
   required List<SubtitleFile> files,
   required PlatformInt64 now,
 }) => RustLib.instance.api.crateApiCreatePack(
   root: root,
   title: title,
   jimakuEntry: jimakuEntry,
+  anilistId: anilistId,
   files: files,
   now: now,
+);
+
+/// The path of the poster of a pack, which the first call downloads from AniList, or none if its
+/// show is not on AniList. A pack made before packs kept their show asks Jimaku with `jimaku_key`.
+Future<String?> packPoster({
+  required String root,
+  required String id,
+  String? jimakuKey,
+}) => RustLib.instance.api.crateApiPackPoster(
+  root: root,
+  id: id,
+  jimakuKey: jimakuKey,
 );
 
 /// Adds files to a pack. [`run_pack`] does those that were not done before.
@@ -990,11 +1004,15 @@ class JimakuEntry {
   final String? japaneseName;
   final String? englishName;
 
+  /// The show on AniList, for the poster of a pack.
+  final PlatformInt64? anilistId;
+
   const JimakuEntry({
     required this.id,
     required this.name,
     this.japaneseName,
     this.englishName,
+    this.anilistId,
   });
 
   @override
@@ -1002,7 +1020,8 @@ class JimakuEntry {
       id.hashCode ^
       name.hashCode ^
       japaneseName.hashCode ^
-      englishName.hashCode;
+      englishName.hashCode ^
+      anilistId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1012,7 +1031,8 @@ class JimakuEntry {
           id == other.id &&
           name == other.name &&
           japaneseName == other.japaneseName &&
-          englishName == other.englishName;
+          englishName == other.englishName &&
+          anilistId == other.anilistId;
 }
 
 class JimakuFile {

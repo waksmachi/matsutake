@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
@@ -27,6 +28,7 @@ class PackList extends StatelessWidget {
         for (final item in packs.items)
           ListTile(
             key: ValueKey(item.id),
+            leading: _Poster(packs: packs, id: item.id),
             title: Text(item.title),
             subtitle: _PackStatus(packs: packs, item: item),
             trailing: item.bundle == null
@@ -42,6 +44,7 @@ class PackList extends StatelessWidget {
           ),
         if (packs.folders != null)
           ListTile(
+            leading: const SizedBox(width: _Poster.width),
             title: const Text('New content pack'),
             textColor: Theme.of(context).colorScheme.primary,
             iconColor: Theme.of(context).colorScheme.primary,
@@ -50,6 +53,44 @@ class PackList extends StatelessWidget {
                 _show(context, (_) => AddSubtitlesDialog(packs: packs)),
           ),
       ],
+    ),
+  );
+}
+
+/// The poster of a pack in its row: the cover of its show, or an empty frame for a pack with none.
+class _Poster extends StatelessWidget {
+  const _Poster({required this.packs, required this.id});
+
+  static const double width = 40;
+
+  /// AniList's covers are about 2:3.
+  static const double height = 56;
+
+  final ContentPacks packs;
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: FutureBuilder(
+          future: packs.poster(id),
+          builder: (context, snapshot) => switch (snapshot.data) {
+            final path? => Image.file(
+              File(path),
+              fit: BoxFit.cover,
+              cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+                  .round(),
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+            null => const SizedBox.shrink(),
+          },
+        ),
+      ),
     ),
   );
 }
@@ -666,7 +707,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
   List<JimakuEntry>? _entries;
 
   /// The entry of the files, and its name if it is known.
-  ({int id, String? name})? _entry;
+  ({int id, String? name, int? anilist})? _entry;
   List<JimakuFile> _entryFiles = const [];
   final Set<JimakuFile> _chosen = {};
 
@@ -762,7 +803,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
     }
     setState(() => _step = _Step.search);
     final entry = _pack?.jimakuEntry;
-    if (entry != null) await _loadEntry(entry.toInt(), null);
+    if (entry != null) await _loadEntry(entry.toInt(), null, null);
   });
 
   Future<void> _search() => _guard(() async {
@@ -773,13 +814,13 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
     if (mounted) setState(() => _entries = entries);
   });
 
-  Future<void> _loadEntry(int id, String? name) async {
+  Future<void> _loadEntry(int id, String? name, int? anilist) async {
     final key = await _key(ApiKey.jimaku);
     if (key == null) return;
     final files = await jimakuFiles(key: key, entry: id);
     if (!mounted) return;
     setState(() {
-      _entry = (id: id, name: name);
+      _entry = (id: id, name: name, anilist: anilist);
       _entryFiles = files;
       _chosen.clear();
       _chosenPicker.reset();
@@ -877,6 +918,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
       await widget.packs.create(
         title: title.isEmpty ? 'Untitled' : title,
         jimakuEntry: _entry?.id,
+        anilistId: _entry?.anilist,
         files: _files,
       );
     }
@@ -1040,6 +1082,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
                 () => _loadEntry(
                   entry.id.toInt(),
                   entry.englishName ?? entry.name,
+                  entry.anilistId?.toInt(),
                 ),
               ),
       ),

@@ -107,6 +107,7 @@ class ContentPacks extends ChangeNotifier {
   final Map<String, PackBuild> _builds = {};
   final Map<String, String> _errors = {};
   final Map<String, int> _sizes = {};
+  final Map<String, Future<String?>> _posters = {};
   Set<String> _off = {};
 
   /// The last change of the bundles, so that changes come one after another.
@@ -150,6 +151,28 @@ class ContentPacks extends ChangeNotifier {
 
   /// The number of sentences of a bundle, once it was attached.
   int? size(String id) => _sizes[id];
+
+  /// The path of the poster of a pack that the app makes: the cover of its show on AniList, or null
+  /// if it has none. The first time, it downloads it. One that fails is not asked for again until
+  /// the next launch.
+  Future<String?> poster(String id) {
+    final folders = this.folders;
+    if (folders == null || !_made.any((pack) => pack.id == id)) {
+      return Future.value();
+    }
+    return _posters[id] ??= () async {
+      try {
+        return await packPoster(
+          root: folders.packs,
+          id: id,
+          jimakuKey: await ApiKey.jimaku.read(),
+        );
+      } on Object catch (error) {
+        debugPrint('No poster of $id: ${errorText(error)}');
+        return null;
+      }
+    }();
+  }
 
   /// Whether a build runs.
   bool get building => _builds.isNotEmpty;
@@ -224,12 +247,14 @@ class ContentPacks extends ChangeNotifier {
   Future<void> create({
     required String title,
     required int? jimakuEntry,
+    required int? anilistId,
     required List<SubtitleFile> files,
   }) async {
     final pack = await createPack(
       root: folders!.packs,
       title: title,
       jimakuEntry: jimakuEntry,
+      anilistId: anilistId,
       files: files,
       now: _now(),
     );
@@ -269,6 +294,7 @@ class ContentPacks extends ChangeNotifier {
     _made = [..._made.where((pack) => pack.id != id)];
     _errors.remove(id);
     _sizes.remove(id);
+    _posters.remove(id);
     notifyListeners();
   });
 

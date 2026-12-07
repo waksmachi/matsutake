@@ -20,6 +20,7 @@
 //!                       the answers of the models
 //!   cost.log            what each response of a model cost, in dollars
 //!   bundle.db           the bundle, as it was last built
+//!   poster              the cover of its show, from AniList, once it is asked for ([`poster`])
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
@@ -35,6 +36,7 @@ use crate::data::ImportData;
 use crate::dictcheck::Dictionary;
 use crate::entries::Entries;
 use crate::furigana::Furigana;
+use crate::jimaku::Jimaku;
 use crate::llm::{self, Client, Model};
 use crate::prompts::{self, fill};
 use crate::sentences::{self as S, Sentence};
@@ -99,6 +101,10 @@ pub struct Pack {
     pub title: String,
     /// The Jimaku entry that its files come from, if they do.
     pub entry: Option<u64>,
+    /// The show on AniList of the Jimaku entry, if it has one. A pack made before packs kept it has
+    /// none until [`poster`] asks Jimaku.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anilist: Option<u32>,
     pub created: i64,
     files: Vec<File>,
 }
@@ -245,6 +251,7 @@ pub fn create(
     root: &Path,
     title: &str,
     entry: Option<u64>,
+    anilist: Option<u32>,
     files: &[NewFile],
     now: i64,
 ) -> Result<Pack, Error> {
@@ -266,6 +273,7 @@ pub fn create(
         id: id.clone(),
         title: title.to_owned(),
         entry,
+        anilist,
         created: now,
         files: Vec::new(),
     };
@@ -274,6 +282,42 @@ pub fn create(
         let _ = std::fs::remove_dir_all(&dir);
     }
     made
+}
+
+/// The poster of the pack, in its folder: the cover of its show on AniList, which the first call
+/// downloads. A pack whose show was not kept asks Jimaku for it with `jimaku`, by the entry of the
+/// pack or of its first file from Jimaku. A pack with no show on AniList has no poster.
+pub fn poster(root: &Path, id: &str, jimaku: Option<&Jimaku>) -> Result<Option<PathBuf>, Error> {
+    let dir = folder(root, id)?;
+    let path = dir.join("poster");
+    if path.exists() {
+        return Ok(Some(path));
+    }
+    let pack = read(&dir)?;
+    let entry = pack.entry.or_else(|| {
+        let mut sources = pack.files().into_iter().filter_map(|f| f.source.as_ref());
+        sources.next().map(|s| s.entry)
+    });
+    let show = match (pack.anilist, entry, jimaku) {
+        (Some(show), _, _) => show,
+        (None, Some(entry), Some(jimaku)) => {
+            let found = jimaku.entry(entry)?["anilist_id"].as_u64();
+            let Some(show) = found.and_then(|s| u32::try_from(s).ok()) else {
+                return Ok(None);
+            };
+            change(root, id, |_, pack| {
+                pack.anilist = Some(show);
+                Ok(())
+            })?;
+            show
+        }
+        _ => return Ok(None),
+    };
+    let bytes = crate::anilist::cover(show)?;
+    let tmp = dir.join("poster.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, &path)?;
+    Ok(Some(path))
 }
 
 /// Adds the files to the pack. A file that the pack has is left alone, and one that was removed
@@ -849,7 +893,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let a = file("Show S01E10.srt", &["猫が好き", "犬もいる"]);
         let b = file("Show S01E02.srt", &["雨だ"]);
-        let pack = create(root.path(), "Show", Some(7), &[a.clone(), b], 5).unwrap();
+        let pack = create(root.path(), "Show", Some(7), None, &[a.clone(), b], 5).unwrap();
         let files: Vec<_> = pack
             .files()
             .iter()
@@ -870,7 +914,7 @@ mod tests {
             file("2.srt", &["犬"]),
             file("3.srt", &["雨"]),
         );
-        let id = create(root.path(), "Show", None, &[a, b.clone()], 5)
+        let id = create(root.path(), "Show", None, None, &[a, b.clone()], 5)
             .unwrap()
             .id;
         finish(root.path(), &id, 2, &["犬"]);
@@ -889,7 +933,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let bundles = root.path().join("bundles");
         let (a, b) = (file("1.srt", &["猫"]), file("2.srt", &["犬"]));
-        let id = create(root.path(), "Show", None, &[a, b], 5).unwrap().id;
+        let id = create(root.path(), "Show", None, None, &[a, b], 5).unwrap().id;
         assert_eq!(build(root.path(), &id, 0).unwrap().1, 0);
         finish(root.path(), &id, 1, &["猫が好き。", "おはよう。"]);
         finish(root.path(), &id, 2, &["おはよう。", "犬もいる。"]);
@@ -920,11 +964,24 @@ mod tests {
     fn a_file_with_no_captions_adds_nothing() {
         let root = tempfile::tempdir().unwrap();
         let (good, bad) = (file("1.srt", &["猫"]), file("2.srt", &["hello"]));
-        assert!(create(root.path(), "Show", None, &[good.clone(), bad.clone()], 5).is_err());
+        assert!(create(root.path(), "Show", None, None, &[good.clone(), bad.clone()], 5).is_err());
         assert!(list(root.path()).is_empty());
-        let pack = create(root.path(), "Show", None, &[good], 5).unwrap();
+        let pack = create(root.path(), "Show", None, None, &[good], 5).unwrap();
         assert!(add(root.path(), &pack.id, &[file("3.srt", &["犬"]), bad]).is_err());
         assert_eq!(get(root.path(), &pack.id).unwrap(), pack);
+    }
+
+    #[test]
+    fn a_poster_is_asked_for_once_and_needs_a_show() {
+        let root = tempfile::tempdir().unwrap();
+        let pack = create(root.path(), "Show", None, None, &[file("a.srt", &["猫が好き"])], 5)
+            .unwrap();
+        // Its file came from Jimaku, but with no key, nothing says which show it is.
+        assert_eq!(poster(root.path(), &pack.id, None).unwrap(), None);
+        let kept = root.path().join(&pack.id).join("poster");
+        std::fs::write(&kept, b"jpeg").unwrap();
+        assert_eq!(poster(root.path(), &pack.id, None).unwrap(), Some(kept));
+        assert!(poster(root.path(), "../x", None).is_err());
     }
 
     #[test]

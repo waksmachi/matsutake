@@ -339,8 +339,8 @@ the screen grayed out; a tap outside or Escape closes it. The gear never takes t
 keeps its keys. The settings are small fields for the new cards of a day, the review limit, and the desired retention in percent. Below them, the
 content packs, the API keys, and Explain.
 
-**Content packs** are a list: each row has a pack's title, its number of files and sentences, and a
-switch that turns its sentences on or off (the setting `bundles_off` keeps the ids of those that
+**Content packs** are a list: each row has a pack's poster, its title, its number of files and
+sentences, and a switch that turns its sentences on or off (the setting `bundles_off` keeps the ids of those that
 are off). A pack that is building shows its stage and a progress bar instead, and one whose build
 failed shows why. There is no limit to the number of packs. The last row, New content pack, makes a pack:
 
@@ -365,6 +365,13 @@ nothing, and what it came to is kept, so it can come back for nothing. The ids o
 sentences do not change. The bundle is built again after each change and takes the place of the
 last one. A pack that came as a .db file shows its version, licence, and source, and can be
 deleted, unless it comes with the app.
+
+A pack's poster is the cover of its show on AniList, whose id is in the show's entry on Jimaku. The
+pack keeps the id when it is made from Jimaku (`anilist` in `pack.json`); for a pack made before
+that, or one whose files came from Jimaku later, the app asks Jimaku for the id once, with the
+user's key. The cover downloads the first time the list shows the pack and stays in its folder
+(`poster`). AniList needs no key. A pack with no show on AniList, made from files or opened as a .db
+file, has an empty frame instead, and one whose download failed tries again at the next launch.
 
 A build goes on while the dialogs are closed, and Stop stops it. One that the app quit in goes on at
 the next launch (the file `building` of its folder). A pack has 1 build at a time, also across a hot
