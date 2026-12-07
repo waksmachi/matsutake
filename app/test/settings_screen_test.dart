@@ -1,4 +1,4 @@
-// The content packs and the OpenRouter key of the settings with the real store: it needs the Rust library of
+// The OpenRouter key and Explain of the settings with the real store: it needs the Rust library of
 // jpdag-ffi, built with `cargo build -p jpdag_ffi`, the content.db of the assets, and the Tatoeba
 // bundle. Without them, the test is skipped.
 import 'dart:io';
@@ -14,6 +14,7 @@ import 'package:matsutake/src/settings_screen.dart';
 import 'package:matsutake/src/study_screen.dart' show studyNow;
 import 'package:matsutake/src/usage_chart.dart';
 import 'package:matsutake/src/api_keys.dart';
+import 'package:matsutake/src/l10n.dart';
 
 final _library = Platform.isMacOS
     ? '../target/debug/libjpdag_ffi.dylib'
@@ -73,40 +74,16 @@ void main() {
         packs: packs,
         child: UserScope(
           user: user,
-          child: const MaterialApp(home: Scaffold(body: SettingsPanel())),
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: SettingsPanel()),
+          ),
         ),
       ),
     );
     await settle(tester);
   }
-
-  testWidgets('turns a content pack off and on', (tester) async {
-    await open(tester);
-    final title = packs.all.single.info.title;
-    final pack = find.descendant(
-      of: find.widgetWithText(ListTile, title),
-      matching: find.byType(Switch),
-    );
-    expect(tester.widget<Switch>(pack).value, isTrue);
-
-    await tester.tap(pack);
-    await settle(tester);
-    expect(tester.widget<Switch>(pack).value, isFalse);
-    expect(
-      await tester.runAsync(() => bundles(dictionary: dictionary)),
-      isEmpty,
-    );
-    expect(settings(user: user).bundlesOff, ['tatoeba']);
-
-    await tester.tap(pack);
-    await settle(tester);
-    expect(tester.widget<Switch>(pack).value, isTrue);
-    expect(
-      await tester.runAsync(() => bundles(dictionary: dictionary)),
-      hasLength(1),
-    );
-    expect(settings(user: user).bundlesOff, isEmpty);
-  }, skip: _missing.isNotEmpty);
 
   testWidgets('the gear opens the settings in a dialog', (tester) async {
     tester.view.physicalSize = const Size(900, 1400);
@@ -119,6 +96,8 @@ void main() {
         child: UserScope(
           user: user,
           child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
               appBar: AppBar(actions: const [SettingsButton()]),
               body: const Text('Home'),
@@ -138,7 +117,9 @@ void main() {
     expect(find.byType(SettingsPanel), findsNothing);
   }, skip: _missing.isNotEmpty);
 
-  testWidgets('the usage gives the requests of the log', (tester) async {
+  testWidgets('the usage gives what Explain cost, and what was spent in all', (
+    tester,
+  ) async {
     final now = studyNow();
     await tester.runAsync(
       () => logExplainRequest(
@@ -152,10 +133,33 @@ void main() {
     );
     await tester.runAsync(() => ApiKey.openRouter.write('sk-or-test'));
     await open(tester);
-    expect(find.text('30 days: 1 request · \$0.020'), findsOneWidget);
-    await tester.tap(find.text('Requests'));
-    await settle(tester);
     expect(find.byType(UsageChart), findsOneWidget);
+    // What the app spent in all is in a box beside the credit.
+    expect(find.text('Spent'), findsOneWidget);
+    expect(find.text('\$0.020'), findsOneWidget);
+    expect(find.text('Explain cost per day'), findsOneWidget);
+    await tester.runAsync(() => ApiKey.openRouter.write(''));
+  }, skip: _missing.isNotEmpty);
+
+  testWidgets('what each content pack cost is a table', (tester) async {
+    final now = studyNow().time;
+    await tester.runAsync(
+      () => Process.run('sqlite3', [
+        '${temp.path}/user.db',
+        "INSERT INTO pack_request (requested_at, pack, cost) VALUES ($now, 'gone', 1.25)",
+      ]),
+    );
+    await tester.runAsync(() => ApiKey.openRouter.write('sk-or-test'));
+    await open(tester);
+    final table = find.byType(Table);
+    expect(table, findsOneWidget);
+    for (final text in ['Content pack', 'Last built', 'Cost', 'Deleted pack']) {
+      expect(
+        find.descendant(of: table, matching: find.text(text)),
+        findsOneWidget,
+      );
+    }
+    expect(tester.getSize(table).height, greaterThan(40));
     await tester.runAsync(() => ApiKey.openRouter.write(''));
   }, skip: _missing.isNotEmpty);
 

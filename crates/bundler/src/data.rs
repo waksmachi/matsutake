@@ -79,17 +79,15 @@ impl ImportData {
             let hash = fetch(SUDACHI_URL, &zip, SUDACHI_FILE, cancel, progress)?;
             if hash != SUDACHI_SHA256 {
                 let _ = std::fs::remove_file(&zip);
-                return Err(Error::Data(format!(
-                    "Downloaded dictionary is not what was expected (sha256 {hash})"
-                )));
+                return Err(Error::BadDownload(format!("sha256 {hash}")));
             }
             let tmp = self.0.join(format!("{SUDACHI_FILE}.part"));
             {
                 let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip)?)
-                    .map_err(|e| Error::Data(format!("{e}")))?;
+                    .map_err(|e| Error::BadDownload(e.to_string()))?;
                 let mut entry = archive
                     .by_name(SUDACHI_ENTRY)
-                    .map_err(|e| Error::Data(format!("{e}")))?;
+                    .map_err(|e| Error::BadDownload(e.to_string()))?;
                 let mut out = std::fs::File::create(&tmp)?;
                 std::io::copy(&mut entry, &mut out)?;
                 out.sync_all()?;
@@ -117,7 +115,7 @@ fn fetch(
     let mut res = agent
         .get(url)
         .call()
-        .map_err(|e| Error::Data(format!("{url}: {e}")))?;
+        .map_err(|e| Error::DownloadFailed(format!("{url}: {e}")))?;
     let total = res
         .headers()
         .get("content-length")

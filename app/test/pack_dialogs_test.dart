@@ -15,6 +15,7 @@ import 'package:matsutake/src/pack_dialogs.dart';
 import 'package:matsutake/src/packs.dart';
 import 'package:matsutake/src/rust/api.dart';
 import 'package:matsutake/src/rust/frb_generated.dart';
+import 'package:matsutake/src/l10n.dart';
 
 final _library = Platform.isMacOS
     ? '../target/debug/libjpdag_ffi.dylib'
@@ -63,6 +64,10 @@ void main() {
         data: data.path,
       ),
     );
+    packs.user = await openUser(
+      path: '${temp.path}/user.db',
+      contentPath: File(_content).absolute.path,
+    );
     await packs.load();
   });
 
@@ -86,6 +91,8 @@ void main() {
     final navigator = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         key: UniqueKey(),
         navigatorKey: navigator,
         home: const Scaffold(),
@@ -180,7 +187,7 @@ void main() {
       // Of each episode, the file with the most captions is added, and no file with no Japanese.
       expect(find.text('Create content pack?'), findsOneWidget);
       expect(find.byType(CheckboxListTile), findsNothing);
-      expect(find.textContaining('2 files · about'), findsOneWidget);
+      expect(find.text('2 files'), findsOneWidget);
       expect(
         find.text('Left out: 1 file with no Japanese, 1 duplicate episode'),
         findsOneWidget,
@@ -197,8 +204,9 @@ void main() {
       ]);
       expect(packs.building, isFalse);
       await show(tester, PackDialog(packs: packs, id: item.id));
-      expect(packs.error(item.id), isNotEmpty);
-      expect(find.text(packs.error(item.id)!), findsOneWidget);
+      final error = packs.error(item.id);
+      expect(error, isNotNull);
+      expect(find.text(errorText(_en, error!)), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'Build'), findsOneWidget);
     },
     skip: _missing.isNotEmpty,
@@ -260,15 +268,18 @@ void main() {
     tester,
   ) async {
     final id = (await tester.runAsync(() => make(['1.srt'])))!;
-    Future<void> add(List<PickedFile> files) => show(
-      tester,
-      AddSubtitlesDialog(
-        packs: packs,
-        packId: id,
-        origin: SubtitleOrigin.files,
-        pickFiles: (_) async => files,
-      ),
-    );
+    Future<void> add(List<PickedFile> files) =>
+        show(
+          tester,
+          AddSubtitlesDialog(
+            packs: packs,
+            packId: id,
+            pickFiles: (_) async => files,
+          ),
+        ).then((_) async {
+          await tester.tap(find.text('From subtitle files'));
+          await settle(tester);
+        });
     await add([_file('1.srt', _srt('1.srtの猫')), _file('2.srt', _srt('cat'))]);
     expect(
       find.text(
@@ -329,9 +340,24 @@ void main() {
       expect(await tester.runAsync(texts), ['猫1が好き。', '猫2が好き。']);
 
       await show(tester, PackDialog(packs: packs, id: id));
+      // Files are removed only in edit mode, once Save is confirmed.
+      expect(find.byTooltip('Remove'), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, 'Edit'));
+      await settle(tester);
       await tester.tap(find.byTooltip('Remove').first);
       await settle(tester);
+      await tester.tap(find.byTooltip('Undo'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Remove').first);
+      await settle(tester);
+      expect(await tester.runAsync(texts), hasLength(2));
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await settle(tester);
+      expect(find.text('Remove 1 file?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Remove'));
+      await settle(tester);
       expect(await tester.runAsync(texts), ['猫2が好き。']);
+      expect(find.byTooltip('Remove'), findsNothing);
       expect(find.text('1.srt'), findsNothing);
 
       // The file that was removed comes back with no build.
@@ -344,9 +370,15 @@ void main() {
       expect(packs.error(id), isNull);
       expect(await tester.runAsync(texts), hasLength(2));
 
-      await tester.tap(find.byTooltip('Remove').first);
+      await tester.tap(find.widgetWithText(TextButton, 'Edit'));
       await settle(tester);
       await tester.tap(find.byTooltip('Remove').first);
+      await tester.tap(find.byTooltip('Remove').last);
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await settle(tester);
+      expect(find.text('Remove 2 files?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Remove'));
       await settle(tester);
       expect(packs.items.single.bundle, isNull);
       expect(await tester.runAsync(texts), isEmpty);
@@ -374,8 +406,20 @@ void main() {
     expect(packs.item(id)!.build, isNotNull);
     await settle(tester);
     // It stopped with an error, as the dictionary is none, so it does not go on again.
-    expect(packs.error(id), isNotEmpty);
+    expect(packs.error(id), isNotNull);
     expect(mark.existsSync(), isFalse);
+  }, skip: _missing.isNotEmpty);
+
+  testWidgets('the packs that are off come last in the list', (tester) async {
+    final first = (await tester.runAsync(() => make(['1.srt'])))!;
+    final second = (await tester.runAsync(() => make(['2.srt'])))!;
+    await show(tester, PackList(packs: packs));
+    double top(String id) => tester.getTopLeft(find.byKey(ValueKey(id))).dy;
+    expect(top(first), lessThan(top(second)));
+
+    await tester.runAsync(() => packs.apply({first}));
+    await settle(tester);
+    expect(top(first), greaterThan(top(second)));
   }, skip: _missing.isNotEmpty);
 
   testWidgets('a pack that is off stays off when it is built again', (
@@ -384,7 +428,7 @@ void main() {
     final id = (await tester.runAsync(() => make(['1.srt', '2.srt'])))!;
     await tester.runAsync(() => finish(id));
     await tester.runAsync(() => packs.apply({id}));
-    await tester.runAsync(() => packs.removeFile(id, 1));
+    await tester.runAsync(() => packs.removeFiles(id, [1]));
     expect(
       await tester.runAsync(() => bundles(dictionary: packs.dictionary)),
       isEmpty,
@@ -408,7 +452,7 @@ void main() {
         await packs.open(path);
         return null;
       } on Object catch (error) {
-        return errorText(error);
+        return errorText(_en, error);
       }
     }
 
@@ -420,7 +464,7 @@ void main() {
     );
     expect(
       await tester.runAsync(() => open(File(_content).absolute.path)),
-      isNotNull,
+      'content.db is not a content pack.',
     );
     expect(packs.items, hasLength(1));
     await tester.runAsync(() => packs.delete(id));
@@ -428,3 +472,5 @@ void main() {
     expect(Directory('${temp.path}/bundles').listSync(), isEmpty);
   }, skip: _missing.isNotEmpty);
 }
+
+final _en = lookupAppLocalizations(const Locale('en'));

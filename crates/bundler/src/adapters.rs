@@ -303,7 +303,8 @@ pub fn subtitles(path: &Path, counts: &mut Counts) -> Result<Vec<Sentence>, Erro
             .unwrap_or_default();
         let ep = episode(&name, n as i64 + 1);
         out.extend(subtitle_text(
-            &crate::jimaku::decode(&std::fs::read(f)?)?,
+            &crate::jimaku::decode(&std::fs::read(f)?)
+                .ok_or_else(|| Error::NotText(f.display().to_string()))?,
             ep,
             counts,
         ));

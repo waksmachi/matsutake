@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'character_link.dart';
 import 'dictionary.dart';
 import 'rust/api.dart' hide character;
@@ -49,7 +50,7 @@ class _KanjiPageState extends State<KanjiPage> {
     return PageScaffold(
       child: PageLoader<Kanji>(
         future: _kanji,
-        missing: 'This character is not in the dictionary.',
+        missing: context.l10n.characterMissing,
         builder: (context, kanji) => TabbedPage(
           // The kanji and its stroke order, then the readings and the meanings under them.
           header: Column(
@@ -68,9 +69,9 @@ class _KanjiPageState extends State<KanjiPage> {
                       RankLabel(
                         label: switch (kanji.rank) {
                           final rank? => grouped(rank),
-                          null => 'unranked',
+                          null => context.l10n.unranked,
                         },
-                        tooltip: 'Frequency rank (Tatoeba)',
+                        tooltip: context.l10n.kanjiRankTooltip,
                       ),
                     ],
                   ),
@@ -91,11 +92,13 @@ class _KanjiPageState extends State<KanjiPage> {
           ),
           // A tab with nothing in it is hidden.
           tabs: {
-            if (kanji.entries.isNotEmpty) 'Dict': _DictTab(kanji: kanji),
+            if (kanji.entries.isNotEmpty)
+              context.l10n.tabDictionary: _DictTab(kanji: kanji),
             if (kanji.usedIn.isNotEmpty ||
                 kanji.forms.any((form) => form.usedIn.isNotEmpty))
-              'Chars': _CharsTab(kanji: kanji),
-            if (kanji.wordCount > 0) 'Words': _WordsTab(kanji: kanji),
+              context.l10n.tabCharacters: _CharsTab(kanji: kanji),
+            if (kanji.wordCount > 0)
+              context.l10n.tabWords: _WordsTab(kanji: kanji),
           },
         ),
       ),
@@ -120,10 +123,10 @@ class _KanjiDetails extends StatelessWidget {
     final kun = ofKind(ReadingKind.kun);
     final meanings = kanji.meanings.take(_meanings);
     final lines = [
-      if (on.isNotEmpty) ('On', _Readings(readings: on)),
-      if (kun.isNotEmpty) ('Kun', _Readings(readings: kun)),
+      if (on.isNotEmpty) (context.l10n.readingOn, _Readings(readings: on)),
+      if (kun.isNotEmpty) (context.l10n.readingKun, _Readings(readings: kun)),
       if (kanji.components.isNotEmpty)
-        ('Components', _Components(links: kanji.components)),
+        (context.l10n.components, _Components(links: kanji.components)),
     ];
     final theme = Theme.of(context);
     final label = theme.textTheme.labelMedium?.copyWith(
@@ -460,7 +463,7 @@ class _CharChip extends StatelessWidget {
     );
     if (base != null) {
       chip = Tooltip(
-        message: 'form of $base',
+        message: context.l10n.formOf(base),
         positionDelegate: tooltipAboveRight,
         child: chip,
       );

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'l10n.dart';
 import 'api_keys.dart';
 import 'rust/api.dart';
 
@@ -9,22 +11,15 @@ import 'rust/api.dart';
 /// sentence, through the live API.
 const _api = 'https://openrouter.ai/api/v1';
 
+/// The name of the service, in the messages of its errors.
+const _service = 'OpenRouter';
+
 /// An answer of the model: the number of the sense, from 1, if it gave one, and its explanation.
 typedef ExplainAnswer = ({int? sense, String explanation});
 
 /// A message of a conversation with the model: `user` for the learner's, `assistant` for the
 /// model's.
 typedef ExplainMessage = ({String role, String content});
-
-/// A request to OpenRouter that gave no answer.
-class ExplainError implements Exception {
-  const ExplainError(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
 
 /// A model of OpenRouter, with its prices in US dollars.
 class OpenRouterModel {
@@ -104,9 +99,7 @@ Future<List<OpenRouterModel>> _fetchModels() async {
 Future<OpenRouterModel> openRouterModel(String id) async {
   final model = (await openRouterModels()).where((m) => m.id == id).firstOrNull;
   if (model == null) {
-    throw ExplainError(
-      '$id is no longer available. Choose another model in Settings.',
-    );
+    throw AppError((l10n) => l10n.modelUnavailable(id));
   }
   return model;
 }
@@ -236,10 +229,11 @@ Future<String> askModel(
     completionTokens: usage?['completion_tokens'] as int?,
   );
   if (content.trim().isEmpty) {
-    throw ExplainError(
-      choice['finish_reason'] == 'length'
-          ? '${model.name} ran out of room before it could answer.'
-          : '${model.name} returned an empty answer.',
+    final ranOut = choice['finish_reason'] == 'length';
+    throw AppError(
+      (l10n) => ranOut
+          ? l10n.modelOutOfRoom(model.name)
+          : l10n.modelEmptyAnswer(model.name),
     );
   }
   return content.trim();
@@ -248,7 +242,18 @@ Future<String> askModel(
 /// What the user's OpenRouter key can still spend, in US dollars: the balance of the account, or
 /// what is left of the key's own limit, if that is less.
 Future<double> openRouterCredit() async {
-  final (credits, key) = await (_get('/credits'), _get('/key')).wait;
+  final Map<String, Object?> credits, key;
+  try {
+    (credits, key) = await (_get('/credits'), _get('/key')).wait;
+  } on ParallelWaitError<
+    (Map<String, Object?>?, Map<String, Object?>?),
+    (AsyncError?, AsyncError?)
+  > catch (e) {
+    // The error of the first request that failed, which says what went wrong.
+    final (first, second) = e.errors;
+    final error = (first ?? second)!;
+    Error.throwWithStackTrace(error.error, error.stackTrace);
+  }
   return spendable(
     credits['data'] as Map? ?? const {},
     key['data'] as Map? ?? const {},
@@ -281,6 +286,20 @@ Future<Map<String, Object?>> _get(String path) => _send('GET', path, null);
 Future<Map<String, Object?>> _post(String path, Map<String, Object?> body) =>
     _send('POST', path, body);
 
+/// What OpenRouter said of an error: the message of its JSON, `{"error": {"message": …}}`, or the
+/// text of the response if it is not JSON.
+String _errorMessage(String text) {
+  try {
+    return switch (jsonDecode(text)) {
+      {'error': {'message': final String message}} => message,
+      {'error': final String message} => message,
+      _ => text,
+    };
+  } on FormatException {
+    return text;
+  }
+}
+
 Future<Map<String, Object?>> _send(
   String method,
   String path,
@@ -288,7 +307,7 @@ Future<Map<String, Object?>> _send(
 ) async {
   final key = await ApiKey.openRouter.read();
   if (key == null) {
-    throw const ExplainError('Add an OpenRouter key in Settings first.');
+    throw AppError((l10n) => l10n.openRouterKeyMissing);
   }
   final client = HttpClient();
   try {
@@ -301,12 +320,21 @@ Future<Map<String, Object?>> _send(
     final response = await request.close().timeout(const Duration(minutes: 2));
     final text = await response.transform(utf8.decoder).join();
     if (response.statusCode != HttpStatus.ok) {
-      final excerpt = text.length > 300 ? '${text.substring(0, 300)}...' : text;
-      throw ExplainError('OpenRouter error ${response.statusCode}: $excerpt');
+      final said = _errorMessage(text).trim();
+      final excerpt = said.length > 300 ? '${said.substring(0, 300)}...' : said;
+      final status = response.statusCode;
+      throw AppError(
+        (l10n) => switch (status) {
+          HttpStatus.unauthorized => l10n.keyRefused(_service),
+          HttpStatus.paymentRequired => l10n.noCredit,
+          _ when excerpt.isEmpty => l10n.refusedNoDetail(_service, status),
+          _ => l10n.refused(_service, status, excerpt),
+        },
+      );
     }
     return jsonDecode(text) as Map<String, Object?>;
   } on SocketException catch (error) {
-    throw ExplainError('Couldn’t reach OpenRouter: ${error.message}');
+    throw AppError((l10n) => l10n.unreachable(_service, error.message));
   } finally {
     client.close();
   }

@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
+import 'l10n.dart';
 import 'rust/api.dart';
 
 /// The 5 shades of the heatmap, from none (a faint square) to the most, in the theme of
@@ -17,15 +19,9 @@ const heatmapWeeks = 26;
 /// The days that the heatmap asks the store for: enough to fill [heatmapWeeks] weeks.
 const heatmapDays = heatmapWeeks * 7;
 
-const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/// `date` as its weekday, its month, and its day: Wed, Nov 18.
-String shortDate(DateTime date) =>
-    '${_weekdays[date.weekday - 1]}, ${_months[date.month - 1]} ${date.day}';
+/// `date` as its weekday, its month, and its day, in the locale of `l10n`: Wed, Nov 18.
+String shortDate(AppLocalizations l10n, DateTime date) =>
+    DateFormat.MMMEd(l10n.localeName).format(date);
 
 /// The date of the day `day`, as days since 1970-01-01, as the store numbers the user's days.
 DateTime dayDate(int day) => DateTime.utc(1970).add(Duration(days: day));
@@ -107,7 +103,7 @@ class ReviewHeatmap extends StatelessWidget {
           _MonthStart(
             week: (day - start) ~/ 7,
             weekday: (day - start) % 7,
-            name: _months[_date(day).month - 1],
+            name: DateFormat.MMM(context.l10n.localeName).format(_date(day)),
           ),
     ];
     final labelStyle = theme.textTheme.labelSmall!.copyWith(
@@ -291,12 +287,8 @@ class _Day extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final when = shortDate(date);
-    final what = switch (reviews) {
-      0 => 'No reviews',
-      1 => '1 review',
-      _ => '$reviews reviews',
-    };
+    final when = shortDate(context.l10n, date);
+    final what = context.l10n.reviewCount(reviews);
     return Tooltip(
       message: '$what · $when',
       waitDuration: const Duration(milliseconds: 200),

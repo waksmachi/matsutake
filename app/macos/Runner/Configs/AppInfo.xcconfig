@@ -5,10 +5,15 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = matsutake
+PRODUCT_NAME = Matsutake
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.example.matsutake
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+
+// Signing with one certificate in every build: the keychain trusts the app that made an item, and
+// it is the same app only while the certificate is.
+DEVELOPMENT_TEAM = 82R945QX3N
+CODE_SIGN_IDENTITY = Apple Development

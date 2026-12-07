@@ -24,7 +24,7 @@ pub use deck::{CardOrder, CardProgress, Deck, DeckCard, DeckSource, DeckStats};
 pub use known::{BASICS, FILLERS, GRAMMAR_ENTRIES};
 pub use queue::{QueueCounts, ReviewCard};
 pub use schedule::{Rating, State};
-pub use stats::{ExplainDays, ReviewDays};
+pub use stats::{ExplainDays, PackCost, ReviewDays};
 pub use status::{CardStatus, ReviewEntry};
 
 /// Number of prepared statements that the connection keeps.

@@ -3,10 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
+import 'package:intl/intl.dart' show NumberFormat;
 
+import 'l10n.dart';
 import 'deck_page.dart';
 import 'dictionary.dart';
 import 'heatmap.dart';
+import 'library.dart';
 import 'pitch.dart';
 import 'rust/api.dart';
 import 'explain.dart';
@@ -29,7 +32,8 @@ void openStudyScreen(NavigatorState navigator) {
   );
 }
 
-/// The study screen: the decks, with the ones in focus first, and then the cards of the day.
+/// The study screen: the decks, with the ones in focus first, and the library of content packs;
+/// then the cards of the day.
 class StudyScreen extends StatefulWidget {
   const StudyScreen({super.key});
 
@@ -44,10 +48,10 @@ class _StudyScreenState extends State<StudyScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_studying ? 'Study' : 'Decks'),
+        title: _studying ? Text(context.l10n.study) : null,
         leading: _studying
             ? IconButton(
-                icon: const Icon(Icons.arrow_back, semanticLabel: 'Decks'),
+                icon: Icon(Icons.arrow_back, semanticLabel: context.l10n.back),
                 onPressed: () => setState(() => _studying = false),
               )
             : const PageBackButton(),
@@ -171,7 +175,7 @@ class _DecksState extends State<_Decks> {
 
   /// Makes a deck, and opens it to add words.
   Future<void> _create() async {
-    final name = await askName(context, title: 'New deck');
+    final name = await askName(context, title: context.l10n.newDeck);
     if (name == null) return;
     final id = await createDeck(user: _user, name: name);
     await _load();
@@ -193,6 +197,36 @@ class _DecksState extends State<_Decks> {
       return const SizedBox.expand();
     }
     final total = counts.learning + counts.review + counts.newCards;
+    final deckList = ReorderableListView.builder(
+      buildDefaultDragHandles: false,
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      itemCount: decks.length,
+      onReorderItem: _reorder,
+      footer: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _create,
+            icon: const Icon(Icons.add, size: 18),
+            label: Text(context.l10n.newDeck),
+          ),
+        ),
+      ),
+      itemBuilder: (context, index) {
+        final deck = decks[index];
+        return _DeckCard(
+          key: ValueKey(deck.id),
+          deck: deck,
+          stats: _stats[deck.id],
+          index: index,
+          focused: _focus.contains(deck.id),
+          onTap: () => _toggle(deck),
+          onOpen: () => _open(deck),
+          onOrder: (order) => _setOrder(deck, order),
+        );
+      },
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -204,7 +238,7 @@ class _DecksState extends State<_Decks> {
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: total == 0 ? null : widget.onStudy,
-                child: const Text('Study'),
+                child: Text(context.l10n.study),
               ),
               const SizedBox(height: 20),
               ReviewHeatmap(days: days),
@@ -213,40 +247,55 @@ class _DecksState extends State<_Decks> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: ReorderableListView.builder(
-            buildDefaultDragHandles: false,
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            itemCount: decks.length,
-            onReorderItem: _reorder,
-            footer: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _create,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('New deck'),
-                ),
-              ),
+          child: switch (DictionaryScope.packsOf(context)) {
+            final packs? => _Panels(
+              decks: deckList,
+              library: Library(packs: packs),
             ),
-            itemBuilder: (context, index) {
-              final deck = decks[index];
-              return _DeckCard(
-                key: ValueKey(deck.id),
-                deck: deck,
-                stats: _stats[deck.id],
-                index: index,
-                focused: _focus.contains(deck.id),
-                onTap: () => _toggle(deck),
-                onOpen: () => _open(deck),
-                onOrder: (order) => _setOrder(deck, order),
-              );
-            },
-          ),
+            null => deckList,
+          },
         ),
       ],
     );
   }
+}
+
+/// The decks and the library, side by side, each under its title.
+class _Panels extends StatelessWidget {
+  const _Panels({required this.decks, required this.library});
+
+  final Widget decks;
+  final Widget library;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(child: _Titled(context.l10n.decks, decks)),
+      const VerticalDivider(width: 1),
+      Expanded(child: _Titled(context.l10n.library, library)),
+    ],
+  );
+}
+
+/// A panel under its title.
+class _Titled extends StatelessWidget {
+  const _Titled(this.title, this.child);
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+      ),
+      Expanded(child: child),
+    ],
+  );
 }
 
 /// A deck: a rectangle with a muted border. In focus, it has a tint of the accent colour and a
@@ -313,7 +362,7 @@ class _DeckCard extends StatelessWidget {
                         child: Text(deck.name),
                       ),
                       Text(
-                        '${grouped(deck.size)} cards',
+                        context.l10n.deckCards(deck.size),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: muted,
                         ),
@@ -332,14 +381,14 @@ class _DeckCard extends StatelessWidget {
                     onChanged: (order) {
                       if (order != null) onOrder(order);
                     },
-                    items: const [
+                    items: [
                       DropdownMenuItem(
                         value: CardOrder.natural,
-                        child: Text('Deck order'),
+                        child: Text(context.l10n.deckOrder),
                       ),
                       DropdownMenuItem(
                         value: CardOrder.frequency,
-                        child: Text('Frequency order'),
+                        child: Text(context.l10n.frequencyOrder),
                       ),
                     ],
                   ),
@@ -347,7 +396,7 @@ class _DeckCard extends StatelessWidget {
                   icon: Icon(
                     Icons.chevron_right,
                     color: muted,
-                    semanticLabel: 'Open deck',
+                    semanticLabel: context.l10n.openDeck,
                   ),
                   onPressed: onOpen,
                 ),
@@ -379,25 +428,36 @@ class _CountsText extends StatelessWidget {
     final label = theme.textTheme.titleMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final number = TextStyle(
+    final bold = TextStyle(
       color: theme.colorScheme.onSurface,
       fontWeight: FontWeight.w700,
     );
-    InlineSpan count(int value, String name) => TextSpan(
-      children: [
-        TextSpan(text: '$value', style: number),
-        TextSpan(text: ' $name'),
-      ],
-    );
+    final l10n = context.l10n;
+    final digits = NumberFormat.decimalPattern(l10n.localeName);
+    // The number of each count is bold, wherever the copy puts it.
+    InlineSpan count(int value, String Function(int count) text) {
+      final line = text(value);
+      final number = digits.format(value);
+      final at = line.indexOf(number);
+      if (at < 0) return TextSpan(text: line);
+      return TextSpan(
+        children: [
+          TextSpan(text: line.substring(0, at)),
+          TextSpan(text: number, style: bold),
+          TextSpan(text: line.substring(at + number.length)),
+        ],
+      );
+    }
+
     return Text.rich(
       TextSpan(
         style: label,
         children: [
-          count(counts.newCards, 'new'),
+          count(counts.newCards, l10n.countNew),
           const TextSpan(text: '     '),
-          count(counts.learning, 'learning'),
+          count(counts.learning, l10n.countLearning),
           const TextSpan(text: '     '),
-          count(counts.review, 'to review'),
+          count(counts.review, l10n.countToReview),
         ],
       ),
       textAlign: TextAlign.center,
@@ -619,11 +679,11 @@ class _SessionState extends State<_Session> {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text('Marked $name known'),
+              content: Text(context.l10n.markedKnown(name)),
               // A snack bar with an action stays until it is closed, unless it does not persist.
               persist: false,
               action: SnackBarAction(
-                label: 'Undo',
+                label: context.l10n.undo,
                 onPressed: () async {
                   await unmark(user: _user, key: key);
                   await _next();
@@ -679,7 +739,9 @@ class _SessionState extends State<_Session> {
   @override
   Widget build(BuildContext context) {
     final error = _error;
-    if (error != null) return Center(child: Text('$error'));
+    if (error != null) {
+      return Center(child: Text(errorText(context.l10n, error)));
+    }
     if (_loading) return const SizedBox.expand();
     final card = _card;
     final theme = Theme.of(context);
@@ -690,7 +752,7 @@ class _SessionState extends State<_Session> {
       child: card == null
           ? Center(
               child: Text(
-                'No more cards today.',
+                context.l10n.noMoreCards,
                 style: theme.textTheme.titleMedium,
               ),
             )
@@ -742,7 +804,7 @@ class _SessionState extends State<_Session> {
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: Text(
-                                '$error',
+                                errorText(context.l10n, error),
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: theme.colorScheme.error,
                                 ),
@@ -770,7 +832,12 @@ class _SessionState extends State<_Session> {
                       : Center(
                           child: FilledButton.tonal(
                             onPressed: _reveal,
-                            child: const Text('Show answer  (Space)'),
+                            child: Text(
+                              context.l10n.withShortcut(
+                                context.l10n.showAnswer,
+                                context.l10n.spaceKey,
+                              ),
+                            ),
                           ),
                         ),
                 ),
@@ -898,7 +965,7 @@ class _ExplainButton extends StatelessWidget {
             ),
           )
         : const Icon(Icons.lightbulb_outline, size: 18),
-    label: const Text('Explain'),
+    label: Text(context.l10n.explain),
   );
 }
 
@@ -964,7 +1031,7 @@ class _Conversation extends StatelessWidget {
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onAsk(),
               decoration: InputDecoration(
-                hintText: 'Ask a follow-up',
+                hintText: context.l10n.askFollowUp,
                 isDense: true,
                 suffixIcon: asking
                     ? const Padding(
@@ -975,10 +1042,10 @@ class _Conversation extends StatelessWidget {
                         ),
                       )
                     : IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.send,
                           size: 18,
-                          semanticLabel: 'Ask',
+                          semanticLabel: context.l10n.ask,
                         ),
                         onPressed: onAsk,
                       ),
@@ -1032,10 +1099,7 @@ class _Back extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (word == null)
-          Text(
-            'This card is no longer in the dictionary.',
-            style: theme.textTheme.bodyMedium,
-          )
+          Text(context.l10n.cardMissing, style: theme.textTheme.bodyMedium)
         else ...[
           SenseList(
             senses: word.senses,
@@ -1047,7 +1111,7 @@ class _Back extends StatelessWidget {
               onPressed: () => openWordPage(Navigator.of(context), word.id),
               iconAlignment: IconAlignment.end,
               icon: const Icon(Icons.arrow_forward, size: 18),
-              label: const Text('Word page'),
+              label: Text(context.l10n.wordPage),
             ),
           ),
         ],
@@ -1079,6 +1143,7 @@ class _Answers extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     Widget button(String label, int key, int rating, int seconds) => Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1087,7 +1152,10 @@ class _Answers extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
-              children: [Text(interval(seconds)), Text('$label  ($key)')],
+              children: [
+                Text(interval(l10n, seconds)),
+                Text(l10n.withShortcut(label, '$key')),
+              ],
             ),
           ),
         ),
@@ -1098,8 +1166,8 @@ class _Answers extends StatelessWidget {
       children: [
         Row(
           children: [
-            button('Again', 1, _again, card.intervals.again),
-            button('Good', 2, _good, card.intervals.good),
+            button(l10n.again, 1, _again, card.intervals.again),
+            button(l10n.good, 2, _good, card.intervals.good),
           ],
         ),
         if (card.word != null) ...[
@@ -1111,7 +1179,7 @@ class _Answers extends StatelessWidget {
               textStyle: theme.textTheme.bodySmall,
               visualDensity: VisualDensity.compact,
             ),
-            child: const Text('Skip'),
+            child: Text(l10n.skip),
           ),
         ],
       ],
@@ -1120,12 +1188,14 @@ class _Answers extends StatelessWidget {
 }
 
 /// A delay in a few characters: 10m, 3h, 4d, 2.5mo, or 1.2y.
-String interval(int seconds) {
+String interval(AppLocalizations l10n, int seconds) {
   const minute = 60, hour = 3600, day = 86400;
-  if (seconds < hour) return '${(seconds / minute).round().clamp(1, 59)}m';
-  if (seconds < day) return '${(seconds / hour).round()}h';
+  if (seconds < hour) {
+    return l10n.intervalMinutes((seconds / minute).round().clamp(1, 59));
+  }
+  if (seconds < day) return l10n.intervalHours((seconds / hour).round());
   final days = seconds / day;
-  if (days < 30) return '${days.round()}d';
-  if (days < 365) return '${(days / 30).toStringAsFixed(1)}mo';
-  return '${(days / 365).toStringAsFixed(1)}y';
+  if (days < 30) return l10n.intervalDays(days.round());
+  if (days < 365) return l10n.intervalMonths((days / 30).toStringAsFixed(1));
+  return l10n.intervalYears((days / 365).toStringAsFixed(1));
 }

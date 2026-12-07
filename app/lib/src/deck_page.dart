@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'dictionary.dart';
 import 'heatmap.dart';
 import 'settings_screen.dart';
@@ -47,19 +48,20 @@ class DeckProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final shades = heatShades(context);
+    final l10n = context.l10n;
     final parts = [
-      (stats.newCards, shades[0], 'new'),
-      (stats.learning, shades[1], 'learning'),
-      (stats.young, shades[2], 'young'),
-      (stats.mature, shades[3], 'mature'),
-      (stats.known, shades[4], 'known'),
+      (stats.newCards, shades[0], l10n.countNew),
+      (stats.learning, shades[1], l10n.countLearning),
+      (stats.young, shades[2], l10n.countYoung),
+      (stats.mature, shades[3], l10n.countMature),
+      (stats.known, shades[4], l10n.countKnown),
     ];
     final recall = stats.retrievability;
     final line = [
-      for (final (count, _, name) in parts)
-        if (count > 0) '${grouped(count)} $name',
-      if (stats.dueToday > 0) '${grouped(stats.dueToday)} due today',
-      if (recall != null) '${(recall * 100).round()}% recall',
+      for (final (count, _, label) in parts)
+        if (count > 0) label(count.toInt()),
+      if (stats.dueToday > 0) l10n.dueToday(stats.dueToday.toInt()),
+      if (recall != null) l10n.recallPercent((recall * 100).round()),
     ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -138,7 +140,11 @@ class _DeckPageState extends State<DeckPage> {
   }
 
   Future<void> _rename() async {
-    final name = await askName(context, title: 'Rename deck', initial: _name);
+    final name = await askName(
+      context,
+      title: context.l10n.renameDeck,
+      initial: _name,
+    );
     if (name == null) return;
     await renameDeck(user: _user, deck: widget.deck.id, name: name);
     setState(() => _name = name);
@@ -148,16 +154,16 @@ class _DeckPageState extends State<DeckPage> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete $_name?'),
-        content: const Text('Its cards keep their reviews.'),
+        title: Text(context.l10n.deleteNamed(_name)),
+        content: Text(context.l10n.deckReviewsKept),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(context.l10n.delete),
           ),
         ],
       ),
@@ -185,11 +191,14 @@ class _DeckPageState extends State<DeckPage> {
             PopupMenuButton<void Function()>(
               // Empty, so Flutter does not add its own.
               tooltip: '',
-              icon: Icon(Icons.adaptive.more, semanticLabel: 'Show menu'),
+              icon: Icon(
+                Icons.adaptive.more,
+                semanticLabel: context.l10n.showMenu,
+              ),
               onSelected: (action) => action(),
               itemBuilder: (context) => [
-                PopupMenuItem(value: _rename, child: const Text('Rename')),
-                PopupMenuItem(value: _delete, child: const Text('Delete')),
+                PopupMenuItem(value: _rename, child: Text(context.l10n.rename)),
+                PopupMenuItem(value: _delete, child: Text(context.l10n.delete)),
               ],
             ),
           const SettingsButton(),
@@ -236,14 +245,14 @@ Future<String?> askName(
           controller: text,
           autofocus: true,
           onSubmitted: (_) => done(),
-          decoration: const InputDecoration(hintText: 'Name'),
+          decoration: InputDecoration(hintText: context.l10n.name),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
-          TextButton(onPressed: done, child: const Text('OK')),
+          TextButton(onPressed: done, child: Text(context.l10n.ok)),
         ],
       );
     },
@@ -265,7 +274,7 @@ class _CardGrid extends StatelessWidget {
       children: [
         for (final card in cards)
           Tooltip(
-            message: _name(card),
+            message: _name(context.l10n, card),
             waitDuration: const Duration(milliseconds: 200),
             child: GestureDetector(
               onTap: () => openWordPage(Navigator.of(context), card.key.wordId),
@@ -281,23 +290,23 @@ class _CardGrid extends StatelessWidget {
   }
 }
 
-String _name(DeckCard card) {
+String _name(AppLocalizations l10n, DeckCard card) {
   final key = card.key;
   final name = key.spelling == key.reading
       ? key.spelling
       : '${key.spelling}＝${key.reading}';
   final recall = card.retrievability;
   final progress = switch (card.progress) {
-    CardProgress.new_ => 'new',
-    CardProgress.learning => 'learning',
-    CardProgress.young => 'young',
-    CardProgress.mature => 'mature',
-    CardProgress.known => 'known',
+    CardProgress.new_ => l10n.stateNew,
+    CardProgress.learning => l10n.stateLearning,
+    CardProgress.young => l10n.stateYoung,
+    CardProgress.mature => l10n.stateMature,
+    CardProgress.known => l10n.stateKnown,
   };
   return [
     name,
     progress,
-    if (recall != null) '${(recall * 100).round()}% recall',
+    if (recall != null) l10n.recallPercent((recall * 100).round()),
   ].join(' · ');
 }
 
@@ -325,10 +334,13 @@ class _CardLine extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(_name(card), style: theme.textTheme.bodyMedium),
+              child: Text(
+                _name(context.l10n, card),
+                style: theme.textTheme.bodyMedium,
+              ),
             ),
             IconButton(
-              tooltip: 'Remove from deck',
+              tooltip: context.l10n.removeFromDeck,
               icon: const Icon(Icons.close, size: 18),
               onPressed: onRemove,
             ),
@@ -405,8 +417,8 @@ class _AddWordsState extends State<_AddWords> {
         TextField(
           controller: _text,
           onChanged: _find,
-          decoration: const InputDecoration(
-            hintText: 'Search for words to add',
+          decoration: InputDecoration(
+            hintText: context.l10n.searchWordsToAdd,
             prefixIcon: Icon(Icons.search),
             border: OutlineInputBorder(borderRadius: BorderRadius.zero),
           ),
@@ -474,7 +486,7 @@ class _AddCardsState extends State<_AddCards> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Add to ${widget.deck.name}'),
+      title: Text(context.l10n.addToDeck(widget.deck.name)),
       content: SizedBox(
         width: 360,
         child: ListView(
@@ -491,10 +503,10 @@ class _AddCardsState extends State<_AddCards> {
                     style: const TextStyle(fontSize: 16),
                   ),
                   trailing: _added.contains(index)
-                      ? const Text('Added')
+                      ? Text(context.l10n.added)
                       : TextButton(
                           onPressed: () => _add(index),
-                          child: const Text('Add'),
+                          child: Text(context.l10n.add),
                         ),
                 ),
           ],
@@ -503,7 +515,7 @@ class _AddCardsState extends State<_AddCards> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Done'),
+          child: Text(context.l10n.done),
         ),
       ],
     );

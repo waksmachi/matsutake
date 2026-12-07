@@ -1,0 +1,204 @@
+key,description,placeholders,en
+openDictionaryFailed,Shown full screen when the dictionary can’t be opened at launch.,error,Couldn’t open the dictionary: {error}
+openingDictionary,"Shown full screen while the dictionary opens at launch; the first launch copies it, which takes a moment.",,Opening the dictionary…
+cancel,A button that closes a dialog and changes nothing.,,Cancel
+save,A button that keeps what was typed in a dialog.,,Save
+add,"A button that adds something: an API key, or a card to a deck.",,Add
+remove,"A button that removes something: an API key, or a file from a content pack. In a content pack’s dialog, it marks the file, which Save removes.",,Remove
+apiKeyTitle,The title of the dialog that asks for an API key.,service,{service} key
+jimakuKeyHint,What the empty field of the Jimaku key shows.,,Jimaku API key
+keyNotRead,"An error when the system’s secret store, such as the keychain of macOS, could not read the user’s API key of a service: Jimaku or OpenRouter. detail is what the store said, with its code.",service detail,Couldn’t read your {service} key: {detail}
+keyNotSaved,"An error when the system’s secret store, such as the keychain of macOS, could not keep the user’s API key of a service: Jimaku or OpenRouter. detail is what the store said, with its code.",service detail,Couldn’t save your {service} key: {detail}
+keyNotRemoved,"An error when the system’s secret store, such as the keychain of macOS, could not delete the user’s API key of a service: Jimaku or OpenRouter. detail is what the store said, with its code.",service detail,Couldn’t remove your {service} key: {detail}
+formOf,"The label of a character that is a form of another (a radical’s variant, as 亻 of 人), on its search row and its tooltip.",base,form of {base}
+characterLabel,The label of a character’s row in the search results.,,character
+searchHint,What the empty search field shows.,,Search
+study,"The tooltip of the button that opens the study screen, and the title and button that start studying.",,Study
+searchPrompt,Shown on the search screen before anything is typed.,,"Type kanji, kana, or romaji to search."
+noWords,"After the search results, when the query matched characters but no words.",,No words
+noResults,Shown when the query matched nothing.,,No results
+matchesForm,After a search result’s reading: the written form of the word that the query matched.,form,matches {form}
+characterMissing,The kanji page of a character that the dictionary doesn’t have.,,This character is not in the dictionary.
+unranked,"In place of a frequency rank, for a kanji or word that has none.",,unranked
+kanjiRankTooltip,The tooltip of a kanji’s frequency rank: its rank by how often it appears in the Tatoeba sentences.,,Frequency rank (Tatoeba)
+tabDictionary,The tab of a kanji page with the dictionary entries of the kanji as a word.,,Dictionary
+tabCharacters,The tab of a kanji page with the kanji that contain it.,,Characters
+tabWords,The tab of a kanji page with the words written with it.,,Words
+readingOn,The label of a kanji’s on’yomi (Chinese-derived) readings.,,On
+readingKun,The label of a kanji’s kun’yomi (native Japanese) readings.,,Kun
+components,The label of the parts that a kanji is made of.,,Components
+wordMissing,The page of a word that the dictionary doesn’t have.,,This word is not in the dictionary.
+back,"The label of the back button, for screen readers.",,Back
+searchButton,"The label of the button that goes back to the search screen, for screen readers.",,Search
+wordPage,A button that opens the page of the word.,,Word page
+wordRankTooltip,"The title of a word’s frequency rank: its rank by how often it appears in the subtitles of dramas, from Jiten.",,Frequency rank (Jiten dramas)
+rankUncommon,"In place of a word’s frequency rank, for a word past the common ranks.",,uncommon
+rankRare,"In place of a word’s frequency rank, for a word past the uncommon ranks.",,rare
+onlyForms,After a sense of a word: it applies only to these written forms or readings.,forms,only {forms}
+examplesFailed,Shown when the example sentences of a word can’t be loaded.,error,Couldn’t load examples: {error}
+examples,The title of a word’s example sentences.,,Examples
+sentenceCount,"A number of sentences: of a word’s examples, or of a content pack.",count,"{count, plural, =1{1 sentence} other{{count} sentences}}"
+more,A button that loads more example sentences.,,More
+countNew,On a deck’s line of counts: its cards not studied yet. Also the cards left today on the study screen.,count,{count} new
+countLearning,On a deck’s line of counts: its cards in their first steps. Also the cards left today on the study screen.,count,{count} learning
+countYoung,On a deck’s line of counts: its cards reviewed with an interval under 21 days.,count,{count} young
+countMature,On a deck’s line of counts: its cards reviewed with an interval of 21 days or more.,count,{count} mature
+countKnown,On a deck’s line of counts: its cards the user marked known.,count,{count} known
+dueToday,On a deck’s line of counts: its cards to review today.,count,{count} due today
+recallPercent,"The chance of recalling a card, or the mean chance of a deck’s cards.",percent,{percent}% recall
+stateNew,The state of a card not studied yet.,,new
+stateLearning,The state of a card in its first steps.,,learning
+stateYoung,The state of a card reviewed with an interval under 21 days.,,young
+stateMature,The state of a card reviewed with an interval of 21 days or more.,,mature
+stateKnown,The state of a card the user marked known.,,known
+newDeck,"The button that makes a deck, and the title of the dialog that names it.",,New deck
+renameDeck,The title of the dialog that renames a deck.,,Rename deck
+rename,A menu item or button that renames a deck or a content pack.,,Rename
+delete,A menu item or button that deletes a deck or a content pack.,,Delete
+deleteNamed,The title of the dialog that confirms the deletion of a deck or a content pack.,name,Delete {name}?
+deckReviewsKept,In the dialog that confirms the deletion of a deck.,,Your reviews of its cards are kept.
+showMenu,"The label of a deck page’s menu button, for screen readers.",,Show menu
+name,The field of a name: of a deck or a content pack.,,Name
+ok,A button that confirms a dialog.,,OK
+removeFromDeck,The tooltip of the button that removes a card from a deck.,,Remove from deck
+searchWordsToAdd,What the empty search field of a deck page shows.,,Search for words to add
+addToDeck,The title of the dialog that lists a word’s cards to add to a deck.,deck,Add to {deck}
+added,In place of the Add button of a card that was added to a deck.,,Added
+done,A button that closes a dialog when the user is finished.,,Done
+reviewCount,"The reviews of a day, in the tooltip of its square of the heatmap.",count,"{count, plural, =0{No reviews} =1{1 review} other{{count} reviews}}"
+today,Under the last bar of the chart of what Explain cost each day.,,Today
+strokeOrder,"The label of a kanji’s stroke order chart, for screen readers.",count,"{count, plural, =1{Stroke order, 1 stroke} other{Stroke order, {count} strokes}}"
+settings,"The title of the settings, and the label of the button that opens them, for screen readers.",,Settings
+newPerDay,A setting: the most new cards that a day’s study shows.,,New cards per day
+reviewLimit,A setting: the number of due reviews over which a day’s study shows no new cards.,,Review limit
+reviewLimitNote,Under the Review limit setting.,,No new cards while more reviews than this are due.
+desiredRetention,A setting: the chance of recalling a card that the reviews aim at. It is a percent.,,Desired retention
+apiKeys,The heading of the settings of the user’s keys for online services.,,API keys
+explain,"The name of the feature that asks an AI model to explain a card: a heading of the settings, and the button on the study screen. Where text names the feature, it is in italics.",,Explain
+model,"The setting of the AI model that Explain uses, and the title of the dialog that chooses it.",,Model
+modelsFailed,Under the Model setting when the list of OpenRouter’s models could not be loaded.,error,Couldn’t load models: {error}
+modelGone,Under the Model setting when OpenRouter no longer offers the chosen model.,,No longer available.
+reasoning,The setting of how much the AI model of Explain reasons before it answers.,,Reasoning
+reasoningUnsupported,Under the Reasoning setting when the chosen model does not reason.,,Not supported by this model.
+effortDefault,A choice of the Reasoning setting: the model’s own effort.,,Model default
+effortNone,A choice of the Reasoning setting.,,None
+effortMinimal,A choice of the Reasoning setting.,,Minimal
+effortLow,A choice of the Reasoning setting.,,Low
+effortMedium,A choice of the Reasoning setting.,,Medium
+effortHigh,A choice of the Reasoning setting.,,High
+effortExtraHigh,A choice of the Reasoning setting.,,Extra high
+modelPrices,"The prices of an AI model in US dollars, per million tokens of input and of output.",input output,Input {input}/M · Output {output}/M
+spendingSummary,"The heading of the settings that show what the user spent on AI models, and their credit at OpenRouter.",,Spending summary
+creditFailed,Under the boxes of the spending summary when the credit at OpenRouter could not be loaded.,error,Couldn’t load your credit: {error}
+spent,"The label of the box of what the user spent on Explain and on content packs in all, in US dollars.",,Spent
+credit,"The label of the box of what is left of the user’s credit at OpenRouter, in US dollars.",,Credit
+explainChart,"The title of the bar chart of what Explain cost each of the last 30 days. explain is the name of the feature, which is in italics.",explain,{explain} cost per day
+packColumn,The heading of the column of titles in the table of what each content pack cost to build.,,Content pack
+lastBuiltColumn,The heading of the column of dates in the table of what each content pack cost to build: when the pack was last built.,,Last built
+costColumn,"The heading of the column of costs, in US dollars, in the table of what each content pack cost to build.",,Cost
+deletedPack,"In the table of what each content pack cost, in place of the title of a pack that was deleted.",,Deleted pack
+buildStopping,"What a content pack’s build does after the user stopped it, until the requests on their way are done.",,Stopping
+buildDownloading,What a content pack’s build does while it downloads the dictionaries that builds need.,,Downloading
+buildStarting,What a content pack’s build does before its first stage.,,Starting
+stageJoining,A stage of a content pack’s build.,,Joining captions into sentences
+stageFindingNames,A stage of a content pack’s build: an AI model marks the names of people and places.,,Finding names
+stageIdentifyingNames,A stage of a content pack’s build: an AI model says who each name is.,,Identifying names
+stageReading,A stage of a content pack’s build: an AI model gives the readings of the sentences.,,Reading sentences
+stageCheckingReadings,A stage of a content pack’s build: the readings are checked against the dictionary.,,Checking readings
+stageReadingAgain,A stage of a content pack’s build: a stronger AI model reads the sentences whose readings failed the check.,,Reading hard sentences again
+stageTranslating,A stage of a content pack’s build: an AI model translates the sentences.,,Translating
+stageFindingWords,A stage of a content pack’s build: the words of each sentence are found in the dictionary.,,Finding words
+stageChoosingWords,A stage of a content pack’s build: an AI model chooses between dictionary words with the same spelling.,,Choosing between words spelled alike
+stageDone,The last stage of a content pack’s build.,,Done
+packAlreadyOpen,An error when the user opens a content pack file that is in the library already.,,You already have this content pack.
+packCantOpen,An error when the user opens a file that is no content pack the app can use.,,This content pack can’t be opened.
+packNeedsKey,An error of a content pack’s build when the user has no OpenRouter key.,,Add an OpenRouter key in Settings to build content packs.
+userDataNotOpen,An error of a content pack’s build that starts before the user’s data is open.,,Your study data isn’t open yet.
+openRouterKeyMissing,An error of Explain when the user has no OpenRouter key.,,Add an OpenRouter key in Settings first.
+modelUnavailable,An error of Explain when OpenRouter no longer offers the chosen model. model is its id.,model,{model} is no longer available. Choose another model in Settings.
+modelOutOfRoom,An error of Explain when the AI model reached its length limit before it answered.,model,{model} ran out of room before it could answer.
+modelEmptyAnswer,An error of Explain when the AI model’s answer was empty.,model,{model} returned an empty answer.
+newContentPack,"The button at the foot of the library that makes a content pack, and the title of its dialog.",,New content pack
+poster,"The label of a show’s poster that the user can choose for a content pack, for screen readers.",,Poster
+close,"The label of a dialog’s close button, for screen readers.",,Close
+noSubtitleFiles,The status of a content pack that has no subtitle files.,,No subtitle files
+filesNotBuilt,The status of a content pack with subtitle files that were not built yet.,count,"{count, plural, =1{1 file not built} other{{count} files not built}}"
+addFiles,"A button of a content pack’s dialog: adds subtitle files, from Jimaku, a site of subtitles, or from the computer, which a dialog asks.",,Add files
+edit,"A button of a content pack’s dialog: lets the user add files, mark files for removal, and rename the pack.",,Edit
+removeFileCount,The title of the dialog that confirms the removal of the files that the user marked in a content pack.,count,"{count, plural, =1{Remove 1 file?} other{Remove {count} files?}}"
+enabled,The checkbox of a content pack that turns the use of its sentences on or off.,,Enabled
+packSize,A line of a content pack’s dialog: the number of its sentences.,,Size
+packVersion,A line of a content pack’s dialog.,,Version
+packLicence,A line of a content pack’s dialog: the licence of its sentences.,,Licence
+packSource,A line of a content pack’s dialog: where its sentences come from.,,Source
+stop,A button that stops a content pack’s build.,,Stop
+build,A button that builds a content pack’s new subtitle files.,,Build
+captionsNotBuilt,Under a subtitle file of a content pack that was not built yet.,count,"{count, plural, =1{1 caption, not built} other{{count} captions, not built}}"
+fromJimaku,"Under a subtitle file of a content pack that came from Jimaku, a site of subtitles. Also the choice that adds files from Jimaku.",,From Jimaku
+fromJimakuIn,Under a subtitle file of a content pack that came from Jimaku in an archive. file is the archive’s name.,file,"From Jimaku, in {file}"
+jimakuRateLimit,The status of a download from Jimaku while Jimaku asks the app to wait.,,Waiting for Jimaku’s rate limit
+downloadedFiles,The status of a download from Jimaku: the files done and all the files.,done total,Downloaded {done} of {total}
+downloadedBytes,"The status of a download from Jimaku: the size done and the whole size, such as 120 KB of 2.4 MB.",done total,{done} of {total}
+sizeKb,A size in kilobytes.,size,{size} KB
+sizeMb,"A size in megabytes, such as 2.4.",size,{size} MB
+filesWithNoJapanese,Subtitle files left out of a content pack because they have no Japanese captions.,count,"{count, plural, =1{1 file with no Japanese} other{{count} files with no Japanese}}"
+filesInPack,Subtitle files left out of a content pack because it has them already.,count,"{count, plural, =1{1 file already in this pack} other{{count} files already in this pack}}"
+duplicateEpisodes,Subtitle files left out of a content pack because another file has the same episode.,count,"{count, plural, =1{1 duplicate episode} other{{count} duplicate episodes}}"
+leftOut,"The subtitle files left out of a content pack, such as: 2 files with no Japanese, 1 duplicate episode.",files,Left out: {files}
+noSubtitleFilesFound,An error when the files that the user chose hold no subtitle files.,,No subtitle files found.
+untitled,The title of a content pack that the user gave no name.,,Untitled
+addFileCount,The title of the dialog that confirms the subtitle files to add to a content pack.,count,"{count, plural, =1{Add 1 file?} other{Add {count} files?}}"
+createPackQuestion,The title of the dialog that confirms a new content pack.,,Create content pack?
+addSubtitleFiles,The title of the dialog that adds subtitle files to a content pack.,,Add subtitle files
+next,A button that goes on to the next step of a dialog.,,Next
+create,The button that makes a new content pack.,,Create
+fromSubtitleFiles,A choice of the new content pack dialog: subtitle files from the computer.,,From subtitle files
+openContentPack,A choice of the new content pack dialog: a content pack file from the computer.,,Open a content pack
+searchJimaku,"What the empty search field of Jimaku, a site of subtitles, shows.",,Search Jimaku
+nothingFound,When a search of Jimaku finds no show.,,Nothing found.
+filter,What the empty field that filters a show’s subtitle files shows.,,Filter
+noFilesForShow,When Jimaku has no subtitle files for the chosen show.,,No subtitle files for this show.
+fileCount,A number of subtitle files.,count,"{count, plural, =1{1 file} other{{count} files}}"
+decks,The title of the panel of the user’s decks on the study home.,,Decks
+library,The title of the panel of the user’s content packs on the study home.,,Library
+deckCards,The number of cards of a deck.,count,"{count, plural, =1{1 card} other{{count} cards}}"
+deckOrder,A choice of a deck’s order of new cards: the order of the deck.,,Deck order
+frequencyOrder,A choice of a deck’s order of new cards: the most frequent words first.,,Frequency order
+openDeck,"The label of the button that opens a deck’s page, for screen readers.",,Open deck
+countToReview,On the study home: the cards to review today. Its number is bold.,count,{count} to review
+markedKnown,A message after the user marked a card’s word known: it leaves study.,word,Marked {word} known
+undo,The action of a message that undoes what it tells of; or a button that takes the mark off a file of a content pack that was marked for removal.,,Undo
+noMoreCards,The study screen when there is no card left to study today.,,No more cards today.
+showAnswer,The button that shows the back of a card.,,Show answer
+spaceKey,"The name of the space bar, as a keyboard shortcut.",,Space
+withShortcut,"A button’s label with its keyboard shortcut, such as: Show answer  (Space).",label key,{label}  ({key})
+again,The answer to a card that the user did not recall.,,Again
+good,The answer to a card that the user recalled.,,Good
+skip,"The button that marks a card’s word known, so that it leaves study.",,Skip
+askFollowUp,What the empty field of a follow-up question to Explain shows.,,Ask a follow-up
+ask,"The label of the button that sends a follow-up question to Explain, for screen readers.",,Ask
+cardMissing,The back of a card whose word left the dictionary.,,This card is no longer in the dictionary.
+intervalMinutes,"The interval until a card’s next review, in minutes, in few characters.",count,{count}m
+intervalHours,"The interval until a card’s next review, in hours, in few characters.",count,{count}h
+intervalDays,"The interval until a card’s next review, in days, in few characters.",count,{count}d
+intervalMonths,"The interval until a card’s next review, in months, such as 2.5, in few characters.",count,{count}mo
+intervalYears,"The interval until a card’s next review, in years, such as 1.2, in few characters.",count,{count}y
+internalError,"An error that the user cannot act on, such as one of the database or of the file system. detail is what it is, in English, for a developer.",detail,Internal error: {detail}
+stopped,An error of a task that the user stopped.,,Stopped.
+otherVersion,"An error when a dictionary, a content pack, or the user’s data was made by another version of the app.",,This file is from another version of Matsutake.
+notAContentPack,An error when the user opens a file that is no content pack.,file,{file} is not a content pack.
+noSuchPack,An error when the user acts on a content pack that was deleted.,,This content pack no longer exists.
+noSuchShow,An error when the user chooses the poster of a show that a content pack no longer has.,,This content pack has no such show.
+noJapaneseCaptions,An error when a subtitle file added to a content pack has no Japanese.,file,{file} has no Japanese captions.
+tooManyCaptions,An error when a subtitle file added to a content pack is too long.,file,{file} has too many captions.
+notText,"An error when a subtitle file is not text, or is in an encoding that the app does not read.",file,{file} is not text in Unicode or Shift JIS.
+badArchive,An error when an archive of subtitle files cannot be read. detail is what the system said.,file detail,Couldn’t read {file}: {detail}
+unreachable,"An error when there was no connection to a service: Jimaku, OpenRouter, or AniList. detail is what the system said.",service detail,Couldn’t reach {service}: {detail}
+keyRefused,"An error when a service, Jimaku or OpenRouter, refused the user’s API key.",service,{service} didn’t accept your key.
+noCredit,An error when the user has no credit left at OpenRouter.,,Your OpenRouter credit ran out.
+refused,"An error when a service refused a request. status is its HTTP status, and detail what the service said, cut short.",service status detail,{service} error {status}: {detail}
+refusedNoDetail,An error when a service refused a request and said nothing. status is its HTTP status.,service status,{service} error {status}
+noAnswer,An error when OpenRouter answered a request with nothing.,,OpenRouter gave no answer.
+noCover,An error when AniList has no poster of a content pack’s show.,,AniList has no poster of this show.
+downloadFailed,An error when the dictionary that content pack builds need could not be downloaded. detail is what the system said.,detail,Couldn’t download the dictionary: {detail}
+badDownload,"An error when the dictionary that content pack builds need was not what was expected. detail says how, for a developer.",detail,The downloaded dictionary is damaged: {detail}

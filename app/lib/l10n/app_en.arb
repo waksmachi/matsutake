@@ -1,0 +1,1188 @@
+{
+  "@@locale": "en",
+  "openDictionaryFailed": "Couldn’t open the dictionary: {error}",
+  "@openDictionaryFailed": {
+    "description": "Shown full screen when the dictionary can’t be opened at launch.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "openingDictionary": "Opening the dictionary…",
+  "@openingDictionary": {
+    "description": "Shown full screen while the dictionary opens at launch; the first launch copies it, which takes a moment."
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "A button that closes a dialog and changes nothing."
+  },
+  "save": "Save",
+  "@save": {
+    "description": "A button that keeps what was typed in a dialog."
+  },
+  "add": "Add",
+  "@add": {
+    "description": "A button that adds something: an API key, or a card to a deck."
+  },
+  "remove": "Remove",
+  "@remove": {
+    "description": "A button that removes something: an API key, or a file from a content pack. In a content pack’s dialog, it marks the file, which Save removes."
+  },
+  "apiKeyTitle": "{service} key",
+  "@apiKeyTitle": {
+    "description": "The title of the dialog that asks for an API key.",
+    "placeholders": {
+      "service": {
+        "type": "String",
+        "example": "OpenRouter"
+      }
+    }
+  },
+  "jimakuKeyHint": "Jimaku API key",
+  "@jimakuKeyHint": {
+    "description": "What the empty field of the Jimaku key shows."
+  },
+  "keyNotRead": "Couldn’t read your {service} key: {detail}",
+  "@keyNotRead": {
+    "description": "An error when the system’s secret store, such as the keychain of macOS, could not read the user’s API key of a service: Jimaku or OpenRouter. detail is what the store said, with its code.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "keyNotSaved": "Couldn’t save your {service} key: {detail}",
+  "@keyNotSaved": {
+    "description": "An error when the system’s secret store, such as the keychain of macOS, could not keep the user’s API key of a service: Jimaku or OpenRouter. detail is what the store said, with its code.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "keyNotRemoved": "Couldn’t remove your {service} key: {detail}",
+  "@keyNotRemoved": {
+    "description": "An error when the system’s secret store, such as the keychain of macOS, could not delete the user’s API key of a service: Jimaku or OpenRouter. detail is what the store said, with its code.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "formOf": "form of {base}",
+  "@formOf": {
+    "description": "The label of a character that is a form of another (a radical’s variant, as 亻 of 人), on its search row and its tooltip.",
+    "placeholders": {
+      "base": {
+        "type": "String",
+        "example": "人"
+      }
+    }
+  },
+  "characterLabel": "character",
+  "@characterLabel": {
+    "description": "The label of a character’s row in the search results."
+  },
+  "searchHint": "Search",
+  "@searchHint": {
+    "description": "What the empty search field shows."
+  },
+  "study": "Study",
+  "@study": {
+    "description": "The tooltip of the button that opens the study screen, and the title and button that start studying."
+  },
+  "searchPrompt": "Type kanji, kana, or romaji to search.",
+  "@searchPrompt": {
+    "description": "Shown on the search screen before anything is typed."
+  },
+  "noWords": "No words",
+  "@noWords": {
+    "description": "After the search results, when the query matched characters but no words."
+  },
+  "noResults": "No results",
+  "@noResults": {
+    "description": "Shown when the query matched nothing."
+  },
+  "matchesForm": "matches {form}",
+  "@matchesForm": {
+    "description": "After a search result’s reading: the written form of the word that the query matched.",
+    "placeholders": {
+      "form": {
+        "type": "String",
+        "example": "鳥渡"
+      }
+    }
+  },
+  "characterMissing": "This character is not in the dictionary.",
+  "@characterMissing": {
+    "description": "The kanji page of a character that the dictionary doesn’t have."
+  },
+  "unranked": "unranked",
+  "@unranked": {
+    "description": "In place of a frequency rank, for a kanji or word that has none."
+  },
+  "kanjiRankTooltip": "Frequency rank (Tatoeba)",
+  "@kanjiRankTooltip": {
+    "description": "The tooltip of a kanji’s frequency rank: its rank by how often it appears in the Tatoeba sentences."
+  },
+  "tabDictionary": "Dictionary",
+  "@tabDictionary": {
+    "description": "The tab of a kanji page with the dictionary entries of the kanji as a word."
+  },
+  "tabCharacters": "Characters",
+  "@tabCharacters": {
+    "description": "The tab of a kanji page with the kanji that contain it."
+  },
+  "tabWords": "Words",
+  "@tabWords": {
+    "description": "The tab of a kanji page with the words written with it."
+  },
+  "readingOn": "On",
+  "@readingOn": {
+    "description": "The label of a kanji’s on’yomi (Chinese-derived) readings."
+  },
+  "readingKun": "Kun",
+  "@readingKun": {
+    "description": "The label of a kanji’s kun’yomi (native Japanese) readings."
+  },
+  "components": "Components",
+  "@components": {
+    "description": "The label of the parts that a kanji is made of."
+  },
+  "wordMissing": "This word is not in the dictionary.",
+  "@wordMissing": {
+    "description": "The page of a word that the dictionary doesn’t have."
+  },
+  "back": "Back",
+  "@back": {
+    "description": "The label of the back button, for screen readers."
+  },
+  "searchButton": "Search",
+  "@searchButton": {
+    "description": "The label of the button that goes back to the search screen, for screen readers."
+  },
+  "wordPage": "Word page",
+  "@wordPage": {
+    "description": "A button that opens the page of the word."
+  },
+  "wordRankTooltip": "Frequency rank (Jiten dramas)",
+  "@wordRankTooltip": {
+    "description": "The title of a word’s frequency rank: its rank by how often it appears in the subtitles of dramas, from Jiten."
+  },
+  "rankUncommon": "uncommon",
+  "@rankUncommon": {
+    "description": "In place of a word’s frequency rank, for a word past the common ranks."
+  },
+  "rankRare": "rare",
+  "@rankRare": {
+    "description": "In place of a word’s frequency rank, for a word past the uncommon ranks."
+  },
+  "onlyForms": "only {forms}",
+  "@onlyForms": {
+    "description": "After a sense of a word: it applies only to these written forms or readings.",
+    "placeholders": {
+      "forms": {
+        "type": "String",
+        "example": "鳥, とり"
+      }
+    }
+  },
+  "examplesFailed": "Couldn’t load examples: {error}",
+  "@examplesFailed": {
+    "description": "Shown when the example sentences of a word can’t be loaded.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "examples": "Examples",
+  "@examples": {
+    "description": "The title of a word’s example sentences."
+  },
+  "sentenceCount": "{count, plural, =1{1 sentence} other{{count} sentences}}",
+  "@sentenceCount": {
+    "description": "A number of sentences: of a word’s examples, or of a content pack.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "more": "More",
+  "@more": {
+    "description": "A button that loads more example sentences."
+  },
+  "countNew": "{count} new",
+  "@countNew": {
+    "description": "On a deck’s line of counts: its cards not studied yet. Also the cards left today on the study screen.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "countLearning": "{count} learning",
+  "@countLearning": {
+    "description": "On a deck’s line of counts: its cards in their first steps. Also the cards left today on the study screen.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "countYoung": "{count} young",
+  "@countYoung": {
+    "description": "On a deck’s line of counts: its cards reviewed with an interval under 21 days.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "countMature": "{count} mature",
+  "@countMature": {
+    "description": "On a deck’s line of counts: its cards reviewed with an interval of 21 days or more.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "countKnown": "{count} known",
+  "@countKnown": {
+    "description": "On a deck’s line of counts: its cards the user marked known.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "dueToday": "{count} due today",
+  "@dueToday": {
+    "description": "On a deck’s line of counts: its cards to review today.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "recallPercent": "{percent}% recall",
+  "@recallPercent": {
+    "description": "The chance of recalling a card, or the mean chance of a deck’s cards.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "stateNew": "new",
+  "@stateNew": {
+    "description": "The state of a card not studied yet."
+  },
+  "stateLearning": "learning",
+  "@stateLearning": {
+    "description": "The state of a card in its first steps."
+  },
+  "stateYoung": "young",
+  "@stateYoung": {
+    "description": "The state of a card reviewed with an interval under 21 days."
+  },
+  "stateMature": "mature",
+  "@stateMature": {
+    "description": "The state of a card reviewed with an interval of 21 days or more."
+  },
+  "stateKnown": "known",
+  "@stateKnown": {
+    "description": "The state of a card the user marked known."
+  },
+  "newDeck": "New deck",
+  "@newDeck": {
+    "description": "The button that makes a deck, and the title of the dialog that names it."
+  },
+  "renameDeck": "Rename deck",
+  "@renameDeck": {
+    "description": "The title of the dialog that renames a deck."
+  },
+  "rename": "Rename",
+  "@rename": {
+    "description": "A menu item or button that renames a deck or a content pack."
+  },
+  "delete": "Delete",
+  "@delete": {
+    "description": "A menu item or button that deletes a deck or a content pack."
+  },
+  "deleteNamed": "Delete {name}?",
+  "@deleteNamed": {
+    "description": "The title of the dialog that confirms the deletion of a deck or a content pack.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deckReviewsKept": "Your reviews of its cards are kept.",
+  "@deckReviewsKept": {
+    "description": "In the dialog that confirms the deletion of a deck."
+  },
+  "showMenu": "Show menu",
+  "@showMenu": {
+    "description": "The label of a deck page’s menu button, for screen readers."
+  },
+  "name": "Name",
+  "@name": {
+    "description": "The field of a name: of a deck or a content pack."
+  },
+  "ok": "OK",
+  "@ok": {
+    "description": "A button that confirms a dialog."
+  },
+  "removeFromDeck": "Remove from deck",
+  "@removeFromDeck": {
+    "description": "The tooltip of the button that removes a card from a deck."
+  },
+  "searchWordsToAdd": "Search for words to add",
+  "@searchWordsToAdd": {
+    "description": "What the empty search field of a deck page shows."
+  },
+  "addToDeck": "Add to {deck}",
+  "@addToDeck": {
+    "description": "The title of the dialog that lists a word’s cards to add to a deck.",
+    "placeholders": {
+      "deck": {
+        "type": "String"
+      }
+    }
+  },
+  "added": "Added",
+  "@added": {
+    "description": "In place of the Add button of a card that was added to a deck."
+  },
+  "done": "Done",
+  "@done": {
+    "description": "A button that closes a dialog when the user is finished."
+  },
+  "reviewCount": "{count, plural, =0{No reviews} =1{1 review} other{{count} reviews}}",
+  "@reviewCount": {
+    "description": "The reviews of a day, in the tooltip of its square of the heatmap.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "today": "Today",
+  "@today": {
+    "description": "Under the last bar of the chart of what Explain cost each day."
+  },
+  "strokeOrder": "{count, plural, =1{Stroke order, 1 stroke} other{Stroke order, {count} strokes}}",
+  "@strokeOrder": {
+    "description": "The label of a kanji’s stroke order chart, for screen readers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "The title of the settings, and the label of the button that opens them, for screen readers."
+  },
+  "newPerDay": "New cards per day",
+  "@newPerDay": {
+    "description": "A setting: the most new cards that a day’s study shows."
+  },
+  "reviewLimit": "Review limit",
+  "@reviewLimit": {
+    "description": "A setting: the number of due reviews over which a day’s study shows no new cards."
+  },
+  "reviewLimitNote": "No new cards while more reviews than this are due.",
+  "@reviewLimitNote": {
+    "description": "Under the Review limit setting."
+  },
+  "desiredRetention": "Desired retention",
+  "@desiredRetention": {
+    "description": "A setting: the chance of recalling a card that the reviews aim at. It is a percent."
+  },
+  "apiKeys": "API keys",
+  "@apiKeys": {
+    "description": "The heading of the settings of the user’s keys for online services."
+  },
+  "explain": "Explain",
+  "@explain": {
+    "description": "The name of the feature that asks an AI model to explain a card: a heading of the settings, and the button on the study screen. Where text names the feature, it is in italics."
+  },
+  "model": "Model",
+  "@model": {
+    "description": "The setting of the AI model that Explain uses, and the title of the dialog that chooses it."
+  },
+  "modelsFailed": "Couldn’t load models: {error}",
+  "@modelsFailed": {
+    "description": "Under the Model setting when the list of OpenRouter’s models could not be loaded.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "modelGone": "No longer available.",
+  "@modelGone": {
+    "description": "Under the Model setting when OpenRouter no longer offers the chosen model."
+  },
+  "reasoning": "Reasoning",
+  "@reasoning": {
+    "description": "The setting of how much the AI model of Explain reasons before it answers."
+  },
+  "reasoningUnsupported": "Not supported by this model.",
+  "@reasoningUnsupported": {
+    "description": "Under the Reasoning setting when the chosen model does not reason."
+  },
+  "effortDefault": "Model default",
+  "@effortDefault": {
+    "description": "A choice of the Reasoning setting: the model’s own effort."
+  },
+  "effortNone": "None",
+  "@effortNone": {
+    "description": "A choice of the Reasoning setting."
+  },
+  "effortMinimal": "Minimal",
+  "@effortMinimal": {
+    "description": "A choice of the Reasoning setting."
+  },
+  "effortLow": "Low",
+  "@effortLow": {
+    "description": "A choice of the Reasoning setting."
+  },
+  "effortMedium": "Medium",
+  "@effortMedium": {
+    "description": "A choice of the Reasoning setting."
+  },
+  "effortHigh": "High",
+  "@effortHigh": {
+    "description": "A choice of the Reasoning setting."
+  },
+  "effortExtraHigh": "Extra high",
+  "@effortExtraHigh": {
+    "description": "A choice of the Reasoning setting."
+  },
+  "modelPrices": "Input {input}/M · Output {output}/M",
+  "@modelPrices": {
+    "description": "The prices of an AI model in US dollars, per million tokens of input and of output.",
+    "placeholders": {
+      "input": {
+        "type": "String"
+      },
+      "output": {
+        "type": "String"
+      }
+    }
+  },
+  "spendingSummary": "Spending summary",
+  "@spendingSummary": {
+    "description": "The heading of the settings that show what the user spent on AI models, and their credit at OpenRouter."
+  },
+  "creditFailed": "Couldn’t load your credit: {error}",
+  "@creditFailed": {
+    "description": "Under the boxes of the spending summary when the credit at OpenRouter could not be loaded.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "spent": "Spent",
+  "@spent": {
+    "description": "The label of the box of what the user spent on Explain and on content packs in all, in US dollars."
+  },
+  "credit": "Credit",
+  "@credit": {
+    "description": "The label of the box of what is left of the user’s credit at OpenRouter, in US dollars."
+  },
+  "explainChart": "{explain} cost per day",
+  "@explainChart": {
+    "description": "The title of the bar chart of what Explain cost each of the last 30 days. explain is the name of the feature, which is in italics.",
+    "placeholders": {
+      "explain": {
+        "type": "String"
+      }
+    }
+  },
+  "packColumn": "Content pack",
+  "@packColumn": {
+    "description": "The heading of the column of titles in the table of what each content pack cost to build."
+  },
+  "lastBuiltColumn": "Last built",
+  "@lastBuiltColumn": {
+    "description": "The heading of the column of dates in the table of what each content pack cost to build: when the pack was last built."
+  },
+  "costColumn": "Cost",
+  "@costColumn": {
+    "description": "The heading of the column of costs, in US dollars, in the table of what each content pack cost to build."
+  },
+  "deletedPack": "Deleted pack",
+  "@deletedPack": {
+    "description": "In the table of what each content pack cost, in place of the title of a pack that was deleted."
+  },
+  "buildStopping": "Stopping",
+  "@buildStopping": {
+    "description": "What a content pack’s build does after the user stopped it, until the requests on their way are done."
+  },
+  "buildDownloading": "Downloading",
+  "@buildDownloading": {
+    "description": "What a content pack’s build does while it downloads the dictionaries that builds need."
+  },
+  "buildStarting": "Starting",
+  "@buildStarting": {
+    "description": "What a content pack’s build does before its first stage."
+  },
+  "stageJoining": "Joining captions into sentences",
+  "@stageJoining": {
+    "description": "A stage of a content pack’s build."
+  },
+  "stageFindingNames": "Finding names",
+  "@stageFindingNames": {
+    "description": "A stage of a content pack’s build: an AI model marks the names of people and places."
+  },
+  "stageIdentifyingNames": "Identifying names",
+  "@stageIdentifyingNames": {
+    "description": "A stage of a content pack’s build: an AI model says who each name is."
+  },
+  "stageReading": "Reading sentences",
+  "@stageReading": {
+    "description": "A stage of a content pack’s build: an AI model gives the readings of the sentences."
+  },
+  "stageCheckingReadings": "Checking readings",
+  "@stageCheckingReadings": {
+    "description": "A stage of a content pack’s build: the readings are checked against the dictionary."
+  },
+  "stageReadingAgain": "Reading hard sentences again",
+  "@stageReadingAgain": {
+    "description": "A stage of a content pack’s build: a stronger AI model reads the sentences whose readings failed the check."
+  },
+  "stageTranslating": "Translating",
+  "@stageTranslating": {
+    "description": "A stage of a content pack’s build: an AI model translates the sentences."
+  },
+  "stageFindingWords": "Finding words",
+  "@stageFindingWords": {
+    "description": "A stage of a content pack’s build: the words of each sentence are found in the dictionary."
+  },
+  "stageChoosingWords": "Choosing between words spelled alike",
+  "@stageChoosingWords": {
+    "description": "A stage of a content pack’s build: an AI model chooses between dictionary words with the same spelling."
+  },
+  "stageDone": "Done",
+  "@stageDone": {
+    "description": "The last stage of a content pack’s build."
+  },
+  "packAlreadyOpen": "You already have this content pack.",
+  "@packAlreadyOpen": {
+    "description": "An error when the user opens a content pack file that is in the library already."
+  },
+  "packCantOpen": "This content pack can’t be opened.",
+  "@packCantOpen": {
+    "description": "An error when the user opens a file that is no content pack the app can use."
+  },
+  "packNeedsKey": "Add an OpenRouter key in Settings to build content packs.",
+  "@packNeedsKey": {
+    "description": "An error of a content pack’s build when the user has no OpenRouter key."
+  },
+  "userDataNotOpen": "Your study data isn’t open yet.",
+  "@userDataNotOpen": {
+    "description": "An error of a content pack’s build that starts before the user’s data is open."
+  },
+  "openRouterKeyMissing": "Add an OpenRouter key in Settings first.",
+  "@openRouterKeyMissing": {
+    "description": "An error of Explain when the user has no OpenRouter key."
+  },
+  "modelUnavailable": "{model} is no longer available. Choose another model in Settings.",
+  "@modelUnavailable": {
+    "description": "An error of Explain when OpenRouter no longer offers the chosen model. model is its id.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "modelOutOfRoom": "{model} ran out of room before it could answer.",
+  "@modelOutOfRoom": {
+    "description": "An error of Explain when the AI model reached its length limit before it answered.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEmptyAnswer": "{model} returned an empty answer.",
+  "@modelEmptyAnswer": {
+    "description": "An error of Explain when the AI model’s answer was empty.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "newContentPack": "New content pack",
+  "@newContentPack": {
+    "description": "The button at the foot of the library that makes a content pack, and the title of its dialog."
+  },
+  "poster": "Poster",
+  "@poster": {
+    "description": "The label of a show’s poster that the user can choose for a content pack, for screen readers."
+  },
+  "close": "Close",
+  "@close": {
+    "description": "The label of a dialog’s close button, for screen readers."
+  },
+  "noSubtitleFiles": "No subtitle files",
+  "@noSubtitleFiles": {
+    "description": "The status of a content pack that has no subtitle files."
+  },
+  "filesNotBuilt": "{count, plural, =1{1 file not built} other{{count} files not built}}",
+  "@filesNotBuilt": {
+    "description": "The status of a content pack with subtitle files that were not built yet.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "addFiles": "Add files",
+  "@addFiles": {
+    "description": "A button of a content pack’s dialog: adds subtitle files, from Jimaku, a site of subtitles, or from the computer, which a dialog asks."
+  },
+  "edit": "Edit",
+  "@edit": {
+    "description": "A button of a content pack’s dialog: lets the user add files, mark files for removal, and rename the pack."
+  },
+  "removeFileCount": "{count, plural, =1{Remove 1 file?} other{Remove {count} files?}}",
+  "@removeFileCount": {
+    "description": "The title of the dialog that confirms the removal of the files that the user marked in a content pack.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "enabled": "Enabled",
+  "@enabled": {
+    "description": "The checkbox of a content pack that turns the use of its sentences on or off."
+  },
+  "packSize": "Size",
+  "@packSize": {
+    "description": "A line of a content pack’s dialog: the number of its sentences."
+  },
+  "packVersion": "Version",
+  "@packVersion": {
+    "description": "A line of a content pack’s dialog."
+  },
+  "packLicence": "Licence",
+  "@packLicence": {
+    "description": "A line of a content pack’s dialog: the licence of its sentences."
+  },
+  "packSource": "Source",
+  "@packSource": {
+    "description": "A line of a content pack’s dialog: where its sentences come from."
+  },
+  "stop": "Stop",
+  "@stop": {
+    "description": "A button that stops a content pack’s build."
+  },
+  "build": "Build",
+  "@build": {
+    "description": "A button that builds a content pack’s new subtitle files."
+  },
+  "captionsNotBuilt": "{count, plural, =1{1 caption, not built} other{{count} captions, not built}}",
+  "@captionsNotBuilt": {
+    "description": "Under a subtitle file of a content pack that was not built yet.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "fromJimaku": "From Jimaku",
+  "@fromJimaku": {
+    "description": "Under a subtitle file of a content pack that came from Jimaku, a site of subtitles. Also the choice that adds files from Jimaku."
+  },
+  "fromJimakuIn": "From Jimaku, in {file}",
+  "@fromJimakuIn": {
+    "description": "Under a subtitle file of a content pack that came from Jimaku in an archive. file is the archive’s name.",
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "jimakuRateLimit": "Waiting for Jimaku’s rate limit",
+  "@jimakuRateLimit": {
+    "description": "The status of a download from Jimaku while Jimaku asks the app to wait."
+  },
+  "downloadedFiles": "Downloaded {done} of {total}",
+  "@downloadedFiles": {
+    "description": "The status of a download from Jimaku: the files done and all the files.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadedBytes": "{done} of {total}",
+  "@downloadedBytes": {
+    "description": "The status of a download from Jimaku: the size done and the whole size, such as 120 KB of 2.4 MB.",
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeKb": "{size} KB",
+  "@sizeKb": {
+    "description": "A size in kilobytes.",
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "sizeMb": "{size} MB",
+  "@sizeMb": {
+    "description": "A size in megabytes, such as 2.4.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "filesWithNoJapanese": "{count, plural, =1{1 file with no Japanese} other{{count} files with no Japanese}}",
+  "@filesWithNoJapanese": {
+    "description": "Subtitle files left out of a content pack because they have no Japanese captions.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "filesInPack": "{count, plural, =1{1 file already in this pack} other{{count} files already in this pack}}",
+  "@filesInPack": {
+    "description": "Subtitle files left out of a content pack because it has them already.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "duplicateEpisodes": "{count, plural, =1{1 duplicate episode} other{{count} duplicate episodes}}",
+  "@duplicateEpisodes": {
+    "description": "Subtitle files left out of a content pack because another file has the same episode.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "leftOut": "Left out: {files}",
+  "@leftOut": {
+    "description": "The subtitle files left out of a content pack, such as: 2 files with no Japanese, 1 duplicate episode.",
+    "placeholders": {
+      "files": {
+        "type": "String"
+      }
+    }
+  },
+  "noSubtitleFilesFound": "No subtitle files found.",
+  "@noSubtitleFilesFound": {
+    "description": "An error when the files that the user chose hold no subtitle files."
+  },
+  "untitled": "Untitled",
+  "@untitled": {
+    "description": "The title of a content pack that the user gave no name."
+  },
+  "addFileCount": "{count, plural, =1{Add 1 file?} other{Add {count} files?}}",
+  "@addFileCount": {
+    "description": "The title of the dialog that confirms the subtitle files to add to a content pack.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "createPackQuestion": "Create content pack?",
+  "@createPackQuestion": {
+    "description": "The title of the dialog that confirms a new content pack."
+  },
+  "addSubtitleFiles": "Add subtitle files",
+  "@addSubtitleFiles": {
+    "description": "The title of the dialog that adds subtitle files to a content pack."
+  },
+  "next": "Next",
+  "@next": {
+    "description": "A button that goes on to the next step of a dialog."
+  },
+  "create": "Create",
+  "@create": {
+    "description": "The button that makes a new content pack."
+  },
+  "fromSubtitleFiles": "From subtitle files",
+  "@fromSubtitleFiles": {
+    "description": "A choice of the new content pack dialog: subtitle files from the computer."
+  },
+  "openContentPack": "Open a content pack",
+  "@openContentPack": {
+    "description": "A choice of the new content pack dialog: a content pack file from the computer."
+  },
+  "searchJimaku": "Search Jimaku",
+  "@searchJimaku": {
+    "description": "What the empty search field of Jimaku, a site of subtitles, shows."
+  },
+  "nothingFound": "Nothing found.",
+  "@nothingFound": {
+    "description": "When a search of Jimaku finds no show."
+  },
+  "filter": "Filter",
+  "@filter": {
+    "description": "What the empty field that filters a show’s subtitle files shows."
+  },
+  "noFilesForShow": "No subtitle files for this show.",
+  "@noFilesForShow": {
+    "description": "When Jimaku has no subtitle files for the chosen show."
+  },
+  "fileCount": "{count, plural, =1{1 file} other{{count} files}}",
+  "@fileCount": {
+    "description": "A number of subtitle files.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "decks": "Decks",
+  "@decks": {
+    "description": "The title of the panel of the user’s decks on the study home."
+  },
+  "library": "Library",
+  "@library": {
+    "description": "The title of the panel of the user’s content packs on the study home."
+  },
+  "deckCards": "{count, plural, =1{1 card} other{{count} cards}}",
+  "@deckCards": {
+    "description": "The number of cards of a deck.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "deckOrder": "Deck order",
+  "@deckOrder": {
+    "description": "A choice of a deck’s order of new cards: the order of the deck."
+  },
+  "frequencyOrder": "Frequency order",
+  "@frequencyOrder": {
+    "description": "A choice of a deck’s order of new cards: the most frequent words first."
+  },
+  "openDeck": "Open deck",
+  "@openDeck": {
+    "description": "The label of the button that opens a deck’s page, for screen readers."
+  },
+  "countToReview": "{count} to review",
+  "@countToReview": {
+    "description": "On the study home: the cards to review today. Its number is bold.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "markedKnown": "Marked {word} known",
+  "@markedKnown": {
+    "description": "A message after the user marked a card’s word known: it leaves study.",
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "undo": "Undo",
+  "@undo": {
+    "description": "The action of a message that undoes what it tells of; or a button that takes the mark off a file of a content pack that was marked for removal."
+  },
+  "noMoreCards": "No more cards today.",
+  "@noMoreCards": {
+    "description": "The study screen when there is no card left to study today."
+  },
+  "showAnswer": "Show answer",
+  "@showAnswer": {
+    "description": "The button that shows the back of a card."
+  },
+  "spaceKey": "Space",
+  "@spaceKey": {
+    "description": "The name of the space bar, as a keyboard shortcut."
+  },
+  "withShortcut": "{label}  ({key})",
+  "@withShortcut": {
+    "description": "A button’s label with its keyboard shortcut, such as: Show answer  (Space).",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "again": "Again",
+  "@again": {
+    "description": "The answer to a card that the user did not recall."
+  },
+  "good": "Good",
+  "@good": {
+    "description": "The answer to a card that the user recalled."
+  },
+  "skip": "Skip",
+  "@skip": {
+    "description": "The button that marks a card’s word known, so that it leaves study."
+  },
+  "askFollowUp": "Ask a follow-up",
+  "@askFollowUp": {
+    "description": "What the empty field of a follow-up question to Explain shows."
+  },
+  "ask": "Ask",
+  "@ask": {
+    "description": "The label of the button that sends a follow-up question to Explain, for screen readers."
+  },
+  "cardMissing": "This card is no longer in the dictionary.",
+  "@cardMissing": {
+    "description": "The back of a card whose word left the dictionary."
+  },
+  "intervalMinutes": "{count}m",
+  "@intervalMinutes": {
+    "description": "The interval until a card’s next review, in minutes, in few characters.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "intervalHours": "{count}h",
+  "@intervalHours": {
+    "description": "The interval until a card’s next review, in hours, in few characters.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "intervalDays": "{count}d",
+  "@intervalDays": {
+    "description": "The interval until a card’s next review, in days, in few characters.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "intervalMonths": "{count}mo",
+  "@intervalMonths": {
+    "description": "The interval until a card’s next review, in months, such as 2.5, in few characters.",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "intervalYears": "{count}y",
+  "@intervalYears": {
+    "description": "The interval until a card’s next review, in years, such as 1.2, in few characters.",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "internalError": "Internal error: {detail}",
+  "@internalError": {
+    "description": "An error that the user cannot act on, such as one of the database or of the file system. detail is what it is, in English, for a developer.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "stopped": "Stopped.",
+  "@stopped": {
+    "description": "An error of a task that the user stopped."
+  },
+  "otherVersion": "This file is from another version of Matsutake.",
+  "@otherVersion": {
+    "description": "An error when a dictionary, a content pack, or the user’s data was made by another version of the app."
+  },
+  "notAContentPack": "{file} is not a content pack.",
+  "@notAContentPack": {
+    "description": "An error when the user opens a file that is no content pack.",
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "noSuchPack": "This content pack no longer exists.",
+  "@noSuchPack": {
+    "description": "An error when the user acts on a content pack that was deleted."
+  },
+  "noSuchShow": "This content pack has no such show.",
+  "@noSuchShow": {
+    "description": "An error when the user chooses the poster of a show that a content pack no longer has."
+  },
+  "noJapaneseCaptions": "{file} has no Japanese captions.",
+  "@noJapaneseCaptions": {
+    "description": "An error when a subtitle file added to a content pack has no Japanese.",
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "tooManyCaptions": "{file} has too many captions.",
+  "@tooManyCaptions": {
+    "description": "An error when a subtitle file added to a content pack is too long.",
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "notText": "{file} is not text in Unicode or Shift JIS.",
+  "@notText": {
+    "description": "An error when a subtitle file is not text, or is in an encoding that the app does not read.",
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "badArchive": "Couldn’t read {file}: {detail}",
+  "@badArchive": {
+    "description": "An error when an archive of subtitle files cannot be read. detail is what the system said.",
+    "placeholders": {
+      "file": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachable": "Couldn’t reach {service}: {detail}",
+  "@unreachable": {
+    "description": "An error when there was no connection to a service: Jimaku, OpenRouter, or AniList. detail is what the system said.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "keyRefused": "{service} didn’t accept your key.",
+  "@keyRefused": {
+    "description": "An error when a service, Jimaku or OpenRouter, refused the user’s API key.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "noCredit": "Your OpenRouter credit ran out.",
+  "@noCredit": {
+    "description": "An error when the user has no credit left at OpenRouter."
+  },
+  "refused": "{service} error {status}: {detail}",
+  "@refused": {
+    "description": "An error when a service refused a request. status is its HTTP status, and detail what the service said, cut short.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "status": {
+        "type": "int"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "refusedNoDetail": "{service} error {status}",
+  "@refusedNoDetail": {
+    "description": "An error when a service refused a request and said nothing. status is its HTTP status.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "noAnswer": "OpenRouter gave no answer.",
+  "@noAnswer": {
+    "description": "An error when OpenRouter answered a request with nothing."
+  },
+  "noCover": "AniList has no poster of this show.",
+  "@noCover": {
+    "description": "An error when AniList has no poster of a content pack’s show."
+  },
+  "downloadFailed": "Couldn’t download the dictionary: {detail}",
+  "@downloadFailed": {
+    "description": "An error when the dictionary that content pack builds need could not be downloaded. detail is what the system said.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "badDownload": "The downloaded dictionary is damaged: {detail}",
+  "@badDownload": {
+    "description": "An error when the dictionary that content pack builds need was not what was expected. detail says how, for a developer.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  }
+}

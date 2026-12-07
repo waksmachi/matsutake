@@ -1,6 +1,7 @@
 // The study screen with the real store: it needs the Rust library of jpdag-ffi, built with
 // `cargo build -p jpdag_ffi`, and the content.db of the assets. Without them, the test is
-// skipped. The Tatoeba bundle gives the cards their sentences, if it is there.
+// skipped. The Tatoeba bundle gives the cards their sentences, if it is there, and is the content
+// pack of the library.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:matsutake/src/heatmap.dart';
 import 'package:matsutake/src/study_screen.dart';
 import 'package:matsutake/src/rust/api.dart';
 import 'package:matsutake/src/rust/frb_generated.dart';
+import 'package:matsutake/src/l10n.dart';
 
 final _library = Platform.isMacOS
     ? '../target/debug/libjpdag_ffi.dylib'
@@ -30,6 +32,7 @@ void main() {
   late Directory temp;
   late Dictionary dictionary;
   late UserStore user;
+  ContentPacks? packs;
 
   setUpAll(() async {
     if (_missing.isNotEmpty) return;
@@ -37,7 +40,8 @@ void main() {
     temp = Directory.systemTemp.createTempSync('matsutake-study-');
     dictionary = await openDictionary(path: _content);
     if (File(_bundle).existsSync()) {
-      await attachBundle(dictionary: dictionary, path: _bundle);
+      final info = await attachBundle(dictionary: dictionary, path: _bundle);
+      packs = ContentPacks(dictionary, [(path: _bundle, info: info)]);
     }
     user = await openUser(
       path: '${temp.path}/user.db',
@@ -69,7 +73,11 @@ void main() {
         dictionary: dictionary,
         child: UserScope(
           user: user,
-          child: const MaterialApp(home: StudyScreen()),
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: StudyScreen(),
+          ),
         ),
       ),
     );
@@ -135,4 +143,88 @@ void main() {
     await settle(tester, find.textContaining('20 new', findRichText: true));
     expect(find.textContaining('20 new', findRichText: true), findsOneWidget);
   }, skip: _missing.isNotEmpty);
+
+  /// Shows the study screen, with the library, in a window of `width` logical pixels.
+  Future<void> openWithLibrary(WidgetTester tester, double width) async {
+    tester.view.physicalSize = Size(width, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      DictionaryScope(
+        dictionary: dictionary,
+        packs: packs,
+        child: UserScope(
+          user: user,
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: StudyScreen(),
+          ),
+        ),
+      ),
+    );
+    await settle(tester, find.text('Jiten dramas 2k'));
+  }
+
+  testWidgets(
+    'a pack of the library opens to a checkbox that turns it off and on',
+    (tester) async {
+      await openWithLibrary(tester, 1000);
+      expect(find.text('Decks'), findsOneWidget);
+      expect(find.text('Library'), findsOneWidget);
+      expect(find.text('Jiten dramas 2k'), findsOneWidget);
+      // Tatoeba's poster comes with the app.
+      await settle(tester);
+      final poster = find.descendant(
+        of: find.widgetWithText(ListTile, packs!.all.single.info.title),
+        matching: find.byType(Image),
+      );
+      expect(
+        (tester.widget<Image>(poster).image as ResizeImage).imageProvider,
+        const AssetImage('assets/posters/tatoeba.png'),
+      );
+      // The row has no switch: the pack's dialog has a checkbox.
+      expect(find.byType(Switch), findsNothing);
+      await tester.tap(find.text(packs!.all.single.info.title));
+      await settle(tester);
+      // The row of a pack that is off is greyed out.
+      double rowOpacity() => tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.widgetWithText(
+                    ListTile,
+                    packs!.all.single.info.title,
+                  ),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(rowOpacity(), 1);
+      final use = find.text('Enabled');
+      bool on() => tester.widget<Checkbox>(find.byType(Checkbox)).value!;
+      expect(on(), isTrue);
+
+      await tester.tap(use);
+      await settle(tester);
+      expect(on(), isFalse);
+      expect(rowOpacity(), lessThan(1));
+      expect(
+        await tester.runAsync(() => bundles(dictionary: dictionary)),
+        isEmpty,
+      );
+      expect(settings(user: user).bundlesOff, ['tatoeba']);
+
+      await tester.tap(use);
+      await settle(tester);
+      expect(on(), isTrue);
+      expect(
+        await tester.runAsync(() => bundles(dictionary: dictionary)),
+        hasLength(1),
+      );
+      expect(settings(user: user).bundlesOff, isEmpty);
+    },
+    skip: _missing.isNotEmpty || !File(_bundle).existsSync(),
+  );
 }

@@ -593,7 +593,7 @@ fn review_days_count_the_answers_of_each_day() {
 }
 
 #[test]
-fn explain_days_count_the_requests_and_costs_of_each_day() {
+fn explain_days_count_the_costs_of_each_day() {
     let fixture = Fixture::new();
     let log = |time, cost| {
         fixture
@@ -608,7 +608,6 @@ fn explain_days_count_the_requests_and_costs_of_each_day() {
     // 03:00 of the next day is before the rollover at 04:00, so it counts for today.
     log(NOON + 15 * HOUR, Some(0.005));
     let days = fixture.user.explain_days(at(NOON + 15 * HOUR), 4).unwrap();
-    assert_eq!(days.requests, [0, 1, 0, 3]);
     let costs: Vec<f64> = days
         .costs
         .iter()
@@ -616,6 +615,35 @@ fn explain_days_count_the_requests_and_costs_of_each_day() {
         .collect();
     assert_eq!(costs, [0.0, 0.01, 0.0, 0.025]);
     assert_eq!(days.today, 20_752);
+}
+
+#[test]
+fn the_cost_of_each_pack_and_in_all() {
+    let fixture = Fixture::new();
+    let user = &fixture.user;
+    assert!(user.pack_costs().unwrap().is_empty());
+    assert_eq!(user.spent().unwrap(), 0.0);
+    user.log_pack_request(NOON, "show", 0.25).unwrap();
+    user.log_pack_request(NOON + MINUTE, "film", 1.0).unwrap();
+    user.log_pack_request(NOON + 2 * MINUTE, "show", 0.5)
+        .unwrap();
+    user.log_explain_request(NOON, "openai/gpt-6.1-sol", Some(0.125), None, None)
+        .unwrap();
+    user.log_explain_request(NOON, "openai/gpt-6.1-sol", None, None, None)
+        .unwrap();
+    let costs = user.pack_costs().unwrap();
+    let got: Vec<_> = costs
+        .iter()
+        .map(|c| (c.pack.as_str(), c.cost, c.last))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("show", 0.75, NOON + 2 * MINUTE),
+            ("film", 1.0, NOON + MINUTE)
+        ]
+    );
+    assert_eq!(user.spent().unwrap(), 1.875);
 }
 
 #[test]

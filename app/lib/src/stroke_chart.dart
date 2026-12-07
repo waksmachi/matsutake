@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'rust/api.dart' show Stroke;
 
 /// The side of the box of KanjiVG, in which the strokes lie.
@@ -89,7 +90,7 @@ class _StrokeChartState extends State<StrokeChart> {
         final grid = _Grid(columns: columns, side: cell);
         final colors = Theme.of(context).colorScheme;
         return Semantics(
-          label: 'Stroke order, $count strokes',
+          label: context.l10n.strokeOrder(count),
           child: SizedBox(
             width: columns * cell + 1,
             height: rows * cell + 1,

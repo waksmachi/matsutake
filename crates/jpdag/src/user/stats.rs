@@ -16,18 +16,27 @@ pub struct ReviewDays {
     pub counts: Vec<u32>,
 }
 
-/// The requests of Explain of each day of a span of days that ends today, and what they cost.
+/// What Explain cost each day of a span of days that ends today.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExplainDays {
     /// The number of the first day, as in [`ReviewDays`].
     pub first_day: i64,
     /// The number of the day of `now`.
     pub today: i64,
-    /// The requests of each day, from the first day to today.
-    pub requests: Vec<u32>,
-    /// What the requests of each day cost, in US dollars. A request whose cost OpenRouter did
-    /// not give counts nothing.
+    /// What the requests of each day cost, in US dollars, from the first day to today. A request
+    /// whose cost OpenRouter did not give counts nothing.
     pub costs: Vec<f64>,
+}
+
+/// What the builds of a content pack cost.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct PackCost {
+    /// The id of the pack, which may be deleted since.
+    pub pack: String,
+    /// In US dollars.
+    pub cost: f64,
+    /// The time of its last request, in unix seconds.
+    pub last: i64,
 }
 
 /// The last `days` days to `now`, as the clock of the user, the first day, and today.
@@ -108,11 +117,10 @@ impl User {
         Ok(())
     }
 
-    /// The requests of Explain of each of the last `days` days, today the last, and what they
-    /// cost. Days start at the rollover hour, as in [`User::review_days`].
+    /// What Explain cost each of the last `days` days, today the last. Days start at the rollover
+    /// hour, as in [`User::review_days`].
     pub fn explain_days(&self, now: Now, days: u32) -> Result<ExplainDays, Error> {
         let span = Span::new(self.clock(now), now, days);
-        let mut requests = vec![0; span.len()];
         let mut costs = vec![0.0; span.len()];
         let rows: Vec<(i64, Option<f64>)> = self.rows(
             "SELECT requested_at, cost FROM explain_request
@@ -121,15 +129,41 @@ impl User {
         )?;
         for (time, cost) in rows {
             if let Some(i) = span.index(time) {
-                requests[i] += 1;
                 costs[i] += cost.unwrap_or(0.0);
             }
         }
         Ok(ExplainDays {
             first_day: span.first_day,
             today: span.today,
-            requests,
             costs,
         })
+    }
+
+    /// Logs a request of the build of the content pack `pack` at `time`, and what it cost.
+    pub fn log_pack_request(&self, time: i64, pack: &str, cost: f64) -> Result<(), Error> {
+        self.conn.execute(
+            "INSERT INTO pack_request (requested_at, pack, cost) VALUES (?1, ?2, ?3)",
+            params![time, pack, cost],
+        )?;
+        Ok(())
+    }
+
+    /// What the builds of each content pack cost, the pack built last first.
+    pub fn pack_costs(&self) -> Result<Vec<PackCost>, Error> {
+        self.rows(
+            "SELECT pack, SUM(cost) AS cost, MAX(requested_at) AS last FROM pack_request
+             GROUP BY pack ORDER BY last DESC",
+            [],
+        )
+    }
+
+    /// What Explain and the builds of content packs have cost in all, in US dollars.
+    pub fn spent(&self) -> Result<f64, Error> {
+        Ok(self.conn.query_row(
+            "SELECT (SELECT COALESCE(SUM(cost), 0) FROM explain_request)
+                  + (SELECT COALESCE(SUM(cost), 0) FROM pack_request)",
+            [],
+            |row| row.get(0),
+        )?)
     }
 }

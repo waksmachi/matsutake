@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::Error;
+use crate::{Error, Service};
 
 const API: &str = "https://graphql.anilist.co";
 /// The most bytes of a poster: AniList's largest covers are about 200 KB.
@@ -28,16 +28,26 @@ pub fn cover_url(id: u32) -> Result<String, Error> {
         .post(API)
         .header("Accept", "application/json")
         .send_json(json!({"query": query, "variables": {"id": id}}))
-        .map_err(|e| Error::Request(format!("AniList: {e}")))?;
+        .map_err(|e| Error::Unreachable {
+            service: Service::AniList,
+            detail: e.to_string(),
+        })?;
     let status = res.status().as_u16();
     let body: Value = res
         .body_mut()
         .read_json()
-        .map_err(|e| Error::Request(format!("AniList: {e}")))?;
+        .map_err(|e| Error::Unreachable {
+            service: Service::AniList,
+            detail: e.to_string(),
+        })?;
     if status != 200 {
-        return Err(Error::Request(format!("AniList: http {status}")));
+        return Err(Error::Refused {
+            service: Service::AniList,
+            status,
+            detail: String::new(),
+        });
     }
-    cover_of(&body).ok_or_else(|| Error::Data(format!("AniList has no cover of {id}")))
+    cover_of(&body).ok_or(Error::NoCover(id))
 }
 
 fn cover_of(body: &Value) -> Option<String> {
@@ -54,10 +64,17 @@ pub fn cover(id: u32) -> Result<Vec<u8>, Error> {
     let mut res = agent()
         .get(&url)
         .call()
-        .map_err(|e| Error::Request(format!("AniList: {e}")))?;
+        .map_err(|e| Error::Unreachable {
+            service: Service::AniList,
+            detail: e.to_string(),
+        })?;
     let status = res.status().as_u16();
     if status != 200 {
-        return Err(Error::Request(format!("AniList: http {status}")));
+        return Err(Error::Refused {
+            service: Service::AniList,
+            status,
+            detail: String::new(),
+        });
     }
     let mut bytes = Vec::new();
     res.body_mut()

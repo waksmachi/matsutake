@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'src/dictionary.dart';
+import 'src/l10n.dart';
 import 'src/search_screen.dart';
 import 'src/rust/frb_generated.dart';
 
@@ -61,16 +62,21 @@ class _MatsutakeAppState extends State<MatsutakeApp> {
         final dictionary = data?.dictionary;
         final Widget home;
         if (snapshot.hasError) {
-          home = _Message('Couldn’t open dictionary: ${snapshot.error}');
+          final error = snapshot.error!;
+          home = _Message(
+            (l10n) => l10n.openDictionaryFailed(errorText(l10n, error)),
+          );
         } else if (dictionary == null) {
           // The first launch copies content.db, which takes a moment.
-          home = const _Message('Opening dictionary');
+          home = _Message((l10n) => l10n.openingDictionary);
         } else {
           home = const SearchScreen();
         }
         final app = MaterialApp(
           title: 'Matsutake',
           debugShowCheckedModeBanner: false,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
           home: home,
@@ -168,10 +174,10 @@ TextTheme _withLocale(TextTheme theme) {
 class _Message extends StatelessWidget {
   const _Message(this.text);
 
-  final String text;
+  final String Function(AppLocalizations l10n) text;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(body: Center(child: Text(text)));
+    return Scaffold(body: Center(child: Text(text(context.l10n))));
   }
 }

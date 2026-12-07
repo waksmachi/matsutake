@@ -38,6 +38,7 @@ Future<AppData> openAppData() async {
     contentPath: '${directory.path}/$_fileName',
   );
   final off = settings(user: user).bundlesOff.toSet();
+  packs.user = user;
   await packs.load();
   if (off.isNotEmpty) await packs.apply(off);
   packs.resume();
@@ -58,7 +59,7 @@ Future<ContentPacks> openBundledDictionary() async {
   try {
     dictionary = await openDictionary(path: file.path);
   } on Object catch (error) {
-    if (!'$error'.contains('schema version')) rethrow;
+    if (!_otherVersion(error)) rethrow;
     debugPrint('Replacing content.db: $error');
     await file.delete();
     await _copyAsset(_asset, file);
@@ -101,7 +102,7 @@ Future<ContentPacks> openBundledDictionary() async {
         info = await attachBundle(dictionary: dictionary, path: bundle.path);
       } on Object catch (error) {
         final asset = assets[fileName(bundle.path)];
-        if (asset == null || !'$error'.contains('schema version')) rethrow;
+        if (asset == null || !_otherVersion(error)) rethrow;
         // A copy of an earlier version of the app: the asset replaces it.
         debugPrint('Replacing ${bundle.path}: $error');
         await bundle.delete();
@@ -182,3 +183,7 @@ class DictionaryScope extends InheritedWidget {
   bool updateShouldNotify(DictionaryScope oldWidget) =>
       dictionary != oldWidget.dictionary;
 }
+
+/// Whether `error` is of a file that another version of the app made.
+bool _otherVersion(Object error) =>
+    error is CoreError && error.kind == CoreErrorKind.schemaVersion;

@@ -141,6 +141,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Sentence dco_decode_box_autoadd_sentence(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_u_16(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -148,6 +151,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BuildProgress dco_decode_build_progress(dynamic raw);
+
+  @protected
+  BuildStage dco_decode_build_stage(dynamic raw);
 
   @protected
   BundleInfo dco_decode_bundle_info(dynamic raw);
@@ -172,6 +178,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CharacterReading dco_decode_character_reading(dynamic raw);
+
+  @protected
+  CoreError dco_decode_core_error(dynamic raw);
+
+  @protected
+  CoreErrorKind dco_decode_core_error_kind(dynamic raw);
 
   @protected
   Deck dco_decode_deck(dynamic raw);
@@ -294,7 +306,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Pack> dco_decode_list_pack(dynamic raw);
 
   @protected
+  List<PackCost> dco_decode_list_pack_cost(dynamic raw);
+
+  @protected
   List<PackFile> dco_decode_list_pack_file(dynamic raw);
+
+  @protected
+  List<PackPoster> dco_decode_list_pack_poster(dynamic raw);
 
   @protected
   Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
@@ -378,6 +396,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Sentence? dco_decode_opt_box_autoadd_sentence(dynamic raw);
 
   @protected
+  int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -390,7 +411,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Pack dco_decode_pack(dynamic raw);
 
   @protected
+  PackCost dco_decode_pack_cost(dynamic raw);
+
+  @protected
   PackFile dco_decode_pack_file(dynamic raw);
+
+  @protected
+  PackPoster dco_decode_pack_poster(dynamic raw);
 
   @protected
   QueueCounts dco_decode_queue_counts(dynamic raw);
@@ -436,6 +463,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Translation dco_decode_translation(dynamic raw);
+
+  @protected
+  int dco_decode_u_16(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -564,6 +594,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Sentence sse_decode_box_autoadd_sentence(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -571,6 +604,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BuildProgress sse_decode_build_progress(SseDeserializer deserializer);
+
+  @protected
+  BuildStage sse_decode_build_stage(SseDeserializer deserializer);
 
   @protected
   BundleInfo sse_decode_bundle_info(SseDeserializer deserializer);
@@ -595,6 +631,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CharacterReading sse_decode_character_reading(SseDeserializer deserializer);
+
+  @protected
+  CoreError sse_decode_core_error(SseDeserializer deserializer);
+
+  @protected
+  CoreErrorKind sse_decode_core_error_kind(SseDeserializer deserializer);
 
   @protected
   Deck sse_decode_deck(SseDeserializer deserializer);
@@ -727,7 +769,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Pack> sse_decode_list_pack(SseDeserializer deserializer);
 
   @protected
+  List<PackCost> sse_decode_list_pack_cost(SseDeserializer deserializer);
+
+  @protected
   List<PackFile> sse_decode_list_pack_file(SseDeserializer deserializer);
+
+  @protected
+  List<PackPoster> sse_decode_list_pack_poster(SseDeserializer deserializer);
 
   @protected
   Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
@@ -819,6 +867,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Sentence? sse_decode_opt_box_autoadd_sentence(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -833,7 +884,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Pack sse_decode_pack(SseDeserializer deserializer);
 
   @protected
+  PackCost sse_decode_pack_cost(SseDeserializer deserializer);
+
+  @protected
   PackFile sse_decode_pack_file(SseDeserializer deserializer);
+
+  @protected
+  PackPoster sse_decode_pack_poster(SseDeserializer deserializer);
 
   @protected
   QueueCounts sse_decode_queue_counts(SseDeserializer deserializer);
@@ -879,6 +936,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Translation sse_decode_translation(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -1031,6 +1091,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_sentence(Sentence self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -1038,6 +1101,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_build_progress(BuildProgress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_build_stage(BuildStage self, SseSerializer serializer);
 
   @protected
   void sse_encode_bundle_info(BundleInfo self, SseSerializer serializer);
@@ -1065,6 +1131,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CharacterReading self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_error(CoreError self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_error_kind(CoreErrorKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_deck(Deck self, SseSerializer serializer);
@@ -1223,7 +1295,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_pack(List<Pack> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_pack_cost(List<PackCost> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_pack_file(List<PackFile> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_pack_poster(
+    List<PackPoster> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_f_64_strict(
@@ -1352,6 +1433,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -1367,7 +1451,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_pack(Pack self, SseSerializer serializer);
 
   @protected
+  void sse_encode_pack_cost(PackCost self, SseSerializer serializer);
+
+  @protected
   void sse_encode_pack_file(PackFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pack_poster(PackPoster self, SseSerializer serializer);
 
   @protected
   void sse_encode_queue_counts(QueueCounts self, SseSerializer serializer);
@@ -1413,6 +1503,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_translation(Translation self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

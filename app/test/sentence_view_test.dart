@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matsutake/src/rust/api.dart';
 import 'package:matsutake/src/word_page.dart';
+import 'package:matsutake/src/l10n.dart';
 
 void main() {
   const sentence = Sentence(
@@ -32,6 +33,8 @@ void main() {
   ) async {
     await tester.pumpWidget(
       const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(body: SentenceView(sentence: sentence, front: true)),
       ),
     );
@@ -46,6 +49,8 @@ void main() {
   testWidgets('the back shows all the furigana', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(body: SentenceView(sentence: sentence)),
       ),
     );

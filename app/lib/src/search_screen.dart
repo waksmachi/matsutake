@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import 'l10n.dart';
+
 import 'package:flutter/services.dart';
 
 import 'kanji_page.dart';
@@ -93,9 +96,9 @@ class SearchSession extends ChangeNotifier {
   int get generation => _generation;
 
   /// The text after the rows, for a query with no words.
-  String? get footer {
+  String? footer(AppLocalizations l10n) {
     if (_generation == 0 || _wordCount > 0 || !hasQuery) return null;
-    return _characterCount > 0 ? 'No words' : 'No results';
+    return _characterCount > 0 ? l10n.noWords : l10n.noResults;
   }
 
   @override
@@ -353,8 +356,8 @@ class _SearchScreenState extends State<SearchScreen> {
             autofocus: true,
             onTap: _onFieldTap,
             style: const TextStyle(fontSize: 18),
-            decoration: const InputDecoration(
-              hintText: 'Search',
+            decoration: InputDecoration(
+              hintText: context.l10n.searchHint,
               prefixIcon: Icon(Icons.search),
               border: InputBorder.none,
             ),
@@ -362,7 +365,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Study',
+            tooltip: context.l10n.study,
             icon: const Icon(Icons.school_outlined),
             onPressed: () {
               _focus.unfocus();
@@ -376,7 +379,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ? _buildResults(theme)
           : Center(
               child: Text(
-                'Type kanji, kana, or romaji to search.',
+                context.l10n.searchPrompt,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -387,7 +390,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildResults(ThemeData theme) {
     final rows = _session.rows;
-    final footer = _session.footer;
+    final footer = _session.footer(context.l10n);
     return ListView.builder(
       controller: _scroll,
       itemExtent: _rowExtent,
@@ -492,7 +495,9 @@ class _CharacterTile extends StatelessWidget {
           Text(link.character, style: const TextStyle(fontSize: 26)),
           const SizedBox(width: 16),
           Text(
-            base == null ? 'character' : 'form of $base',
+            base == null
+                ? context.l10n.characterLabel
+                : context.l10n.formOf(base),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -541,7 +546,7 @@ class _WordTile extends StatelessWidget {
                 if (matchedForm != null)
                   Flexible(
                     child: Text(
-                      '  matches $matchedForm',
+                      '  ${context.l10n.matchesForm(matchedForm)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: muted?.copyWith(height: 1.6),
@@ -559,7 +564,10 @@ class _WordTile extends StatelessWidget {
                   ),
                   if (reading != null) TextSpan(text: '  $reading'),
                   if (matchedForm != null)
-                    TextSpan(text: '  matches $matchedForm', style: muted),
+                    TextSpan(
+                      text: '  ${context.l10n.matchesForm(matchedForm)}',
+                      style: muted,
+                    ),
                 ],
               ),
               maxLines: 1,

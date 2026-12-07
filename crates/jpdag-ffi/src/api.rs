@@ -5,10 +5,61 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use anyhow::Result;
 use flutter_rust_bridge::frb;
 
 use crate::frb_generated::StreamSink;
+
+type Result<T> = std::result::Result<T, CoreError>;
+
+/// An error of a call, as the app names it in its own copy: its kind, and the values that its
+/// message names. The conversions from the errors of `jpdag` and `bundler` are in `error.rs`.
+#[derive(Debug)]
+pub struct CoreError {
+    pub kind: CoreErrorKind,
+    /// The file, pack, show, or bundle that it is about.
+    pub subject: Option<String>,
+    /// The name of the service on the web that it is about: Jimaku, OpenRouter, or AniList.
+    pub service: Option<String>,
+    /// The HTTP status of a request that the service refused.
+    pub status: Option<u16>,
+    /// What the service or the system said, in its own words, or for an internal error, what it
+    /// is, in English.
+    pub detail: Option<String>,
+}
+
+/// The kinds of [`CoreError`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreErrorKind {
+    /// A failure that the user cannot act on, such as one of SQLite or of the file system.
+    Internal,
+    /// The user stopped it.
+    Cancelled,
+    /// A `content.db`, `user.db`, or bundle of another schema version than the build reads.
+    SchemaVersion,
+    NotABundle,
+    DuplicateBundle,
+    NoPack,
+    NoShow,
+    NoJapanese,
+    TooManyCaptions,
+    /// A subtitle file whose text is neither Unicode nor Shift JIS.
+    NotText,
+    /// An archive of subtitle files that cannot be read.
+    BadArchive,
+    Unreachable,
+    KeyRefused,
+    /// The user's OpenRouter credit ran out.
+    NoCredit,
+    Refused,
+    /// OpenRouter gave no answer.
+    NoAnswer,
+    /// AniList has no cover of the show.
+    NoCover,
+    /// The download of the dictionaries of builds failed.
+    DownloadFailed,
+    /// The downloaded dictionary is not what was expected.
+    BadDownload,
+}
 
 /// A `content.db`, open read-only. Dart holds a handle, not the data. The `Mutex` is there
 /// because 1 SQLite connection serves 1 thread at a time.
@@ -416,7 +467,7 @@ pub fn answer(
     utc_offset: i32,
 ) -> Result<()> {
     let rating = jpdag::user::Rating::from_number(rating)
-        .ok_or_else(|| anyhow::anyhow!("no rating {rating}"))?;
+        .ok_or_else(|| CoreError::internal(format!("no rating {rating}")))?;
     let sentence = sentence_bundle.as_deref().zip(sentence_id);
     user.lock().answer(
         &key.into(),
@@ -455,10 +506,37 @@ pub struct ExplainDays {
     pub first_day: i64,
     /// Today, as days since 1970-01-01.
     pub today: i64,
-    /// The requests of each day, from the first day to today.
-    pub requests: Vec<u32>,
     /// What the requests of each day cost, in US dollars.
     pub costs: Vec<f64>,
+}
+
+/// What the builds of a content pack cost.
+pub struct PackCost {
+    /// The id of the pack, which may be deleted since.
+    pub pack: String,
+    /// In US dollars.
+    pub cost: f64,
+    /// The time of its last request, in unix seconds.
+    pub last: i64,
+}
+
+/// What the builds of each content pack cost, the pack built last first.
+pub fn pack_costs(user: &UserStore) -> Result<Vec<PackCost>> {
+    Ok(user
+        .lock()
+        .pack_costs()?
+        .into_iter()
+        .map(|c| PackCost {
+            pack: c.pack,
+            cost: c.cost,
+            last: c.last,
+        })
+        .collect())
+}
+
+/// What Explain and the builds of content packs have cost in all, in US dollars.
+pub fn spent(user: &UserStore) -> Result<f64> {
+    Ok(user.lock().spent()?)
 }
 
 /// Logs a request of Explain to `model` at `time`, with what OpenRouter said it cost and used.
@@ -486,7 +564,6 @@ pub fn explain_days(
     Ok(ExplainDays {
         first_day: found.first_day,
         today: found.today,
-        requests: found.requests,
         costs: found.costs,
     })
 }
@@ -1033,19 +1110,20 @@ pub fn cancel_build(cancel: &BuildCancel) {
     cancel.0.store(true, Ordering::Relaxed);
 }
 
-/// A subtitle file, and the Jimaku entry and file that it came from, if it did.
+/// A subtitle file, and the Jimaku entry and file that it came from, if it did, with the entry's
+/// show on AniList.
 pub struct SubtitleFile {
     pub name: String,
     pub text: String,
     pub jimaku_entry: Option<i64>,
     pub jimaku_file: Option<String>,
+    pub anilist_id: Option<i64>,
 }
 
-/// What a subtitle file holds, and what it should cost to add, in dollars.
+/// What a subtitle file holds.
 pub struct InspectedFile {
     pub label: Option<String>,
     pub captions: u32,
-    pub estimate: f64,
     pub hash: String,
 }
 
@@ -1057,6 +1135,8 @@ pub struct PackFile {
     pub label: Option<String>,
     pub jimaku_entry: Option<i64>,
     pub jimaku_file: Option<String>,
+    /// The show on AniList of its Jimaku entry.
+    pub anilist_id: Option<i64>,
     pub captions: u32,
     /// How many sentences it came to, once it is done.
     pub sentences: Option<u32>,
@@ -1069,16 +1149,55 @@ pub struct Pack {
     pub title: String,
     pub jimaku_entry: Option<i64>,
     pub files: Vec<PackFile>,
-    /// What its models have cost so far, in dollars.
-    pub cost: f64,
+    /// The posters that are in its folder: the covers of the shows of its files.
+    pub posters: Vec<PackPoster>,
+    /// The show whose poster it shows, if one was chosen.
+    pub poster: Option<i64>,
+}
+
+/// The cover of a show on AniList, in the folder of a pack.
+pub struct PackPoster {
+    pub anilist_id: i64,
+    pub path: String,
+}
+
+/// A stage of a build, in order: [bundler::bundler::pack::Stage].
+pub enum BuildStage {
+    Joining,
+    FindingNames,
+    IdentifyingNames,
+    Reading,
+    CheckingReadings,
+    ReadingAgain,
+    Translating,
+    FindingWords,
+    ChoosingWords,
+    Done,
+}
+
+impl From<bundler::pack::Stage> for BuildStage {
+    fn from(stage: bundler::pack::Stage) -> Self {
+        use bundler::pack::Stage as S;
+        match stage {
+            S::Joining => Self::Joining,
+            S::FindingNames => Self::FindingNames,
+            S::IdentifyingNames => Self::IdentifyingNames,
+            S::Reading => Self::Reading,
+            S::CheckingReadings => Self::CheckingReadings,
+            S::ReadingAgain => Self::ReadingAgain,
+            S::Translating => Self::Translating,
+            S::FindingWords => Self::FindingWords,
+            S::ChoosingWords => Self::ChoosingWords,
+            S::Done => Self::Done,
+        }
+    }
 }
 
 /// The stage of a build, and how far it has come.
 pub struct BuildProgress {
-    pub stage: String,
+    pub stage: BuildStage,
     pub done: u32,
     pub total: u32,
-    pub cost: f64,
 }
 
 /// How far a download of the data of builds has come, in bytes (`total` 0 if not known).
@@ -1115,6 +1234,7 @@ fn new_files(files: Vec<SubtitleFile>) -> Vec<bundler::pack::NewFile> {
                 .map(|(entry, file)| bundler::pack::Source {
                     entry: entry as u64,
                     file,
+                    anilist: f.anilist_id.and_then(|s| u32::try_from(s).ok()),
                 }),
         })
         .collect()
@@ -1130,14 +1250,23 @@ fn pack_of(root: &Path, pack: bundler::pack::Pack) -> Pack {
             label: f.label.clone(),
             jimaku_entry: f.source.as_ref().map(|s| s.entry as i64),
             jimaku_file: f.source.as_ref().map(|s| s.file.clone()),
+            anilist_id: f.source.as_ref().and_then(|s| s.anilist).map(i64::from),
             captions: f.captions as u32,
             sentences: f.sentences.map(|n| n as u32),
             hash: f.hash.clone(),
         })
         .collect();
+    let posters = bundler::pack::posters(root, &pack)
+        .into_iter()
+        .map(|(show, path)| PackPoster {
+            anilist_id: show.into(),
+            path: path.to_string_lossy().into_owned(),
+        })
+        .collect();
     Pack {
         files,
-        cost: bundler::pack::cost(root, &pack.id),
+        posters,
+        poster: pack.poster.map(i64::from),
         id: pack.id,
         title: pack.title,
         jimaku_entry: pack.entry.map(|e| e as i64),
@@ -1153,7 +1282,6 @@ pub fn inspect_subtitles(files: Vec<SubtitleFile>) -> Vec<InspectedFile> {
             InspectedFile {
                 label: i.label,
                 captions: i.captions as u32,
-                estimate: i.estimate,
                 hash: i.hash,
             }
         })
@@ -1169,6 +1297,7 @@ pub fn read_subtitles(name: String, bytes: Vec<u8>) -> Result<Vec<SubtitleFile>>
             text,
             jimaku_entry: None,
             jimaku_file: None,
+            anilist_id: None,
         })
         .collect())
 }
@@ -1193,7 +1322,7 @@ pub fn download_build_data(
         });
     });
     if let Err(e) = result {
-        let _ = sink.add_error(anyhow::Error::from(e));
+        let _ = sink.add_error(CoreError::from(e));
     }
     Ok(())
 }
@@ -1212,25 +1341,28 @@ pub fn create_pack(
     root: String,
     title: String,
     jimaku_entry: Option<i64>,
-    anilist_id: Option<i64>,
     files: Vec<SubtitleFile>,
     now: i64,
 ) -> Result<Pack> {
     let root = Path::new(&root);
     let entry = jimaku_entry.map(|e| e as u64);
-    let show = anilist_id.and_then(|s| u32::try_from(s).ok());
     Ok(pack_of(
         root,
-        bundler::pack::create(root, &title, entry, show, &new_files(files), now)?,
+        bundler::pack::create(root, &title, entry, &new_files(files), now)?,
     ))
 }
 
-/// The path of the poster of a pack, which the first call downloads from AniList, or none if its
-/// show is not on AniList. A pack made before packs kept their show asks Jimaku with `jimaku_key`.
-pub fn pack_poster(root: String, id: String, jimaku_key: Option<String>) -> Result<Option<String>> {
-    let jimaku = jimaku_key.map(|key| bundler::jimaku::Jimaku::new(&key));
-    let path = bundler::pack::poster(Path::new(&root), &id, jimaku.as_ref())?;
-    Ok(path.map(|p| p.to_string_lossy().into_owned()))
+/// Downloads from AniList the cover of each show of a pack's files that it has no poster of.
+pub fn fetch_pack_posters(root: String, id: String) -> Result<Pack> {
+    let root = Path::new(&root);
+    Ok(pack_of(root, bundler::pack::fetch_posters(root, &id)?))
+}
+
+/// Makes a pack show the poster of the show `anilist_id`, one of the shows of its files.
+pub fn choose_pack_poster(root: String, id: String, anilist_id: i64) -> Result<Pack> {
+    let root = Path::new(&root);
+    let show = u32::try_from(anilist_id).map_err(CoreError::internal)?;
+    Ok(pack_of(root, bundler::pack::choose_poster(root, &id, show)?))
 }
 
 /// Adds files to a pack. [`run_pack`] does those that were not done before.
@@ -1259,9 +1391,11 @@ pub fn delete_pack(root: String, id: String) -> Result<()> {
 }
 
 /// Does the files of a pack that are not done, with the data of builds in `data_dir` and the
-/// OpenRouter key `api_key`. An error of the stream says why it stopped; the next run goes on from
-/// there.
+/// OpenRouter key `api_key`. What each request costs goes in the user's log. An error of the stream
+/// says why it stopped; the next run goes on from there.
+#[allow(clippy::too_many_arguments)]
 pub fn run_pack(
+    user: &UserStore,
     root: String,
     id: String,
     content_db: String,
@@ -1286,12 +1420,18 @@ pub fn run_pack(
                 stage: p.stage.into(),
                 done: p.done,
                 total: p.total,
-                cost: p.cost,
             });
+        },
+        &|cost| {
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64);
+            // The build goes on if the log fails: it only tells the user what was spent.
+            let _ = user.lock().log_pack_request(time, &id, cost);
         },
     );
     if let Err(e) = result {
-        let _ = sink.add_error(anyhow::Error::from(e));
+        let _ = sink.add_error(CoreError::from(e));
     }
     Ok(())
 }
@@ -1347,6 +1487,7 @@ pub struct JimakuProgress {
 pub fn jimaku_download(
     key: String,
     entry: i64,
+    anilist_id: Option<i64>,
     files: Vec<JimakuFile>,
     cancel: &BuildCancel,
     sink: StreamSink<JimakuProgress>,
@@ -1387,6 +1528,7 @@ pub fn jimaku_download(
                     text,
                     jimaku_entry: Some(entry),
                     jimaku_file: Some(file.name.clone()),
+                    anilist_id,
                 });
             }
         }
@@ -1395,7 +1537,7 @@ pub fn jimaku_download(
     match download() {
         Ok(files) => tell(&so_far.lock().unwrap(), Some(files)),
         Err(e) => {
-            let _ = sink.add_error(anyhow::Error::from(e));
+            let _ = sink.add_error(CoreError::from(e));
         }
     }
     Ok(())

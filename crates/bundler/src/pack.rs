@@ -20,7 +20,7 @@
 //!                       the answers of the models
 //!   cost.log            what each response of a model cost, in dollars
 //!   bundle.db           the bundle, as it was last built
-//!   poster              the cover of its show, from AniList, once it is asked for ([`poster`])
+//!   posters/N           the cover on AniList of the show N of its files ([`fetch_posters`])
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
@@ -36,7 +36,6 @@ use crate::data::ImportData;
 use crate::dictcheck::Dictionary;
 use crate::entries::Entries;
 use crate::furigana::Furigana;
-use crate::jimaku::Jimaku;
 use crate::llm::{self, Client, Model};
 use crate::prompts::{self, fill};
 use crate::sentences::{self as S, Sentence};
@@ -65,6 +64,8 @@ pub struct Source {
     pub entry: u64,
     /// The file of the entry: the subtitle file, or the archive that holds it.
     pub file: String,
+    /// The show of the entry on AniList, if it has one.
+    pub anilist: Option<u32>,
 }
 
 /// A subtitle file to add to a pack.
@@ -101,10 +102,8 @@ pub struct Pack {
     pub title: String,
     /// The Jimaku entry that its files come from, if they do.
     pub entry: Option<u64>,
-    /// The show on AniList of the Jimaku entry, if it has one. A pack made before packs kept it has
-    /// none until [`poster`] asks Jimaku.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anilist: Option<u32>,
+    /// The show whose poster the pack shows, of the shows of its files: the first if none.
+    pub poster: Option<u32>,
     pub created: i64,
     files: Vec<File>,
 }
@@ -120,6 +119,19 @@ impl Pack {
             )
         });
         files
+    }
+
+    /// The shows on AniList of its files, each once, in the order of the files.
+    pub fn shows(&self) -> Vec<u32> {
+        let mut shows = Vec::new();
+        for f in self.files() {
+            if let Some(show) = f.source.as_ref().and_then(|s| s.anilist)
+                && !shows.contains(&show)
+            {
+                shows.push(show);
+            }
+        }
+        shows
     }
 
     /// The files that are not done.
@@ -171,10 +183,43 @@ pub fn inspect(name: &str, text: &str) -> Inspected {
     }
 }
 
+/// A stage of a build, in order. The app has its own names for them, as UI copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Joining,
+    FindingNames,
+    IdentifyingNames,
+    Reading,
+    CheckingReadings,
+    ReadingAgain,
+    Translating,
+    FindingWords,
+    ChoosingWords,
+    Done,
+}
+
+impl Stage {
+    /// Its name on the command line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Joining => "Joining captions into sentences",
+            Stage::FindingNames => "Finding names",
+            Stage::IdentifyingNames => "Identifying names",
+            Stage::Reading => "Reading sentences",
+            Stage::CheckingReadings => "Checking readings",
+            Stage::ReadingAgain => "Reading hard sentences again",
+            Stage::Translating => "Translating",
+            Stage::FindingWords => "Finding words",
+            Stage::ChoosingWords => "Choosing between words spelled alike",
+            Stage::Done => "Done",
+        }
+    }
+}
+
 /// The stage that a build is at, and how far it has come.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Progress {
-    pub stage: &'static str,
+    pub stage: Stage,
     pub done: u32,
     pub total: u32,
     /// What the pack has cost so far, in dollars.
@@ -187,7 +232,7 @@ static CHANGE: Mutex<()> = Mutex::new(());
 fn folder(root: &Path, id: &str) -> Result<PathBuf, Error> {
     let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
     if id.is_empty() || !id.chars().all(plain) {
-        return Err(Error::Data(format!("{id} is no pack")));
+        return Err(Error::NoPack(id.into()));
     }
     Ok(root.join(id))
 }
@@ -251,7 +296,6 @@ pub fn create(
     root: &Path,
     title: &str,
     entry: Option<u64>,
-    anilist: Option<u32>,
     files: &[NewFile],
     now: i64,
 ) -> Result<Pack, Error> {
@@ -273,7 +317,7 @@ pub fn create(
         id: id.clone(),
         title: title.to_owned(),
         entry,
-        anilist,
+        poster: None,
         created: now,
         files: Vec::new(),
     };
@@ -284,40 +328,44 @@ pub fn create(
     made
 }
 
-/// The poster of the pack, in its folder: the cover of its show on AniList, which the first call
-/// downloads. A pack whose show was not kept asks Jimaku for it with `jimaku`, by the entry of the
-/// pack or of its first file from Jimaku. A pack with no show on AniList has no poster.
-pub fn poster(root: &Path, id: &str, jimaku: Option<&Jimaku>) -> Result<Option<PathBuf>, Error> {
-    let dir = folder(root, id)?;
-    let path = dir.join("poster");
-    if path.exists() {
-        return Ok(Some(path));
-    }
-    let pack = read(&dir)?;
-    let entry = pack.entry.or_else(|| {
-        let mut sources = pack.files().into_iter().filter_map(|f| f.source.as_ref());
-        sources.next().map(|s| s.entry)
-    });
-    let show = match (pack.anilist, entry, jimaku) {
-        (Some(show), _, _) => show,
-        (None, Some(entry), Some(jimaku)) => {
-            let found = jimaku.entry(entry)?["anilist_id"].as_u64();
-            let Some(show) = found.and_then(|s| u32::try_from(s).ok()) else {
-                return Ok(None);
-            };
-            change(root, id, |_, pack| {
-                pack.anilist = Some(show);
-                Ok(())
-            })?;
-            show
-        }
-        _ => return Ok(None),
+/// The posters of the pack that are in its folder, as (show, path), in the order of its shows.
+pub fn posters(root: &Path, pack: &Pack) -> Vec<(u32, PathBuf)> {
+    let Ok(dir) = folder(root, &pack.id) else {
+        return Vec::new();
     };
-    let bytes = crate::anilist::cover(show)?;
-    let tmp = dir.join("poster.tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(tmp, &path)?;
-    Ok(Some(path))
+    pack.shows()
+        .into_iter()
+        .map(|show| (show, dir.join(format!("posters/{show}"))))
+        .filter(|(_, path)| path.exists())
+        .collect()
+}
+
+/// Downloads the cover on AniList of each show of the pack's files that it has no poster of.
+pub fn fetch_posters(root: &Path, id: &str) -> Result<Pack, Error> {
+    let dir = folder(root, id)?;
+    let pack = read(&dir)?;
+    std::fs::create_dir_all(dir.join("posters"))?;
+    for show in pack.shows() {
+        let path = dir.join(format!("posters/{show}"));
+        if path.exists() {
+            continue;
+        }
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, crate::anilist::cover(show)?)?;
+        std::fs::rename(tmp, &path)?;
+    }
+    Ok(pack)
+}
+
+/// Makes the pack show the poster of `show`, one of the shows of its files.
+pub fn choose_poster(root: &Path, id: &str, show: u32) -> Result<Pack, Error> {
+    change(root, id, |_, pack| {
+        if !pack.shows().contains(&show) {
+            return Err(Error::NoShow(show));
+        }
+        pack.poster = Some(show);
+        Ok(())
+    })
 }
 
 /// Adds the files to the pack. A file that the pack has is left alone, and one that was removed
@@ -336,10 +384,10 @@ pub fn add(root: &Path, id: &str, files: &[NewFile]) -> Result<Pack, Error> {
             let n = pack.files.iter().map(|o| o.n).max().unwrap_or(0) + 1;
             let mut rows = adapters::subtitle_text(&f.text, n, &mut Counts::new());
             if rows.is_empty() {
-                return Err(Error::Data(format!("{} has no Japanese captions", f.name)));
+                return Err(Error::NoJapanese(f.name.clone()));
             }
             if rows.len() as i64 >= IDS {
-                return Err(Error::Data(format!("{} has too many captions", f.name)));
+                return Err(Error::TooManyCaptions(f.name.clone()));
             }
             for (i, r) in rows.iter_mut().enumerate() {
                 r.id = n * IDS + i as i64;
@@ -451,10 +499,12 @@ struct Run<'a> {
     work: Work,
     spent: Mutex<(f64, std::fs::File)>,
     progress: &'a (dyn Fn(Progress) + Sync),
+    /// Hears of what each response of a model cost, in dollars.
+    on_spend: &'a (dyn Fn(f64) + Sync),
 }
 
 impl Run<'_> {
-    fn report(&self, stage: &'static str, done: usize, total: usize) {
+    fn report(&self, stage: Stage, done: usize, total: usize) {
         let cost = self.spent.lock().unwrap().0;
         (self.progress)(Progress {
             stage,
@@ -469,6 +519,8 @@ impl Run<'_> {
         s.0 += cost;
         // In 1 write, so that the line stays whole.
         let _ = s.1.write_all(format!("{cost}\n").as_bytes());
+        drop(s);
+        (self.on_spend)(cost);
     }
 
     fn check_cancel(&self) -> Result<(), Error> {
@@ -482,7 +534,7 @@ impl Run<'_> {
     /// The answers of items from the model, kept in the folder of the work folder.
     fn ask(
         &self,
-        stage: &'static str,
+        stage: Stage,
         folder: &str,
         model: Model,
         items: &BTreeMap<String, String>,
@@ -542,7 +594,8 @@ impl Drop for Turn {
     }
 }
 
-/// Does the files of the pack that are not done. Then [`build`] makes its bundle.
+/// Does the files of the pack that are not done. Then [`build`] makes its bundle. `on_spend` hears
+/// of what each response of a model cost.
 pub fn run(
     root: &Path,
     id: &str,
@@ -550,6 +603,7 @@ pub fn run(
     client: Client,
     cancel: Arc<AtomicBool>,
     progress: &(dyn Fn(Progress) + Sync),
+    on_spend: &(dyn Fn(f64) + Sync),
 ) -> Result<(), Error> {
     let dir = folder(root, id)?;
     let _turn = Turn::take(&dir, &cancel)?;
@@ -571,6 +625,7 @@ pub fn run(
         work: work.clone(),
         spent: Mutex::new((cost(root, id), log)),
         progress,
+        on_spend,
     };
     let content = Connection::open_with_flags(
         &paths.content_db,
@@ -591,10 +646,10 @@ pub fn run(
             )
         })
         .collect();
-    r.ask("Reading sentences", "read-first", llm::FIRST, &items)?;
+    r.ask(Stage::Reading, "read-first", llm::FIRST, &items)?;
     mark_names(&r, &rows)?;
 
-    r.report("Checking readings", 0, 1);
+    r.report(Stage::CheckingReadings, 0, 1);
     let kd = Arc::new(Dictionary::load(&content)?);
     let data = Arc::new(LexiconData::load(&content)?);
     let threads = std::thread::available_parallelism()
@@ -624,7 +679,7 @@ pub fn run(
         .collect();
     if !items.is_empty() {
         r.ask(
-            "Reading hard sentences again",
+            Stage::ReadingAgain,
             "read-second",
             llm::SECOND,
             &items,
@@ -636,7 +691,7 @@ pub fn run(
 
     // translate: once, then what the cap cut off again with a bigger cap
     let items = stages::translation_prompts(&work)?;
-    r.ask("Translating", "translate-live", llm::TRANSLATOR, &items)?;
+    r.ask(Stage::Translating, "translate-live", llm::TRANSLATOR, &items)?;
     let done = stages::model_translations(&work);
     let todo: BTreeMap<String, String> = items
         .into_iter()
@@ -647,11 +702,11 @@ pub fn run(
             cap: llm::TRANSLATOR.cap * 4,
             ..llm::TRANSLATOR
         };
-        r.ask("Translating", "translate-again-2", model, &todo)?;
+        r.ask(Stage::Translating, "translate-again-2", model, &todo)?;
     }
 
     // link
-    r.report("Finding words", 0, 1);
+    r.report(Stage::FindingWords, 0, 1);
     let entries = Entries::load(&content, crate::data::INDEX_WORDS)?;
     let furigana = Furigana::load(&content)?;
     stages::link_stage(
@@ -670,7 +725,7 @@ pub fn run(
     let items = stages::homograph_prompts(&work)?;
     if !items.is_empty() {
         r.ask(
-            "Choosing between words spelled alike",
+            Stage::ChoosingWords,
             "choose",
             llm::FIRST,
             &items,
@@ -694,11 +749,9 @@ pub fn run(
         }
         Ok(())
     })?;
-    r.report("Done", 1, 1);
+    r.report(Stage::Done, 1, 1);
     Ok(())
 }
-
-const JOINING: &str = "Joining captions into sentences";
 
 /// The sentences of the files: those joined before, as they were, and the others joined now.
 fn joined(r: &Run, dir: &Path, pending: &[i64], sd: &Sudachi) -> Result<Vec<Sentence>, Error> {
@@ -713,7 +766,7 @@ fn joined(r: &Run, dir: &Path, pending: &[i64], sd: &Sudachi) -> Result<Vec<Sent
         let windows = join::windows(&captions);
         let done = std::sync::atomic::AtomicUsize::new(0);
         let folder = r.work.path("join-live");
-        r.report(JOINING, 0, windows);
+        r.report(Stage::Joining, 0, windows);
         let rows = join::join(
             &captions,
             &mut |todo| {
@@ -722,7 +775,7 @@ fn joined(r: &Run, dir: &Path, pending: &[i64], sd: &Sudachi) -> Result<Vec<Sent
                     r.spend(c)
                 })?;
                 let d = done.fetch_add(todo.len(), Ordering::Relaxed) + todo.len();
-                r.report(JOINING, d.min(windows), windows);
+                r.report(Stage::Joining, d.min(windows), windows);
                 Ok(got.answers)
             },
             &mut Counts::new(),
@@ -750,13 +803,12 @@ fn joined(r: &Run, dir: &Path, pending: &[i64], sd: &Sudachi) -> Result<Vec<Sent
 
 /// Marks the proper names of each sentence (names.jsonl).
 fn mark_names(r: &Run, rows: &[Sentence]) -> Result<(), Error> {
-    const STAGE: &str = "Finding names";
     let texts: HashMap<String, &str> = rows
         .iter()
         .map(|x| (x.id.to_string(), x.text.as_str()))
         .collect();
     let items = stages::name_prompts(rows, 8, 2);
-    let got = r.ask(STAGE, "names-live", llm::NAMER, &items)?;
+    let got = r.ask(Stage::FindingNames, "names-live", llm::NAMER, &items)?;
     let span = |k: &str, got: &BTreeMap<String, String>| {
         got.get(k).and_then(|v| stages::name_spans(texts[k], v))
     };
@@ -770,7 +822,7 @@ fn mark_names(r: &Run, rows: &[Sentence]) -> Result<(), Error> {
             cap: llm::NAMER.cap * 4,
             ..llm::NAMER
         };
-        let got = r.ask(STAGE, "names-again-live", model, &again)?;
+        let got = r.ask(Stage::FindingNames, "names-again-live", model, &again)?;
         for k in again.keys() {
             spans.insert(k.clone(), span(k, &got));
         }
@@ -795,7 +847,7 @@ fn cast(r: &Run, by_id: &HashMap<i64, &Sentence>) -> Result<(), Error> {
         .iter()
         .map(|(n, p)| (stages::cast_key(n), p.clone()))
         .collect();
-    let got = r.ask("Identifying names", "cast-live", llm::NAMER, &items)?;
+    let got = r.ask(Stage::IdentifyingNames, "cast-live", llm::NAMER, &items)?;
     let gender = |n: &str| stages::cast_gender(got.get(&stages::cast_key(n)).map(String::as_str));
     let out: Vec<serde_json::Value> = prompts
         .keys()
@@ -848,6 +900,7 @@ mod tests {
             source: Some(Source {
                 entry: 7,
                 file: name.into(),
+                anilist: None,
             }),
         }
     }
@@ -893,7 +946,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let a = file("Show S01E10.srt", &["猫が好き", "犬もいる"]);
         let b = file("Show S01E02.srt", &["雨だ"]);
-        let pack = create(root.path(), "Show", Some(7), None, &[a.clone(), b], 5).unwrap();
+        let pack = create(root.path(), "Show", Some(7), &[a.clone(), b], 5).unwrap();
         let files: Vec<_> = pack
             .files()
             .iter()
@@ -914,7 +967,7 @@ mod tests {
             file("2.srt", &["犬"]),
             file("3.srt", &["雨"]),
         );
-        let id = create(root.path(), "Show", None, None, &[a, b.clone()], 5)
+        let id = create(root.path(), "Show", None, &[a, b.clone()], 5)
             .unwrap()
             .id;
         finish(root.path(), &id, 2, &["犬"]);
@@ -933,7 +986,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let bundles = root.path().join("bundles");
         let (a, b) = (file("1.srt", &["猫"]), file("2.srt", &["犬"]));
-        let id = create(root.path(), "Show", None, None, &[a, b], 5).unwrap().id;
+        let id = create(root.path(), "Show", None, &[a, b], 5).unwrap().id;
         assert_eq!(build(root.path(), &id, 0).unwrap().1, 0);
         finish(root.path(), &id, 1, &["猫が好き。", "おはよう。"]);
         finish(root.path(), &id, 2, &["おはよう。", "犬もいる。"]);
@@ -964,24 +1017,39 @@ mod tests {
     fn a_file_with_no_captions_adds_nothing() {
         let root = tempfile::tempdir().unwrap();
         let (good, bad) = (file("1.srt", &["猫"]), file("2.srt", &["hello"]));
-        assert!(create(root.path(), "Show", None, None, &[good.clone(), bad.clone()], 5).is_err());
+        assert!(create(root.path(), "Show", None, &[good.clone(), bad.clone()], 5).is_err());
         assert!(list(root.path()).is_empty());
-        let pack = create(root.path(), "Show", None, None, &[good], 5).unwrap();
+        let pack = create(root.path(), "Show", None, &[good], 5).unwrap();
         assert!(add(root.path(), &pack.id, &[file("3.srt", &["犬"]), bad]).is_err());
         assert_eq!(get(root.path(), &pack.id).unwrap(), pack);
     }
 
     #[test]
-    fn a_poster_is_asked_for_once_and_needs_a_show() {
+    fn the_posters_are_those_of_the_shows_of_the_files() {
         let root = tempfile::tempdir().unwrap();
-        let pack = create(root.path(), "Show", None, None, &[file("a.srt", &["猫が好き"])], 5)
-            .unwrap();
-        // Its file came from Jimaku, but with no key, nothing says which show it is.
-        assert_eq!(poster(root.path(), &pack.id, None).unwrap(), None);
-        let kept = root.path().join(&pack.id).join("poster");
-        std::fs::write(&kept, b"jpeg").unwrap();
-        assert_eq!(poster(root.path(), &pack.id, None).unwrap(), Some(kept));
-        assert!(poster(root.path(), "../x", None).is_err());
+        // Each file has a text of its own: a pack keeps a text once.
+        let of = |name: &str, text: &str, show: Option<u32>| {
+            let mut f = file(name, &[text]);
+            f.source.as_mut().unwrap().anilist = show;
+            f
+        };
+        let files = [
+            of("S01E01.srt", "猫が好き", Some(6)),
+            of("S01E02.srt", "犬もいる", None),
+            of("S02E01.srt", "雨だ", Some(5)),
+            of("S02E02.srt", "晴れた", Some(6)),
+        ];
+        let pack = create(root.path(), "Show", None, &files, 5).unwrap();
+        assert_eq!(pack.shows(), [6, 5]);
+        assert!(posters(root.path(), &pack).is_empty());
+        // The posters that are there, as fetch_posters leaves them.
+        let dir = root.path().join(&pack.id).join("posters");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("5"), b"jpeg").unwrap();
+        assert_eq!(posters(root.path(), &pack), [(5, dir.join("5"))]);
+        let chosen = choose_poster(root.path(), &pack.id, 5).unwrap();
+        assert_eq!(chosen.poster, Some(5));
+        assert!(choose_poster(root.path(), &pack.id, 7).is_err());
     }
 
     #[test]

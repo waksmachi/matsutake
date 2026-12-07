@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'kanji_page.dart';
 import 'rust/api.dart';
 import 'tooltip.dart';
@@ -58,7 +59,7 @@ class _CharacterLinkTextState extends State<CharacterLinkText> {
     );
     if (base != null) {
       text = Tooltip(
-        message: 'form of $base',
+        message: context.l10n.formOf(base),
         positionDelegate: tooltipAboveRight,
         child: text,
       );

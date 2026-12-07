@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:flutter/painting.dart';
 
+import 'l10n.dart';
 import 'api_keys.dart';
 import 'rust/api.dart';
 
@@ -26,13 +27,6 @@ typedef PackFolders = ({
 /// The name of the file at `path`.
 String fileName(String path) => path.split(RegExp(r'[/\\]')).last;
 
-/// A message for an error, without the stack trace of Rust.
-String errorText(Object error) => error is AnyhowException
-    ? error.message.split('\n').first
-    : error is StateError
-    ? error.message
-    : '$error';
-
 /// The build of a pack: how far it has come, or why it stopped.
 class PackBuild {
   PackBuild._(this.cancel);
@@ -45,11 +39,22 @@ class PackBuild {
   bool stopping = false;
 
   /// What it does now, for a line of text.
-  String get label {
-    final progress = this.progress;
-    if (stopping) return 'Stopping';
-    if (download != null) return 'Downloading';
-    return progress?.stage ?? 'Starting';
+  String label(AppLocalizations l10n) {
+    if (stopping) return l10n.buildStopping;
+    if (download != null) return l10n.buildDownloading;
+    return switch (progress?.stage) {
+      null => l10n.buildStarting,
+      BuildStage.joining => l10n.stageJoining,
+      BuildStage.findingNames => l10n.stageFindingNames,
+      BuildStage.identifyingNames => l10n.stageIdentifyingNames,
+      BuildStage.reading => l10n.stageReading,
+      BuildStage.checkingReadings => l10n.stageCheckingReadings,
+      BuildStage.readingAgain => l10n.stageReadingAgain,
+      BuildStage.translating => l10n.stageTranslating,
+      BuildStage.findingWords => l10n.stageFindingWords,
+      BuildStage.choosingWords => l10n.stageChoosingWords,
+      BuildStage.done => l10n.stageDone,
+    };
   }
 
   /// How far the stage has come, from 0 to 1, or null if it cannot be known.
@@ -103,11 +108,16 @@ class ContentPacks extends ChangeNotifier {
   /// The names of the bundle files that come with the app, which it copies again at each launch.
   final Set<String> shipped;
 
+  /// The user's store, where a build logs what each of its requests cost. Builds need it.
+  UserStore? user;
+
   List<Pack> _made = const [];
   final Map<String, PackBuild> _builds = {};
-  final Map<String, String> _errors = {};
+  final Map<String, Object> _errors = {};
   final Map<String, int> _sizes = {};
-  final Map<String, Future<String?>> _posters = {};
+
+  /// The posters that come with the app, by the id of their bundle.
+  static const _shippedPosters = {'tatoeba': 'assets/posters/tatoeba.png'};
   Set<String> _off = {};
 
   /// The last change of the bundles, so that changes come one after another.
@@ -146,32 +156,44 @@ class ContentPacks extends ChangeNotifier {
   /// Whether the pack `id` gives sentences.
   bool isOn(String id) => !_off.contains(id);
 
+  /// Turns the sentences of the pack `id` on or off, and keeps the choice in the user's settings.
+  Future<void> turn(UserStore user, String id, bool on) async {
+    final off = {...settings(user: user).bundlesOff};
+    on ? off.remove(id) : off.add(id);
+    await setSetting(user: user, key: 'bundles_off', value: off.join(' '));
+    await apply(off);
+  }
+
   /// Why the last build of the pack `id` stopped, if it failed.
-  String? error(String id) => _errors[id];
+  Object? error(String id) => _errors[id];
 
   /// The number of sentences of a bundle, once it was attached.
   int? size(String id) => _sizes[id];
 
-  /// The path of the poster of a pack that the app makes: the cover of its show on AniList, or null
-  /// if it has none. The first time, it downloads it. One that fails is not asked for again until
-  /// the next launch.
-  Future<String?> poster(String id) {
-    final folders = this.folders;
-    if (folders == null || !_made.any((pack) => pack.id == id)) {
-      return Future.value();
+  /// The poster of a pack: one that comes with the app, or for a pack that the app makes, the cover
+  /// of the show that it shows. Null if it has none.
+  ImageProvider? poster(String id) {
+    if (_shippedPosters[id] case final asset?) return AssetImage(asset);
+    final pack = _made.where((pack) => pack.id == id).firstOrNull;
+    final posters = pack?.posters ?? const <PackPoster>[];
+    if (posters.isEmpty) return null;
+    final shown = posters.where((p) => p.anilistId == pack!.poster).firstOrNull;
+    return FileImage(File((shown ?? posters.first).path));
+  }
+
+  /// Downloads the posters of the shows of a pack's files that it has none of. One that fails is
+  /// left out.
+  Future<void> _fetchPosters(String id) async {
+    try {
+      _put(await fetchPackPosters(root: folders!.packs, id: id));
+    } on Object catch (error) {
+      debugPrint('No posters of $id: $error');
     }
-    return _posters[id] ??= () async {
-      try {
-        return await packPoster(
-          root: folders.packs,
-          id: id,
-          jimakuKey: await ApiKey.jimaku.read(),
-        );
-      } on Object catch (error) {
-        debugPrint('No poster of $id: ${errorText(error)}');
-        return null;
-      }
-    }();
+  }
+
+  /// Makes a pack show the poster of `show`, one of the shows of its files.
+  Future<void> choosePoster(String id, int show) async {
+    _put(await choosePackPoster(root: folders!.packs, id: id, anilistId: show));
   }
 
   /// Whether a build runs.
@@ -228,10 +250,10 @@ class ContentPacks extends ChangeNotifier {
     final info = await readBundle(path: path);
     if (all.any((pack) => pack.info.id == info.id) ||
         _made.any((pack) => pack.id == info.id)) {
-      throw StateError('You already have this content pack.');
+      throw AppError((l10n) => l10n.packAlreadyOpen);
     }
     if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(info.id)) {
-      throw StateError('This content pack’s id can’t be used.');
+      throw AppError((l10n) => l10n.packCantOpen);
     }
     final copy = '${folders.bundles}/opened-${info.id}.db';
     await Directory(folders.bundles).create(recursive: true);
@@ -247,30 +269,32 @@ class ContentPacks extends ChangeNotifier {
   Future<void> create({
     required String title,
     required int? jimakuEntry,
-    required int? anilistId,
     required List<SubtitleFile> files,
   }) async {
     final pack = await createPack(
       root: folders!.packs,
       title: title,
       jimakuEntry: jimakuEntry,
-      anilistId: anilistId,
       files: files,
       now: _now(),
     );
     _put(pack);
+    unawaited(_fetchPosters(pack.id));
     unawaited(build(pack.id));
   }
 
   /// Adds the subtitle files to a pack, and starts to build it.
   Future<void> addFiles(String id, List<SubtitleFile> files) async {
     _put(await addPackFiles(root: folders!.packs, id: id, files: files));
+    unawaited(_fetchPosters(id));
     unawaited(build(id));
   }
 
-  /// Takes a subtitle file out of a pack.
-  Future<void> removeFile(String id, int n) async {
-    _put(await removePackFile(root: folders!.packs, id: id, n: n));
+  /// Takes the subtitle files `files` out of a pack.
+  Future<void> removeFiles(String id, List<int> files) async {
+    for (final n in files) {
+      _put(await removePackFile(root: folders!.packs, id: id, n: n));
+    }
     await _rebuild(id);
   }
 
@@ -294,7 +318,6 @@ class ContentPacks extends ChangeNotifier {
     _made = [..._made.where((pack) => pack.id != id)];
     _errors.remove(id);
     _sizes.remove(id);
-    _posters.remove(id);
     notifyListeners();
   });
 
@@ -350,7 +373,9 @@ class ContentPacks extends ChangeNotifier {
       // Files can be added while a build runs, so it runs until none is left.
       while (_pending(id)) {
         final key = await ApiKey.openRouter.read();
-        if (key == null) throw StateError('Building needs an OpenRouter key.');
+        if (key == null) {
+          throw AppError((l10n) => l10n.packNeedsKey);
+        }
         if (!buildDataReady(dir: folders.data)) {
           await for (final d in downloadBuildData(
             dir: folders.data,
@@ -360,7 +385,10 @@ class ContentPacks extends ChangeNotifier {
             notifyListeners();
           }
         }
+        final user = this.user;
+        if (user == null) throw AppError((l10n) => l10n.userDataNotOpen);
         await for (final p in runPack(
+          user: user,
           root: folders.packs,
           id: id,
           contentDb: folders.contentDb,
@@ -376,7 +404,7 @@ class ContentPacks extends ChangeNotifier {
       }
       await _rebuild(id);
     } on Object catch (error) {
-      if (!build.stopping) _errors[id] = errorText(error);
+      if (!build.stopping) _errors[id] = error;
     } finally {
       if (mark.existsSync()) mark.deleteSync();
       _builds.remove(id);

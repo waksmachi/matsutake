@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::Error;
+use crate::{Error, Service};
 
 pub const API: &str = "https://openrouter.ai/api/v1";
 const CHUNK: usize = 1000;
@@ -184,9 +184,9 @@ enum Response {
     /// empty, or the provider refused the prompt.
     None,
     /// Trouble that can pass: the network, the rate limit, or the provider.
-    Trouble(String),
+    Trouble(Error),
     /// Every request would fail the same way: the key, the credit, or the model.
-    Fatal(String),
+    Fatal(Error),
 }
 
 fn response(status: u16, res: &Value) -> Response {
@@ -197,12 +197,17 @@ fn response(status: u16, res: &Value) -> Response {
             .map(|m| m.chars().take(300).collect::<String>())
             .unwrap_or_default()
     };
+    let refused = || Error::Refused {
+        service: Service::OpenRouter,
+        status,
+        detail: message(),
+    };
     match status {
         200 if res["error"].is_null() => {
             let choice = &res["choices"][0];
             let content = choice["message"]["content"].as_str().unwrap_or("");
             if choice.is_null() {
-                Response::Trouble("OpenRouter gave no answer".into())
+                Response::Trouble(Error::NoAnswer)
             } else if choice["finish_reason"].as_str() == Some("length")
                 || content.trim().is_empty()
             {
@@ -213,13 +218,14 @@ fn response(status: u16, res: &Value) -> Response {
         }
         // moderation says which of its rules the prompt broke
         403 if !res["error"]["metadata"]["reasons"].is_null() => Response::None,
-        401 => Response::Fatal("OpenRouter did not accept your key".into()),
-        402 => Response::Fatal("Your OpenRouter credit ran out".into()),
-        0 => Response::Trouble(format!("Could not reach OpenRouter: {}", message())),
-        200 | 408 | 429 | 500.. => {
-            Response::Trouble(format!("OpenRouter: {} ({status})", message()))
-        }
-        _ => Response::Fatal(format!("OpenRouter: {} ({status})", message())),
+        401 => Response::Fatal(Error::KeyRefused(Service::OpenRouter)),
+        402 => Response::Fatal(Error::NoCredit),
+        0 => Response::Trouble(Error::Unreachable {
+            service: Service::OpenRouter,
+            detail: message(),
+        }),
+        200 | 408 | 429 | 500.. => Response::Trouble(refused()),
+        _ => Response::Fatal(refused()),
     }
 }
 
@@ -279,10 +285,10 @@ pub fn live(
                     return Ok(answer_of(&res["choices"][0], false));
                 }
                 Response::None => return Ok(None),
-                Response::Fatal(m) => return Err(Error::Request(m)),
-                Response::Trouble(m) => {
+                Response::Fatal(e) => return Err(e),
+                Response::Trouble(e) => {
                     let Some(wait) = waits.next() else {
-                        return Err(Error::Request(m));
+                        return Err(e);
                     };
                     for _ in 0..wait * 10 {
                         if halted() {
@@ -686,7 +692,10 @@ mod tests {
                 vec![(status, json!({"error": {"message": "no"}}))],
                 &["a", "b", "c"],
             );
-            assert!(matches!(r.result, Err(Error::Request(_))));
+            assert!(matches!(
+                r.result,
+                Err(Error::KeyRefused(_) | Error::NoCredit | Error::Refused { .. })
+            ));
             assert_eq!(r.requests, 1);
         }
     }
@@ -699,7 +708,7 @@ mod tests {
             vec![(200, answer("x", "stop")), (500, json!({}))],
             &["a", "b", "c"],
         );
-        assert!(matches!(r.result, Err(Error::Request(_))));
+        assert!(matches!(r.result, Err(Error::Refused { .. })));
         assert_eq!(r.requests, 1 + 1 + WAITS.len());
         assert!(r.dir.path().join("a.json").exists());
     }
@@ -727,7 +736,7 @@ mod tests {
             vec![(403, json!({"error": {"message": "Key limit exceeded"}}))],
             &["a", "b"],
         );
-        assert!(matches!(r.result, Err(Error::Request(_))));
+        assert!(matches!(r.result, Err(Error::Refused { .. })));
         assert_eq!(r.requests, 1);
     }
 }

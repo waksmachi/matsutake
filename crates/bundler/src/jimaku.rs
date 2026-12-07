@@ -11,7 +11,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::Error;
+use crate::{Error, Service};
 
 const API: &str = "https://jimaku.cc/api";
 /// The most bytes that a response can have.
@@ -107,7 +107,10 @@ impl Jimaku {
                 .get(url)
                 .header("Authorization", &self.key)
                 .call()
-                .map_err(|e| Error::Data(format!("Jimaku: {e}")))?;
+                .map_err(|e| Error::Unreachable {
+                    service: Service::Jimaku,
+                    detail: e.to_string(),
+                })?;
             let header = |n: &str| {
                 res.headers()
                     .get(n)
@@ -135,7 +138,10 @@ impl Jimaku {
                 watch.check()?;
                 let n = reader
                     .read(&mut chunk)
-                    .map_err(|e| Error::Data(format!("Jimaku: {e}")))?;
+                    .map_err(|e| Error::Unreachable {
+                    service: Service::Jimaku,
+                    detail: e.to_string(),
+                })?;
                 if n == 0 {
                     break;
                 }
@@ -144,14 +150,15 @@ impl Jimaku {
                     (watch.progress)(Progress::Bytes(body.len() as u64));
                 }
             }
+            if status == 401 {
+                return Err(Error::KeyRefused(Service::Jimaku));
+            }
             if status != 200 {
-                return Err(Error::Data(format!(
-                    "Jimaku: http {status}: {}",
-                    String::from_utf8_lossy(&body)
-                        .chars()
-                        .take(300)
-                        .collect::<String>()
-                )));
+                return Err(Error::Refused {
+                    service: Service::Jimaku,
+                    status,
+                    detail: String::from_utf8_lossy(&body).chars().take(300).collect(),
+                });
             }
             if remaining_zero {
                 watch.sleep(reset + 0.5)?;
@@ -348,13 +355,13 @@ pub fn fetch(client: &Jimaku, entry: u64, out: &Path, matching: &str) -> Result<
 }
 
 /// The text of a subtitle file: UTF-8 or UTF-16 (with its byte order mark), else Shift JIS, as old
-/// Japanese files are. Bytes that are none of these give an error.
-pub fn decode(bytes: &[u8]) -> Result<String, Error> {
+/// Japanese files are. Bytes that are none of these give none.
+pub fn decode(bytes: &[u8]) -> Option<String> {
     let utf16 = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|c| unit(*c)).collect();
         String::from_utf16_lossy(&units)
     };
-    Ok(match bytes {
+    Some(match bytes {
         [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),
         [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes),
         _ => {
@@ -364,7 +371,7 @@ pub fn decode(bytes: &[u8]) -> Result<String, Error> {
                 Err(_) => {
                     let (s, _, bad) = encoding_rs::SHIFT_JIS.decode(bytes);
                     if bad {
-                        return Err(Error::Data("text is neither Unicode nor Shift JIS".into()));
+                        return None;
                     }
                     s.into_owned()
                 }
@@ -384,9 +391,13 @@ const MAX_SUBTITLE: u64 = 32 << 20;
 
 /// The subtitle files of a file, each as (name, text): the file itself, or those in a .zip.
 pub fn subtitles(name: &str, bytes: &[u8]) -> Result<Vec<(String, String)>, Error> {
-    let bad = |e: &dyn std::fmt::Display| Error::Data(format!("{name}: {e}"));
+    let bad = |e: &dyn std::fmt::Display| Error::BadArchive {
+        file: name.into(),
+        detail: e.to_string(),
+    };
     if is_subtitle(name) {
-        return Ok(vec![(base_name(name), decode(bytes).map_err(|e| bad(&e))?)]);
+        let text = decode(bytes).ok_or_else(|| Error::NotText(base_name(name)))?;
+        return Ok(vec![(base_name(name), text)]);
     }
     if !name.to_lowercase().ends_with(".zip") {
         return Ok(Vec::new());
@@ -403,7 +414,7 @@ pub fn subtitles(name: &str, bytes: &[u8]) -> Result<Vec<(String, String)>, Erro
         std::io::Read::read_to_end(&mut std::io::Read::take(f, MAX_SUBTITLE), &mut data)?;
         out.push((
             base_name(&inner),
-            decode(&data).map_err(|e| bad(&format!("{inner}: {e}")))?,
+            decode(&data).ok_or_else(|| Error::NotText(base_name(&inner)))?,
         ));
     }
     out.sort();
@@ -424,7 +435,7 @@ mod tests {
         assert_eq!(decode(&sjis).unwrap(), "こんにちは");
         assert_eq!(decode("\u{feff}猫".as_bytes()).unwrap(), "猫");
         assert_eq!(decode(&[0xFF, 0xFE, 0x2B, 0x73]).unwrap(), "猫");
-        assert!(decode(&[0x81, 0xFF, 0xFF]).is_err());
+        assert!(decode(&[0x81, 0xFF, 0xFF]).is_none());
     }
 
     /// A server that answers the request of a path with the next of the responses for it, each after

@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `convert`, `lock`, `lock`, `new_files`, `now`, `pack_of`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The last frequency rank that orders words: the ranks past it are noise.
 int commonRank() => RustLib.instance.api.crateApiCommonRank();
@@ -162,6 +162,14 @@ Future<ReviewDays> reviewDays({
   utcOffset: utcOffset,
   days: days,
 );
+
+/// What the builds of each content pack cost, the pack built last first.
+Future<List<PackCost>> packCosts({required UserStore user}) =>
+    RustLib.instance.api.crateApiPackCosts(user: user);
+
+/// What Explain and the builds of content packs have cost in all, in US dollars.
+Future<double> spent({required UserStore user}) =>
+    RustLib.instance.api.crateApiSpent(user: user);
 
 /// Logs a request of Explain to `model` at `time`, with what OpenRouter said it cost and used.
 Future<void> logExplainRequest({
@@ -344,28 +352,29 @@ Future<Pack> createPack({
   required String root,
   required String title,
   PlatformInt64? jimakuEntry,
-  PlatformInt64? anilistId,
   required List<SubtitleFile> files,
   required PlatformInt64 now,
 }) => RustLib.instance.api.crateApiCreatePack(
   root: root,
   title: title,
   jimakuEntry: jimakuEntry,
-  anilistId: anilistId,
   files: files,
   now: now,
 );
 
-/// The path of the poster of a pack, which the first call downloads from AniList, or none if its
-/// show is not on AniList. A pack made before packs kept their show asks Jimaku with `jimaku_key`.
-Future<String?> packPoster({
+/// Downloads from AniList the cover of each show of a pack's files that it has no poster of.
+Future<Pack> fetchPackPosters({required String root, required String id}) =>
+    RustLib.instance.api.crateApiFetchPackPosters(root: root, id: id);
+
+/// Makes a pack show the poster of the show `anilist_id`, one of the shows of its files.
+Future<Pack> choosePackPoster({
   required String root,
   required String id,
-  String? jimakuKey,
-}) => RustLib.instance.api.crateApiPackPoster(
+  required PlatformInt64 anilistId,
+}) => RustLib.instance.api.crateApiChoosePackPoster(
   root: root,
   id: id,
-  jimakuKey: jimakuKey,
+  anilistId: anilistId,
 );
 
 /// Adds files to a pack. [`run_pack`] does those that were not done before.
@@ -394,9 +403,10 @@ Future<void> deletePack({required String root, required String id}) =>
     RustLib.instance.api.crateApiDeletePack(root: root, id: id);
 
 /// Does the files of a pack that are not done, with the data of builds in `data_dir` and the
-/// OpenRouter key `api_key`. An error of the stream says why it stopped; the next run goes on from
-/// there.
+/// OpenRouter key `api_key`. What each request costs goes in the user's log. An error of the stream
+/// says why it stopped; the next run goes on from there.
 Stream<BuildProgress> runPack({
+  required UserStore user,
   required String root,
   required String id,
   required String contentDb,
@@ -404,6 +414,7 @@ Stream<BuildProgress> runPack({
   required String apiKey,
   required BuildCancel cancel,
 }) => RustLib.instance.api.crateApiRunPack(
+  user: user,
   root: root,
   id: id,
   contentDb: contentDb,
@@ -448,11 +459,13 @@ Future<List<JimakuFile>> jimakuFiles({
 Stream<JimakuProgress> jimakuDownload({
   required String key,
   required PlatformInt64 entry,
+  PlatformInt64? anilistId,
   required List<JimakuFile> files,
   required BuildCancel cancel,
 }) => RustLib.instance.api.crateApiJimakuDownload(
   key: key,
   entry: entry,
+  anilistId: anilistId,
   files: files,
   cancel: cancel,
 );
@@ -486,21 +499,18 @@ class Accent {
 
 /// The stage of a build, and how far it has come.
 class BuildProgress {
-  final String stage;
+  final BuildStage stage;
   final int done;
   final int total;
-  final double cost;
 
   const BuildProgress({
     required this.stage,
     required this.done,
     required this.total,
-    required this.cost,
   });
 
   @override
-  int get hashCode =>
-      stage.hashCode ^ done.hashCode ^ total.hashCode ^ cost.hashCode;
+  int get hashCode => stage.hashCode ^ done.hashCode ^ total.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -509,8 +519,21 @@ class BuildProgress {
           runtimeType == other.runtimeType &&
           stage == other.stage &&
           done == other.done &&
-          total == other.total &&
-          cost == other.cost;
+          total == other.total;
+}
+
+/// A stage of a build, in order: [bundler::bundler::pack::Stage].
+enum BuildStage {
+  joining,
+  findingNames,
+  identifyingNames,
+  reading,
+  checkingReadings,
+  readingAgain,
+  translating,
+  findingWords,
+  choosingWords,
+  done,
 }
 
 class BundleInfo {
@@ -680,6 +703,94 @@ class CharacterReading {
           wordCount == other.wordCount;
 }
 
+/// An error of a call, as the app names it in its own copy: its kind, and the values that its
+/// message names. The conversions from the errors of `jpdag` and `bundler` are in `error.rs`.
+class CoreError implements FrbException {
+  final CoreErrorKind kind;
+
+  /// The file, pack, show, or bundle that it is about.
+  final String? subject;
+
+  /// The name of the service on the web that it is about: Jimaku, OpenRouter, or AniList.
+  final String? service;
+
+  /// The HTTP status of a request that the service refused.
+  final int? status;
+
+  /// What the service or the system said, in its own words, or for an internal error, what it
+  /// is, in English.
+  final String? detail;
+
+  const CoreError({
+    required this.kind,
+    this.subject,
+    this.service,
+    this.status,
+    this.detail,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      subject.hashCode ^
+      service.hashCode ^
+      status.hashCode ^
+      detail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreError &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          subject == other.subject &&
+          service == other.service &&
+          status == other.status &&
+          detail == other.detail;
+}
+
+/// The kinds of [`CoreError`].
+enum CoreErrorKind {
+  /// A failure that the user cannot act on, such as one of SQLite or of the file system.
+  internal,
+
+  /// The user stopped it.
+  cancelled,
+
+  /// A `content.db`, `user.db`, or bundle of another schema version than the build reads.
+  schemaVersion,
+  notABundle,
+  duplicateBundle,
+  noPack,
+  noShow,
+  noJapanese,
+  tooManyCaptions,
+
+  /// A subtitle file whose text is neither Unicode nor Shift JIS.
+  notText,
+
+  /// An archive of subtitle files that cannot be read.
+  badArchive,
+  unreachable,
+  keyRefused,
+
+  /// The user's OpenRouter credit ran out.
+  noCredit,
+  refused,
+
+  /// OpenRouter gave no answer.
+  noAnswer,
+
+  /// AniList has no cover of the show.
+  noCover,
+
+  /// The download of the dictionaries of builds failed.
+  downloadFailed,
+
+  /// The downloaded dictionary is not what was expected.
+  badDownload,
+}
+
 class Deck {
   final PlatformInt64 id;
   final String name;
@@ -840,22 +951,17 @@ class ExplainDays {
   /// Today, as days since 1970-01-01.
   final PlatformInt64 today;
 
-  /// The requests of each day, from the first day to today.
-  final Uint32List requests;
-
   /// What the requests of each day cost, in US dollars.
   final Float64List costs;
 
   const ExplainDays({
     required this.firstDay,
     required this.today,
-    required this.requests,
     required this.costs,
   });
 
   @override
-  int get hashCode =>
-      firstDay.hashCode ^ today.hashCode ^ requests.hashCode ^ costs.hashCode;
+  int get hashCode => firstDay.hashCode ^ today.hashCode ^ costs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -864,7 +970,6 @@ class ExplainDays {
           runtimeType == other.runtimeType &&
           firstDay == other.firstDay &&
           today == other.today &&
-          requests == other.requests &&
           costs == other.costs;
 }
 
@@ -940,23 +1045,16 @@ class Gloss {
           glossType == other.glossType;
 }
 
-/// What a subtitle file holds, and what it should cost to add, in dollars.
+/// What a subtitle file holds.
 class InspectedFile {
   final String? label;
   final int captions;
-  final double estimate;
   final String hash;
 
-  const InspectedFile({
-    this.label,
-    required this.captions,
-    required this.estimate,
-    required this.hash,
-  });
+  const InspectedFile({this.label, required this.captions, required this.hash});
 
   @override
-  int get hashCode =>
-      label.hashCode ^ captions.hashCode ^ estimate.hashCode ^ hash.hashCode;
+  int get hashCode => label.hashCode ^ captions.hashCode ^ hash.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -965,7 +1063,6 @@ class InspectedFile {
           runtimeType == other.runtimeType &&
           label == other.label &&
           captions == other.captions &&
-          estimate == other.estimate &&
           hash == other.hash;
 }
 
@@ -1190,15 +1287,19 @@ class Pack {
   final PlatformInt64? jimakuEntry;
   final List<PackFile> files;
 
-  /// What its models have cost so far, in dollars.
-  final double cost;
+  /// The posters that are in its folder: the covers of the shows of its files.
+  final List<PackPoster> posters;
+
+  /// The show whose poster it shows, if one was chosen.
+  final PlatformInt64? poster;
 
   const Pack({
     required this.id,
     required this.title,
     this.jimakuEntry,
     required this.files,
-    required this.cost,
+    required this.posters,
+    this.poster,
   });
 
   @override
@@ -1207,7 +1308,8 @@ class Pack {
       title.hashCode ^
       jimakuEntry.hashCode ^
       files.hashCode ^
-      cost.hashCode;
+      posters.hashCode ^
+      poster.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1218,7 +1320,34 @@ class Pack {
           title == other.title &&
           jimakuEntry == other.jimakuEntry &&
           files == other.files &&
-          cost == other.cost;
+          posters == other.posters &&
+          poster == other.poster;
+}
+
+/// What the builds of a content pack cost.
+class PackCost {
+  /// The id of the pack, which may be deleted since.
+  final String pack;
+
+  /// In US dollars.
+  final double cost;
+
+  /// The time of its last request, in unix seconds.
+  final PlatformInt64 last;
+
+  const PackCost({required this.pack, required this.cost, required this.last});
+
+  @override
+  int get hashCode => pack.hashCode ^ cost.hashCode ^ last.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PackCost &&
+          runtimeType == other.runtimeType &&
+          pack == other.pack &&
+          cost == other.cost &&
+          last == other.last;
 }
 
 /// A subtitle file of a pack.
@@ -1230,6 +1359,9 @@ class PackFile {
   final String? label;
   final PlatformInt64? jimakuEntry;
   final String? jimakuFile;
+
+  /// The show on AniList of its Jimaku entry.
+  final PlatformInt64? anilistId;
   final int captions;
 
   /// How many sentences it came to, once it is done.
@@ -1242,6 +1374,7 @@ class PackFile {
     this.label,
     this.jimakuEntry,
     this.jimakuFile,
+    this.anilistId,
     required this.captions,
     this.sentences,
     required this.hash,
@@ -1254,6 +1387,7 @@ class PackFile {
       label.hashCode ^
       jimakuEntry.hashCode ^
       jimakuFile.hashCode ^
+      anilistId.hashCode ^
       captions.hashCode ^
       sentences.hashCode ^
       hash.hashCode;
@@ -1268,9 +1402,29 @@ class PackFile {
           label == other.label &&
           jimakuEntry == other.jimakuEntry &&
           jimakuFile == other.jimakuFile &&
+          anilistId == other.anilistId &&
           captions == other.captions &&
           sentences == other.sentences &&
           hash == other.hash;
+}
+
+/// The cover of a show on AniList, in the folder of a pack.
+class PackPoster {
+  final PlatformInt64 anilistId;
+  final String path;
+
+  const PackPoster({required this.anilistId, required this.path});
+
+  @override
+  int get hashCode => anilistId.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PackPoster &&
+          runtimeType == other.runtimeType &&
+          anilistId == other.anilistId &&
+          path == other.path;
 }
 
 /// The cards left today.
@@ -1656,18 +1810,21 @@ class Stroke {
       other is Stroke && runtimeType == other.runtimeType && path == other.path;
 }
 
-/// A subtitle file, and the Jimaku entry and file that it came from, if it did.
+/// A subtitle file, and the Jimaku entry and file that it came from, if it did, with the entry's
+/// show on AniList.
 class SubtitleFile {
   final String name;
   final String text;
   final PlatformInt64? jimakuEntry;
   final String? jimakuFile;
+  final PlatformInt64? anilistId;
 
   const SubtitleFile({
     required this.name,
     required this.text,
     this.jimakuEntry,
     this.jimakuFile,
+    this.anilistId,
   });
 
   @override
@@ -1675,7 +1832,8 @@ class SubtitleFile {
       name.hashCode ^
       text.hashCode ^
       jimakuEntry.hashCode ^
-      jimakuFile.hashCode;
+      jimakuFile.hashCode ^
+      anilistId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1685,7 +1843,8 @@ class SubtitleFile {
           name == other.name &&
           text == other.text &&
           jimakuEntry == other.jimakuEntry &&
-          jimakuFile == other.jimakuFile;
+          jimakuFile == other.jimakuFile &&
+          anilistId == other.anilistId;
 }
 
 class Tag {

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'api_keys.dart';
 import 'dictionary.dart';
 import 'explain.dart';
-import 'pack_dialogs.dart';
+import 'heatmap.dart' show shortDate;
 import 'rust/api.dart';
 import 'study_screen.dart' show studyNow;
 import 'usage_chart.dart';
@@ -44,14 +45,13 @@ class _SettingsButtonState extends State<SettingsButton> {
   @override
   Widget build(BuildContext context) => IconButton(
     focusNode: _focus,
-    icon: const Icon(Icons.settings_outlined, semanticLabel: 'Settings'),
+    icon: Icon(Icons.settings_outlined, semanticLabel: context.l10n.settings),
     onPressed: () => openSettings(context),
   );
 }
 
 /// The settings of studying: the new cards of a day, the review limit, and the retention that the
-/// schedule aims for; the content packs that give sentences; the keys of OpenRouter and Jimaku; and
-/// Explain: the model, its reasoning, and what the key spent. A change applies at once. It sizes to its content, and scrolls in a smaller space.
+/// schedule aims for; the keys of OpenRouter and Jimaku; and Explain: the model, its reasoning, and what the key spent. A change applies at once. It sizes to its content, and scrolls in a smaller space.
 class SettingsPanel extends StatefulWidget {
   const SettingsPanel({super.key});
 
@@ -62,7 +62,6 @@ class SettingsPanel extends StatefulWidget {
 class _SettingsPanelState extends State<SettingsPanel> {
   late final UserStore _user = UserScope.of(context);
   late Settings _settings = settings(user: _user);
-  late final ContentPacks? _packs = DictionaryScope.packsOf(context);
 
   /// Whether there is an OpenRouter key.
   bool _hasKey = false;
@@ -73,6 +72,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
   /// The requests of Explain of the last days, from its log, once they are read.
   ExplainDays? _days;
+
+  /// What the app has spent in all, and what each content pack's builds cost, once they are read.
+  double? _spent;
+  List<PackCost>? _packCosts;
 
   /// The credit left, once it is fetched, and why it cannot be, if it cannot.
   double? _credit;
@@ -115,7 +118,15 @@ class _SettingsPanelState extends State<SettingsPanel> {
       utcOffset: now.utcOffset,
       days: usageDays,
     );
-    if (mounted) setState(() => _days = days);
+    final spentInAll = await spent(user: _user);
+    final costs = await packCosts(user: _user);
+    if (mounted) {
+      setState(() {
+        _days = days;
+        _spent = spentInAll;
+        _packCosts = costs;
+      });
+    }
   }
 
   Future<void> _fetchCredit() async {
@@ -148,17 +159,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
     if (mounted) setState(() => _settings = settings(user: _user));
   }
 
-  Future<void> _turn(String id, bool on) async {
-    final off = {..._settings.bundlesOff};
-    on ? off.remove(id) : off.add(id);
-    await _set('bundles_off', off.join(' '));
-    await _packs?.apply(off);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final packs = _packs;
+    final l10n = context.l10n;
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -171,21 +175,21 @@ class _SettingsPanelState extends State<SettingsPanel> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text('Settings', style: theme.textTheme.titleLarge),
+          child: Text(l10n.settings, style: theme.textTheme.titleLarge),
         ),
         _NumberSetting(
-          title: 'New cards per day',
+          title: l10n.newPerDay,
           value: _settings.newPerDay,
           onChanged: (value) => _set('new_per_day', '$value'),
         ),
         _NumberSetting(
-          title: 'Review limit',
-          subtitle: 'No new cards while more reviews than this are due.',
+          title: l10n.reviewLimit,
+          subtitle: l10n.reviewLimitNote,
           value: _settings.reviewLimit,
           onChanged: (value) => _set('review_limit', '$value'),
         ),
         _NumberSetting(
-          title: 'Desired retention',
+          title: l10n.desiredRetention,
           suffix: '%',
           value: (_settings.desiredRetention * 100).round(),
           min: 70,
@@ -193,27 +197,22 @@ class _SettingsPanelState extends State<SettingsPanel> {
           onChanged: (value) =>
               _set('desired_retention', (value / 100).toStringAsFixed(2)),
         ),
-        if (packs != null) ...[
-          const Divider(),
-          const _Section('Content packs'),
-          PackList(packs: packs, onTurn: _turn),
-        ],
         const Divider(),
-        const _Section('API keys'),
+        _Section(l10n.apiKeys),
         ApiKeyTile(apiKey: ApiKey.openRouter, onChanged: _onKey),
         const ApiKeyTile(apiKey: ApiKey.jimaku),
         if (_hasKey) ...[
           const Divider(),
-          const _Section('Explain'),
+          _Section(l10n.explain, feature: l10n.explain),
           ListTile(
-            title: const Text('Model'),
+            title: Text(l10n.model),
             subtitle: switch (_modelsError) {
               final error? => Text(
-                'Couldn’t load models: $error',
+                l10n.modelsFailed(errorText(l10n, error)),
                 style: muted,
               ),
               null when _models != null && model == null => Text(
-                'No longer available.',
+                l10n.modelGone,
                 style: muted,
               ),
               _ => null,
@@ -228,9 +227,9 @@ class _SettingsPanelState extends State<SettingsPanel> {
             ),
           ),
           ListTile(
-            title: const Text('Reasoning'),
+            title: Text(l10n.reasoning),
             subtitle: model != null && !model.reasoning
-                ? Text('Not supported by this model.', style: muted)
+                ? Text(l10n.reasoningUnsupported, style: muted)
                 : null,
             trailing: DropdownButtonHideUnderline(
               child: DropdownButton<String>(
@@ -242,47 +241,200 @@ class _SettingsPanelState extends State<SettingsPanel> {
                     ? null
                     : (effort) => _set('explain_reasoning', effort ?? ''),
                 items: [
-                  for (final (value, label) in _efforts)
+                  for (final (value, label) in _efforts(l10n))
                     DropdownMenuItem(value: value, child: Text(label)),
                 ],
               ),
             ),
           ),
-          ListTile(
-            title: const Text('OpenRouter credit'),
-            subtitle: switch (_creditError) {
-              final error? => Text('Couldn’t load it: $error', style: muted),
-              null => null,
-            },
-            trailing: switch (_credit) {
-              final credit? => Text(
-                '\$${credit.toStringAsFixed(2)}',
-                style: theme.textTheme.bodyLarge,
-              ),
-              null => null,
-            },
-          ),
-          if (_days case final days?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 24, 8),
-              child: UsageChart(days: days),
+          const Divider(),
+          _Section(l10n.spendingSummary),
+          // Boxes with one gap between them, that end where the rows of the settings do.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 24, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(
+                      child: _Figure(
+                        label: l10n.spent,
+                        value: _spent == null ? null : formatCost(_spent!),
+                      ),
+                    ),
+                    Expanded(
+                      child: _Figure(
+                        label: l10n.credit,
+                        value: _credit == null
+                            ? null
+                            : '\$${_credit!.toStringAsFixed(2)}',
+                      ),
+                    ),
+                  ],
+                ),
+                if (_creditError case final error?)
+                  Text(l10n.creditFailed(errorText(l10n, error)), style: muted),
+                if (_days case final days?)
+                  _Box(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        Text.rich(
+                          featureText(
+                            l10n.explainChart(l10n.explain),
+                            l10n.explain,
+                          ),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        UsageChart(days: days),
+                      ],
+                    ),
+                  ),
+                if (_packCosts case final costs? when costs.isNotEmpty)
+                  _Box(child: _PackCosts(costs: costs)),
+              ],
             ),
+          ),
         ],
       ],
     );
   }
 }
 
+/// A table of what the builds of each content pack cost, the pack built last first, with the date of
+/// its last build. A pack that was deleted keeps its row.
+class _PackCosts extends StatelessWidget {
+  const _PackCosts({required this.costs});
+
+  final List<PackCost> costs;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final packs = DictionaryScope.packsOf(context);
+    final body = theme.textTheme.bodyMedium;
+    final muted = body?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final head = theme.textTheme.labelMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    // Digits of one width, so that the costs line up.
+    const figures = [FontFeature.tabularFigures()];
+    // The last column, of costs, ends at the edge of the table.
+    Widget cell(String text, TextStyle? style, {bool end = false}) => Padding(
+      padding: EdgeInsetsDirectional.only(top: 8, bottom: 8, end: end ? 0 : 16),
+      child: Text(
+        text,
+        textAlign: end ? TextAlign.end : TextAlign.start,
+        style: end ? style?.copyWith(fontFeatures: figures) : style,
+      ),
+    );
+    return Table(
+      columnWidths: const {
+        0: FlexColumnWidth(),
+        1: IntrinsicColumnWidth(),
+        2: IntrinsicColumnWidth(),
+      },
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      border: TableBorder(
+        horizontalInside: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      children: [
+        TableRow(
+          children: [
+            cell(l10n.packColumn, head),
+            cell(l10n.lastBuiltColumn, head),
+            cell(l10n.costColumn, head, end: true),
+          ],
+        ),
+        for (final cost in costs)
+          TableRow(
+            children: [
+              cell(packs?.item(cost.pack)?.title ?? l10n.deletedPack, body),
+              cell(
+                shortDate(
+                  l10n,
+                  DateTime.fromMillisecondsSinceEpoch(cost.last.toInt() * 1000),
+                ),
+                muted,
+              ),
+              cell(formatCost(cost.cost), body, end: true),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// A figure of the spending summary in a box: what it is, and its value once it is known.
+class _Figure extends StatelessWidget {
+  const _Figure({required this.label, required this.value});
+
+  final String label;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _Box(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
+            value ?? '',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A box of the spending summary: an outline, square as the cards of the app are, around `child`.
+class _Box extends StatelessWidget {
+  const _Box({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
+    child: child,
+  );
+}
+
 /// The title of a section of the settings.
 class _Section extends StatelessWidget {
-  const _Section(this.title);
+  const _Section(this.title, {this.feature});
 
   final String title;
+
+  /// The name of a feature in the title, which is in italics.
+  final String? feature;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-    child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+    child: Text.rich(
+      featureText(title, feature ?? ''),
+      style: Theme.of(context).textTheme.titleSmall,
+    ),
   );
 }
 
@@ -418,20 +570,22 @@ class _NumberSettingState extends State<_NumberSetting> {
 
 /// The reasoning efforts of the settings, as their values and their names: the empty value is
 /// the model's own effort.
-const _efforts = [
-  ('', 'Model default'),
-  ('none', 'None'),
-  ('minimal', 'Minimal'),
-  ('low', 'Low'),
-  ('medium', 'Medium'),
-  ('high', 'High'),
-  ('xhigh', 'Extra high'),
+List<(String, String)> _efforts(AppLocalizations l10n) => [
+  ('', l10n.effortDefault),
+  ('none', l10n.effortNone),
+  ('minimal', l10n.effortMinimal),
+  ('low', l10n.effortLow),
+  ('medium', l10n.effortMedium),
+  ('high', l10n.effortHigh),
+  ('xhigh', l10n.effortExtraHigh),
 ];
 
 /// The prices of `model`, per million tokens of input and of output.
-String _prices(OpenRouterModel model) =>
-    'Input ${formatCost(model.promptPrice * 1e6)}/M · '
-    'Output ${formatCost(model.completionPrice * 1e6)}/M';
+String _prices(AppLocalizations l10n, OpenRouterModel model) =>
+    l10n.modelPrices(
+      formatCost(model.promptPrice * 1e6),
+      formatCost(model.completionPrice * 1e6),
+    );
 
 /// Chooses a model of OpenRouter, among `models`, with a search of their names and ids. Gives
 /// the id of the model, or nothing on Cancel.
@@ -459,7 +613,7 @@ class _ModelDialogState extends State<_ModelDialog> {
           model,
     ];
     return AlertDialog(
-      title: const Text('Model'),
+      title: Text(context.l10n.model),
       content: SizedBox(
         width: 560,
         height: 520,
@@ -468,9 +622,9 @@ class _ModelDialogState extends State<_ModelDialog> {
             TextField(
               autofocus: true,
               onChanged: (text) => setState(() => _query = text),
-              decoration: const InputDecoration(
-                hintText: 'Search',
-                prefixIcon: Icon(Icons.search),
+              decoration: InputDecoration(
+                hintText: context.l10n.searchHint,
+                prefixIcon: const Icon(Icons.search),
                 isDense: true,
               ),
             ),
@@ -484,7 +638,7 @@ class _ModelDialogState extends State<_ModelDialog> {
                     selected: model.id == widget.current,
                     title: Text(model.name),
                     subtitle: Text(
-                      '${model.id}\n${_prices(model)}',
+                      '${model.id}\n${_prices(context.l10n, model)}',
                       style: theme.textTheme.bodySmall,
                     ),
                     isThreeLine: true,
@@ -499,7 +653,7 @@ class _ModelDialogState extends State<_ModelDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.cancel),
         ),
       ],
     );

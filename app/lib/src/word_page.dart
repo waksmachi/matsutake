@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'l10n.dart';
+
 import 'package:flutter/material.dart';
 
 import 'character_link.dart';
@@ -39,7 +41,7 @@ class _WordPageState extends State<WordPage> {
     return PageScaffold(
       child: PageLoader<Word>(
         future: _word,
-        missing: 'This word is not in the dictionary.',
+        missing: context.l10n.wordMissing,
         // The written forms with their readings, a line, then the senses, then the example
         // sentences. The page has no headword: the forms show it.
         builder: (context, word) => SingleChildScrollView(
@@ -81,7 +83,7 @@ class PageBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     icon: Semantics(
-      label: 'Back',
+      label: context.l10n.back,
       excludeSemantics: true,
       child: const BackButtonIcon(),
     ),
@@ -102,7 +104,7 @@ class PageScaffold extends StatelessWidget {
         leading: const PageBackButton(),
         actions: [
           IconButton(
-            icon: const Icon(Icons.search, semanticLabel: 'Search'),
+            icon: Icon(Icons.search, semanticLabel: context.l10n.searchButton),
             onPressed: () => openSearchScreen(context),
           ),
           const SettingsButton(),
@@ -192,7 +194,7 @@ class PageLoader<T extends Object> extends StatelessWidget {
       future: future,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Center(child: Text('${snapshot.error}'));
+          return Center(child: Text(errorText(context.l10n, snapshot.error!)));
         }
         // A query takes a few milliseconds, so the page shows no progress indicator.
         if (snapshot.connectionState != ConnectionState.done) {
@@ -235,7 +237,7 @@ class CondensedEntry extends StatelessWidget {
               style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               iconAlignment: IconAlignment.end,
               icon: const Icon(Icons.arrow_forward, size: 18),
-              label: const Text('Word page'),
+              label: Text(context.l10n.wordPage),
             ),
           ),
         ),
@@ -497,21 +499,24 @@ class FrequencyRank extends StatelessWidget {
       ]..sort(byRank),
     ];
     final message = [
-      'Frequency rank (Jiten Dramas)',
+      context.l10n.wordRankTooltip,
       for (final (text, rank) in ranked) '$text  ${grouped(rank)}',
     ].join('\n');
-    return RankLabel(label: wordRankLabel(word.rank), tooltip: message);
+    return RankLabel(
+      label: wordRankLabel(context.l10n, word.rank),
+      tooltip: message,
+    );
   }
 }
 
 /// The label of the frequency rank of a word: the rank up to [commonRank], then "uncommon" up to
 /// [rareRank] and "rare" past it, where the ranks are noise, and "unranked" for a word that Jiten
 /// does not rank.
-String wordRankLabel(int? rank) => switch (rank) {
-  null => 'unranked',
+String wordRankLabel(AppLocalizations l10n, int? rank) => switch (rank) {
+  null => l10n.unranked,
   final rank when rank <= commonRank() => grouped(rank),
-  final rank when rank <= rareRank() => 'uncommon',
-  _ => 'rare',
+  final rank when rank <= rareRank() => l10n.rankUncommon,
+  _ => l10n.rankRare,
 };
 
 /// A frequency rank, small and faint, after a chart icon, with a tooltip that names its list.
@@ -756,7 +761,10 @@ class _SenseRow extends StatelessWidget {
                     ),
                     if (sense.note case final text?) Text(text, style: note),
                     if (restrictions.isNotEmpty)
-                      Text('only ${restrictions.join(', ')}', style: note),
+                      Text(
+                        context.l10n.onlyForms(restrictions.join(', ')),
+                        style: note,
+                      ),
                   ],
                 ),
               ),
@@ -906,7 +914,7 @@ class _SentenceListState extends State<SentenceList> {
       return Padding(
         padding: const EdgeInsets.only(top: 16),
         child: Text(
-          'Couldn’t load examples: $error',
+          context.l10n.examplesFailed(errorText(context.l10n, error)),
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       );
@@ -918,9 +926,12 @@ class _SentenceListState extends State<SentenceList> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 16),
-        Text('Examples', style: Theme.of(context).textTheme.titleSmall),
         Text(
-          '${grouped(_count)} ${_count == 1 ? 'sentence' : 'sentences'}',
+          context.l10n.examples,
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        Text(
+          context.l10n.sentenceCount(_count),
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context).colorScheme.outline,
@@ -938,7 +949,7 @@ class _SentenceListState extends State<SentenceList> {
             child: TextButton(
               // A second press while a page loads does nothing.
               onPressed: _loading ? null : _loadPage,
-              child: const Text('More'),
+              child: Text(context.l10n.more),
             ),
           ),
       ],
@@ -974,7 +985,8 @@ InlineSpan wordTooltip(
       if (withRank)
         TextSpan(
           text:
-              '\nFrequency rank (Jiten Dramas)  ${wordRankLabel(summary.rank)}',
+              '\n${context.l10n.wordRankTooltip}  '
+              '${wordRankLabel(context.l10n, summary.rank)}',
           // Muted: the rank is a note after the gloss.
           style: TextStyle(
             fontSize: 12,

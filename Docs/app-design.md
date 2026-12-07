@@ -73,7 +73,12 @@ of the user starts.
   character, and `u32` stays an integer. `Stroke.path` becomes a `Float64List`. `From`
   conversions do the mapping.
 - `flutter_rust_bridge` runs each call on a Rust thread pool, and Dart awaits a `Future`.
-- An `Error` becomes a Dart exception.
+- Each call that can fail gives a `CoreError`, which Dart throws: its `kind`, such as `NoJapanese`
+  or `Unreachable`, and the values that its message names (`subject`, `service`, `status`, and
+  `detail`). It has no English: the app names each kind in its own copy (section 5.5). `error.rs`
+  makes it from the errors of `jpdag` and `bundler`, which have a variant for each error that a
+  user can meet; the messages of those variants are for the command line of the bundler. An error
+  that the user cannot act on, such as one of SQLite, is `Internal`, with its English in `detail`.
 
 The generated files are committed: the Rust side (`crates/jpdag-ffi/src/frb_generated.rs`) and the
 Dart side (`app/lib/src/rust/`). `flutter_rust_bridge_codegen generate` rewrites them after a change
@@ -93,22 +98,29 @@ app/
   assets/bundles/             the sentence bundles that ship, such as tatoeba.db, which git ignores
   assets/fonts/               the 2 fonts and their licences (section 5.4)
   tool/subset_fallback.sh     makes the fallback font from Plangothic P1
+  tool/l10n_csv.dart          exports the UI copy as lib/l10n/strings.csv (section 5.5)
+  l10n.yaml                   the settings of `flutter gen-l10n`
+  lib/l10n/app_en.arb         the UI copy: each message, with a description for translators
+  lib/l10n/app_localizations*.dart  the class AppLocalizations, which gen-l10n makes from the ARB
+                              files
+  lib/l10n/strings.csv        the UI copy as a table, for reading and auditing
+  lib/src/l10n.dart           `context.l10n`, and the errors whose message is UI copy
   lib/main.dart               opens the dictionary and the user's store, and shows the search
                               screen
   lib/src/dictionary.dart     the first-launch copy of content.db and the bundles, their
                               attachment, and user.db
-  lib/src/study_screen.dart   the decks, and the study session
+  lib/src/study_screen.dart   the decks and the library, and the study session
+  lib/src/library.dart        the library of content packs, beside the decks
   lib/src/heatmap.dart        the calendar heatmap of the reviews
   lib/src/deck_page.dart      the page of a deck, and the progress bar of a deck
-  lib/src/settings_screen.dart  the settings of studying, the content packs, the API keys, and
-                              Explain
+  lib/src/settings_screen.dart  the settings of studying, the API keys, and Explain
   lib/src/packs.dart          the content packs: the bundles, the packs that the app makes, and
                               their builds
   lib/src/pack_dialogs.dart   the list of content packs, a pack's dialog, and the one that makes a
                               pack or adds files to it
   lib/src/api_keys.dart       the keys of OpenRouter and Jimaku in the secret store of the system
   lib/src/explain.dart        Explain: the models, the prompt, the request, and its log
-  lib/src/usage_chart.dart    the chart of the requests of Explain of the last 30 days
+  lib/src/usage_chart.dart    the chart of what Explain cost each day of the last 30 days
   lib/src/search_screen.dart  the search screen, and the search session that its instances share
   lib/src/word_page.dart      the word page, and the header and tabs of each page
   lib/src/kanji_page.dart
@@ -122,7 +134,8 @@ app/
 ```
 
 Dart packages: `flutter_rust_bridge`, `path_provider` (the directory for the copy of `content.db`),
-and the local `rust_builder` plugin. The app uses Flutter's own `Navigator` and `StatefulWidget`, not
+`flutter_localizations` and `intl` (the UI copy, and the dates and numbers of its locale), and the
+local `rust_builder` plugin. The app uses Flutter's own `Navigator` and `StatefulWidget`, not
 a state or routing package.
 
 ### 5.2 Screens and pages
@@ -196,7 +209,7 @@ page scrolls. The wheel scrolls the page wherever the pointer is. The content of
 each sub-tab, is a sliver of the page (`CustomScrollView`), so a list of thousands of chips builds
 only the chips in view. A tap on a tab changes the content; a swipe does not, because a swipe
 across the page would compete with the scroll. A tab with nothing in it is hidden: a kanji that is
-not a word has no Dict tab, and a kanji in no other word has no Words tab. A page with no tab is
+not a word has no Dictionary tab, and a kanji in no other word has no Words tab. A page with no tab is
 the header alone, which scrolls.
 
 **Word page**
@@ -209,7 +222,7 @@ the word (`Word.rank`), small and in a muted colour (`outline`), after a chart i
 It takes the space that the reading leaves, so it adds no line. Past `COMMON_RANK` (20,000) the
 ranks are noise, so a rank shows as "uncommon" up to `RARE_RANK` (50,000), and as "rare" past it.
 A word that Jiten does not rank shows "unranked". Its tooltip is headed
-"Frequency rank (Jiten Dramas)", then gives the rank of each written form that has one, then of
+"Frequency rank (Jiten dramas)", then gives the rank of each written form that has one, then of
 each reading, each group in order of frequency: 奇麗 7,364, 綺麗 9,122, きれい 675, キレイ 3,490.
 
 - The readings, in order, each on its own line. The written forms that a reading reads are on the
@@ -286,7 +299,7 @@ each reading, each group in order of frequency: 奇麗 7,364, 綺麗 9,122, き�
   - The cells come from KanjiVG, and the large character of the header from the font, so their
     shapes can differ a little. For 93 characters, the number of strokes of KanjiVG is not the
     stroke count of KANJIDIC2 (`Docs/ingest-design.md`, section 6.7).
-- **Dict**: when the kanji is also a word, the entry of each word, 1 after the other, with a line
+- **Dictionary**: when the kanji is also a word, the entry of each word, 1 after the other, with a line
   between them, the most frequent word first (方 as ほう, then かた). The words with the kanji as
   a later written form follow: 路 has じ and ち, then みち (道・途・路・径). There is nothing to expand or
   collapse. An entry is short. A "Word page →" link at the right of its first reading opens the word page, which has the whole of the word: the
@@ -295,7 +308,7 @@ each reading, each group in order of frequency: 奇麗 7,364, 綺麗 9,122, き�
     senses. Each kanji of a form is a character link. The kanji of the page, or a mutant of it,
     does not open the page again: under the pointer it turns a muted colour (`outline`), and the
     pointer stays an arrow.
-- **Chars**: the kanji that contain the kanji, as chips, from `Kanji.used_in` and `Kanji.forms`.
+- **Characters**: the kanji that contain the kanji, as chips, from `Kanji.used_in` and `Kanji.forms`.
   A chip is the character alone, square, larger than the text of a word chip. A tap opens its
   kanji page; a mutant opens the page of its base, with the tooltip "form of 人", as a character
   link does. The sub-tabs, as in Words, are the kanji itself and then each of its forms, each with
@@ -305,7 +318,7 @@ each reading, each group in order of frequency: 奇麗 7,364, 綺麗 9,122, き�
 - **Words**: the other words that contain the kanji, as chips. A chip shows the written form that
   contains the kanji. Its tooltip has the headword with its furigana (or with the reading after it,
   for a headword with no furigana), then the gloss, then in a muted colour the frequency rank of
-  the word, as the word page labels it: "Frequency rank (Jiten Dramas)  18,601" for 鳥居. A tap
+  the word, as the word page labels it: "Frequency rank (Jiten dramas)  18,601" for 鳥居. A tap
   opens the page of the word. The
   sub-tabs "私…", "…私", and "…私…" hold the 3 lists of `KanjiWords`, each with its count. The page
   asks for all words of the kanji, and the tab builds only the chips in view. The chips keep the
@@ -337,55 +350,19 @@ example 語 → 吾 → 口.
 The gear at the right of the bar of every screen opens the settings in a dialog at the centre, over
 the screen grayed out; a tap outside or Escape closes it. The gear never takes the focus, so a study session
 keeps its keys. The settings are small fields for the new cards of a day, the review limit, and the desired retention in percent. Below them, the
-content packs, the API keys, and Explain.
-
-**Content packs** are a list: each row has a pack's poster, its title, its number of files and
-sentences, and a switch that turns its sentences on or off (the setting `bundles_off` keeps the ids of those that
-are off). A pack that is building shows its stage and a progress bar instead, and one whose build
-failed shows why. There is no limit to the number of packs. The last row, New content pack, makes a pack:
-
-- **From Jimaku**: a search, an entry, and a choice of its files, with a filter, as an entry often
-  has several versions of each episode. A click with Shift chooses a range. Up
-  to 6 files download at a time. A bar has a segment for each file, which shows whether it has not
-  started, downloads, or is done, with the files and bytes so far below, and Cancel goes back to
-  the choice.
-- **From subtitle files**: a file picker for .srt, .ass, .ssa, or .zip.
-- **Open a content pack**: a sentence bundle (.db), which the app checks and copies to the folder
-  of bundles.
-
-Subtitle files from either place go to the same confirmation: the name of the pack, how many files,
-and what they should cost (`COST_PER_CAPTION`). It has no list, as the choice is made by then. A
-file with no Japanese captions and one that the pack already has are left out, and of the files of
-an episode, all but the one with the most captions. It says how many. A key that is missing is asked for when it is needed.
-
-A pack that the app makes opens to its subtitle files, with where on Jimaku each came from and how
-many sentences it came to. Files can be added and removed, and the pack renamed or deleted. Each
-file is a unit (`bundler::pack`): adding one costs only its own sentences, removing one costs
-nothing, and what it came to is kept, so it can come back for nothing. The ids of the other
-sentences do not change. The bundle is built again after each change and takes the place of the
-last one. A pack that came as a .db file shows its version, licence, and source, and can be
-deleted, unless it comes with the app.
-
-A pack's poster is the cover of its show on AniList, whose id is in the show's entry on Jimaku. The
-pack keeps the id when it is made from Jimaku (`anilist` in `pack.json`); for a pack made before
-that, or one whose files came from Jimaku later, the app asks Jimaku for the id once, with the
-user's key. The cover downloads the first time the list shows the pack and stays in its folder
-(`poster`). AniList needs no key. A pack with no show on AniList, made from files or opened as a .db
-file, has an empty frame instead, and one whose download failed tries again at the next launch.
-
-A build goes on while the dialogs are closed, and Stop stops it. One that the app quit in goes on at
-the next launch (the file `building` of its folder). A pack has 1 build at a time, also across a hot
-restart or two copies of the app (the file `lock`). A request that fails (no network,
-no credit, a key that is refused) stops it too, with the reason. Every answer is kept, so Build
-goes on from where it stopped. The first build downloads SudachiDict full (from its release on
-GitHub, whose hash the app checks), 131 MB, 315 MB unpacked, into `build-data`
-of the application support directory. The packs are in `packs` there, 1 folder each: the file list
-is not in the bundle, so a bundle that is given to someone else is as any other.
+API keys and Explain.
 
 **API keys**: OpenRouter, for Explain and for building packs, and Jimaku. Add asks for a key in a
 hidden field, and Remove forgets it. A key is kept in the secret store of the system (the Keychain
 on macOS and iOS, the Keystore on Android, DPAPI on Windows, libsecret on Linux), never in a file
-of the app.
+of the app. On macOS, an item's label names the key, as "Matsutake Jimaku API key", which is
+what the system's dialog that asks for the keychain's password shows. The plugin searches by label
+too, so a key is read and deleted without one, and saving a key deletes the item and adds it anew
+with its label. Only the app that made an item of the login keychain can delete it, and the app is
+the same only while its signature is: so every build is signed with one Apple Development
+certificate (`DEVELOPMENT_TEAM` in macos/Runner/Configs/AppInfo.xcconfig). An error of the store says which key and what it was doing, with what the system
+said and its code: "Couldn’t save your Jimaku key: The specified item already exists in the
+keychain. (-25299)".
 
 **Explain**, with an OpenRouter key:
 
@@ -393,12 +370,21 @@ of the app.
   with a search and their prices a million tokens of input and of output.
 - **Reasoning** (`explain_reasoning`): the model's default, or an effort from None to Extra high,
   for a model that takes one.
-- **OpenRouter credit**: the balance of the account (`/credits`), or what is left of the key's own
-  limit (`/key`), if that is less. Under it, a bar chart of the last 30 days of Explain, from its log: a bar a day of its requests or of what they cost (a toggle
-  chooses), with the totals above and each day's figures in a bar's tooltip. Every response of
-  OpenRouter goes in the log (`explain_request` in `user.db`: the time, the model, the cost, and
-  the tokens), an empty answer too, as OpenRouter charges for it. Days start at the rollover hour,
-  as the review heatmap's do.
+- **Spending summary**, a section of its own:
+  - Each part is in a box of its own, square, with a gap of 12 between boxes.
+  - 2 boxes side by side, Spent and Credit, each with its label above its figure: what the app has
+    spent in all, Explain and the builds of content packs; and the balance of the account
+    (`/credits`), or what is left of the key's own limit (`/key`), if that is less.
+  - Explain cost per day: a bar chart of what Explain cost each of the last 30 days, from its log, with no total, and
+    each day's date and cost in a bar's tooltip. It shows no number of requests. Every response of
+    OpenRouter goes in the log (`explain_request` in `user.db`: the time, the model, the cost,
+    and the tokens), an empty answer too, as OpenRouter charges for it. Days start at the rollover
+    hour, as the review heatmap's do.
+  - A table of what the builds of each content pack cost, with the columns Content pack, Last built,
+    and Cost: the pack built last first, a line between rows, and the costs at the end, in digits of
+    one width. A build logs each response of a model (`pack_request` in `user.db`: the time,
+    the pack, and the cost), so a pack that is deleted keeps its row, as Deleted pack. A build's
+    spending is a few dollars at once and Explain's a few cents a day, so the 2 are not on 1 chart.
 
 A change applies at once; a number out of range goes back to the setting.
 
@@ -415,7 +401,9 @@ right, and the name of the month stands on it, so the line underlines the name. 
 review is a faint square, and the others take 4 shades of green, which set off the vermilion of
 the app, by their share of the busiest day. A square's tooltip gives its count and its date. The
 squares are 11 px with a 5 px gap, and shrink to fit a narrower window, such as a phone's. A
-divider separates all this from the decks.
+divider separates all this from the decks and the library, in 2 columns side by side, each under
+its title, Decks and Library, with a line between them. The bar has no title until a session
+starts.
 
 Each deck is a card that a tap puts in focus or takes out of it: a rectangle with a muted border.
 A deck in focus has a tint of the accent colour and a slightly darker border; a deck out of focus
@@ -426,6 +414,61 @@ order, or the order of frequency. Under its name and size, a deck has a thin bar
 learning, young, mature, and known, in the shades of the heatmap) and a line of their counts, the
 cards due today, and the mean chance of recall. A chevron opens the page of the deck, and "New deck"
 below the decks makes an empty one and opens it.
+
+**The library** is the list of content packs: each row has a pack's poster, its title, its number of
+sentences, and a chevron that opens it. The row of a pack that is off is greyed out, but still
+opens, and the packs that are off come last. A pack that is building shows its stage and a progress bar
+instead, and one whose build failed shows why. There is no limit to the number of packs. They scroll,
+and below them, pinned to the bottom of the panel, New content pack makes a pack:
+
+- **From Jimaku**: a search, an entry, and a choice of its files, with a filter, as an entry often
+  has several versions of each episode. A click with Shift chooses a range. Up
+  to 6 files download at a time. A bar has a segment for each file, which shows whether it has not
+  started, downloads, or is done, with the files and bytes so far below, and Cancel goes back to
+  the choice.
+- **From subtitle files**: a file picker for .srt, .ass, .ssa, or .zip.
+- **Open a content pack**: a sentence bundle (.db), which the app checks and copies to the folder
+  of bundles.
+
+Subtitle files from either place go to the same confirmation: the name of the pack, and how many
+files. It shows no price. It has no list, as the choice is made by then. A
+file with no Japanese captions and one that the pack already has are left out, and of the files of
+an episode, all but the one with the most captions. It says how many. A key that is missing is asked for when it is needed.
+
+A pack with a bundle has a checkbox, Enabled, at the left of the buttons at the bottom of its
+dialog, that turns its sentences on or off (the setting `bundles_off` keeps the ids of those that
+are off). A pack that the app makes lists its subtitle files, with where on Jimaku each came from
+and how many sentences it came to. Edit, beside Delete, turns on edit mode, in which the pack can be
+renamed and files added and marked for removal: a marked file is struck through, and its button
+undoes the mark. Nothing is removed until Save, which asks to confirm; Cancel takes the marks off.
+Add files asks where they come from, as New content pack does, without Open a content pack. The
+pack can be deleted in either mode; a pack shows no price, and neither does the
+confirmation of its deletion. Each
+file is a unit (`bundler::pack`): adding one costs only its own sentences, removing one costs
+nothing, and what it came to is kept, so it can come back for nothing. The ids of the other
+sentences do not change. The bundle is built again after each change and takes the place of the
+last one. A pack that came as a .db file shows its version, licence, and source, and can be
+deleted, unless it comes with the app.
+
+A pack's posters are the covers on AniList of the shows of its files: each subtitle file from
+Jimaku keeps the show of its entry (`anilist` of its source in `pack.json`), so a pack of 2 seasons
+can have 2. They download when files are added, as the pack is made or later, into its folder
+(`posters/N`, N the show); AniList needs no key. One whose download failed is left out. The row of
+the pack shows the poster that the user chose (`poster` in `pack.json`), or the first; with more
+than one, the pack's dialog shows them all above the files, and a tap chooses. A pack that comes
+with the app has its poster in the assets (`app/assets/posters`, by the id of its bundle):
+Tatoeba's is its logo (`webroot/img/tatoeba.svg` of Tatoeba's code, AGPL-3.0), centred in a
+transparent 460×690 frame, so the theme shows around it. Any other pack, made from files or opened
+as a .db file, has an empty frame instead.
+
+A build goes on while the dialogs are closed, and Stop stops it. One that the app quit in goes on at
+the next launch (the file `building` of its folder). A pack has 1 build at a time, also across a hot
+restart or two copies of the app (the file `lock`). A request that fails (no network,
+no credit, a key that is refused) stops it too, with the reason. Every answer is kept, so Build
+goes on from where it stopped. The first build downloads SudachiDict full (from its release on
+GitHub, whose hash the app checks), 131 MB, 315 MB unpacked, into `build-data`
+of the application support directory. The packs are in `packs` there, 1 folder each: the file list
+is not in the bundle, so a bundle that is given to someone else is as any other.
 
 The page of a built-in deck shows its cards as a grid of small squares, in the order of the deck,
 in the shades of the heatmap by their chance of recall. The page of a deck the user made lists its
@@ -519,6 +562,36 @@ characters that the main font does not have. 15 characters of the glosses and fo
 of the app: Latin letters with marks, such as č and ṣ, and the symbols ϕ, ≒, and ⌀. The system
 draws them with a font of its own.
 
+### 5.5 UI copy
+
+Each word of the UI is in `lib/l10n/app_en.arb`, the source of the copy, and none is in the code.
+Each message has a key, its English text, and a description of where it shows, for a translator. A
+count is an ICU plural, such as `{count, plural, =1{1 file} other{{count} files}}`, and a value in
+the text is a placeholder, so a locale can put it where its grammar wants it. `flutter gen-l10n`
+makes the class `AppLocalizations` from the ARB files, with a getter or a method for each message;
+`flutter pub get` and each build run it. A widget gets the copy of its locale with `context.l10n`.
+For another locale, a translator adds `app_<locale>.arb` with the same keys.
+
+Code with no context, such as `packs.dart` and `explain.dart`, throws an `AppError`, whose message
+is a function of the copy; the screen that shows it gives it the copy of its locale with
+`errorText`. It gives the copy of a `CoreError` of the Rust crates too (section 4). The text that a
+service or the system said, such as the reason of a refusal, is shown as it is, in a placeholder.
+The stage of a pack's build is an enum (`BuildStage`), and the app names each stage in its copy. Dates
+are formatted by `intl` in the locale of the copy, such as Wed, Nov 18.
+
+Where text names a feature of the app, such as the heading Explain or "Explain cost per day", the
+name is in italics (`featureText`). The name is its own message, which a message that names it
+takes as a placeholder, so each locale names the feature the same way.
+
+Some text is not copy, and stays in the code: the names of services (OpenRouter, Jimaku), the label
+of the keys in the keychain, which names them in Keychain Access, the prompt of Explain, and the glosses of
+the dictionary.
+
+`tool/l10n_csv.dart` exports the copy as `lib/l10n/strings.csv`: a row for each message, with its
+key, its description, its placeholders, and its text in each locale. A developer runs it after a
+change of an ARB file (`dart run tool/l10n_csv.dart` in `app/`), and the test of section 7 fails
+until then.
+
 ## 6. Build and run
 
 ```
@@ -565,8 +638,12 @@ The test compares code points, and does not draw text.
 **The study screen works with the real store.** `app/test/study_screen_test.dart` loads the Rust
 library from `target/debug` (built with `cargo build -p jpdag_ffi`), opens `app/assets/content.db`,
 the Tatoeba bundle if it is there, and a new `user.db`. It shows the decks, studies, shows the back
-with Space, answers Good with 3, and undoes with U, and checks the counts after each. Without the
-library or `content.db`, the test is skipped.
+with Space, answers Good with 3, and undoes with U, and checks the counts after each. With the
+Tatoeba bundle, it shows its poster in the library, beside the decks, and opens the pack to turn it
+off and on with its checkbox. Without the library or `content.db`, the test is skipped.
+
+**The CSV has the copy.** `app/test/l10n_csv_test.dart` checks that `lib/l10n/strings.csv` is what
+`tool/l10n_csv.dart` makes from the ARB files.
 
 ### CI
 

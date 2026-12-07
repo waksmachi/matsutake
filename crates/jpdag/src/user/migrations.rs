@@ -142,8 +142,18 @@ ALTER TABLE mark_new RENAME TO mark;
 DELETE FROM setting WHERE key = 'skip_basics';
 ";
 
+/// The log of the requests of the builds of content packs, for what each pack cost.
+const V5: &str = "
+CREATE TABLE pack_request (
+  id                INTEGER PRIMARY KEY,
+  requested_at      INTEGER NOT NULL,                 -- unix time, in seconds
+  pack              TEXT NOT NULL,                    -- the id of the pack
+  cost              REAL NOT NULL                     -- US dollars
+) STRICT;
+";
+
 pub(super) fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(V1), M::up(V2), M::up(V3), M::up(V4)])
+    Migrations::new(vec![M::up(V1), M::up(V2), M::up(V3), M::up(V4), M::up(V5)])
 }
 
 #[cfg(test)]

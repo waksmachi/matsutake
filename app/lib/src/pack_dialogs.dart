@@ -5,55 +5,63 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'l10n.dart';
 import 'api_keys.dart';
-import 'explain.dart' show formatCost;
+import 'dictionary.dart';
 import 'packs.dart';
 import 'rust/api.dart';
 
-/// The list of content packs in the settings. A pack opens to its details, and the last row makes
-/// or opens a new one.
+/// The opacity of the row of a pack that is off: that of Material's disabled content.
+const _offOpacity = 0.38;
+
+/// The rows of the content packs in the library. A pack opens to its details.
 class PackList extends StatelessWidget {
-  const PackList({super.key, required this.packs, required this.onTurn});
+  const PackList({super.key, required this.packs});
 
   final ContentPacks packs;
-
-  /// Turns a pack on or off.
-  final void Function(String id, bool on) onTurn;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: packs,
     builder: (context, _) => Column(
       children: [
-        for (final item in packs.items)
-          ListTile(
+        // The packs that are off come last, in their order.
+        for (final item in [
+          ...packs.items.where((item) => packs.isOn(item.id)),
+          ...packs.items.where((item) => !packs.isOn(item.id)),
+        ])
+          // A pack that is off is greyed out, as a disabled row is, but still opens.
+          Opacity(
             key: ValueKey(item.id),
-            leading: _Poster(packs: packs, id: item.id),
-            title: Text(item.title),
-            subtitle: _PackStatus(packs: packs, item: item),
-            trailing: item.bundle == null
-                ? const _Trailing(Icon(Icons.chevron_right))
-                : _Trailing(
-                    Switch(
-                      value: packs.isOn(item.id),
-                      onChanged: (on) => onTurn(item.id, on),
-                    ),
-                  ),
-            onTap: () =>
-                _show(context, (_) => PackDialog(packs: packs, id: item.id)),
-          ),
-        if (packs.folders != null)
-          ListTile(
-            leading: const SizedBox(width: _Poster.width),
-            title: const Text('New content pack'),
-            textColor: Theme.of(context).colorScheme.primary,
-            iconColor: Theme.of(context).colorScheme.primary,
-            trailing: const _Trailing(Icon(Icons.add)),
-            onTap: () =>
-                _show(context, (_) => AddSubtitlesDialog(packs: packs)),
+            opacity: packs.isOn(item.id) ? 1 : _offOpacity,
+            child: ListTile(
+              leading: _Poster(packs: packs, id: item.id),
+              title: Text(item.title),
+              subtitle: _PackStatus(packs: packs, item: item),
+              trailing: const _Trailing(Icon(Icons.chevron_right)),
+              onTap: () =>
+                  _show(context, (_) => PackDialog(packs: packs, id: item.id)),
+            ),
           ),
       ],
     ),
+  );
+}
+
+/// The row that makes or opens a new content pack.
+class NewPackTile extends StatelessWidget {
+  const NewPackTile({super.key, required this.packs});
+
+  final ContentPacks packs;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const SizedBox(width: _Poster.width),
+    title: Text(context.l10n.newContentPack),
+    textColor: Theme.of(context).colorScheme.primary,
+    iconColor: Theme.of(context).colorScheme.primary,
+    trailing: const _Trailing(Icon(Icons.add)),
+    onTap: () => _show(context, (_) => AddSubtitlesDialog(packs: packs)),
   );
 }
 
@@ -77,14 +85,16 @@ class _Poster extends StatelessWidget {
       borderRadius: BorderRadius.circular(4),
       child: ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: FutureBuilder(
-          future: packs.poster(id),
-          builder: (context, snapshot) => switch (snapshot.data) {
-            final path? => Image.file(
-              File(path),
+        child: ListenableBuilder(
+          listenable: packs,
+          builder: (context, _) => switch (packs.poster(id)) {
+            final image? => Image(
+              image: ResizeImage.resizeIfNeeded(
+                (width * MediaQuery.devicePixelRatioOf(context)).round(),
+                null,
+                image,
+              ),
               fit: BoxFit.cover,
-              cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
-                  .round(),
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
             null => const SizedBox.shrink(),
@@ -93,6 +103,71 @@ class _Poster extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The posters of a pack's shows, of which a tap chooses the one that its row shows.
+class _PosterChoice extends StatelessWidget {
+  const _PosterChoice({required this.pack, required this.onChoose});
+
+  final Pack pack;
+  final void Function(int show) onChoose;
+
+  static const double width = 60;
+  static const double height = 90;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final shown =
+        pack.posters.where((p) => p.anilistId == pack.poster).firstOrNull ??
+        pack.posters.first;
+    return SizedBox(
+      height: height + 24,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        children: [
+          for (final poster in pack.posters)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Semantics(
+                button: true,
+                selected: poster == shown,
+                label: context.l10n.poster,
+                child: InkWell(
+                  onTap: () => onChoose(poster.anilistId.toInt()),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    width: width,
+                    height: height,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        width: 2,
+                        color: poster == shown
+                            ? colors.primary
+                            : Colors.transparent,
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Image.file(
+                        File(poster.path),
+                        fit: BoxFit.cover,
+                        cacheWidth:
+                            (width * MediaQuery.devicePixelRatioOf(context))
+                                .round(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The end of a row of the list, as wide as a switch, so that the icons are in line with the switches.
@@ -125,14 +200,6 @@ TextStyle? _muted(BuildContext context) {
   return theme.textTheme.bodyMedium?.copyWith(
     color: theme.colorScheme.onSurfaceVariant,
   );
-}
-
-String _count(int n, String thing) {
-  final digits = '$n'.replaceAllMapped(
-    RegExp(r'(?<=\d)(?=(\d{3})+$)'),
-    (_) => ',',
-  );
-  return '$digits ${n == 1 ? thing : '${thing}s'}';
 }
 
 /// The name of the show in the name of a subtitle file: without its extension, its group, or its
@@ -169,7 +236,7 @@ class _PackStatus extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(build.label, style: muted),
+          Text(build.label(context.l10n), style: muted),
           const SizedBox(height: 4),
           LinearProgressIndicator(value: build.fraction),
         ],
@@ -179,14 +246,15 @@ class _PackStatus extends StatelessWidget {
     final files = item.pack?.files;
     final waiting = files?.where((f) => f.sentences == null).length ?? 0;
     final size = packs.size(item.id);
+    final l10n = context.l10n;
     return Text(
-      error ??
-          [
-            if (files != null && files.isNotEmpty) _count(files.length, 'file'),
-            if (size != null) _count(size, 'sentence'),
-            if (files != null && files.isEmpty) 'No subtitle files',
-            if (waiting > 0) '$waiting not built',
-          ].join(' · '),
+      error != null
+          ? errorText(l10n, error)
+          : [
+              if (size != null) l10n.sentenceCount(size),
+              if (files != null && files.isEmpty) l10n.noSubtitleFiles,
+              if (waiting > 0) l10n.filesNotBuilt(waiting),
+            ].join(' · '),
       style: error == null
           ? muted
           : muted?.copyWith(color: Theme.of(context).colorScheme.error),
@@ -212,7 +280,7 @@ class _Header extends StatelessWidget {
       children: [
         if (onBack != null)
           IconButton(
-            icon: const Icon(Icons.arrow_back, semanticLabel: 'Back'),
+            icon: Icon(Icons.arrow_back, semanticLabel: context.l10n.back),
             onPressed: busy ? null : onBack,
           ),
         Expanded(
@@ -225,7 +293,7 @@ class _Header extends StatelessWidget {
         ),
         ?action,
         IconButton(
-          icon: const Icon(Icons.close, semanticLabel: 'Close'),
+          icon: Icon(Icons.close, semanticLabel: context.l10n.close),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ],
@@ -246,24 +314,58 @@ class PackDialog extends StatefulWidget {
 }
 
 class _PackDialogState extends State<PackDialog> {
-  String? _error;
+  Object? _error;
+
+  /// Whether the pack's files can be added, marked for removal, and renamed.
+  bool _editing = false;
+
+  /// The files marked for removal, which Save removes.
+  final Set<int> _removing = {};
+
+  void _stopEditing() => setState(() {
+    _editing = false;
+    _removing.clear();
+  });
+
+  /// Asks whether to remove the marked files, and removes them.
+  Future<void> _save() async {
+    if (_removing.isEmpty) return _stopEditing();
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.removeFileCount(_removing.length)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.l10n.remove),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final files = [..._removing];
+    await _guard(() async {
+      await widget.packs.removeFiles(widget.id, files);
+      if (mounted) _stopEditing();
+    });
+  }
 
   Future<void> _guard(Future<void> Function() action) async {
     setState(() => _error = null);
     try {
       await action();
     } on Object catch (error) {
-      if (mounted) setState(() => _error = errorText(error));
+      if (mounted) setState(() => _error = error);
     }
   }
 
-  Future<void> _add(SubtitleOrigin origin) => _show<void>(
+  Future<void> _add() => _show<void>(
     context,
-    (_) => AddSubtitlesDialog(
-      packs: widget.packs,
-      packId: widget.id,
-      origin: origin,
-    ),
+    (_) => AddSubtitlesDialog(packs: widget.packs, packId: widget.id),
   );
 
   Future<void> _rename(String title) async {
@@ -276,22 +378,18 @@ class _PackDialogState extends State<PackDialog> {
   }
 
   Future<void> _delete(PackItem item) async {
-    final cost = item.pack?.cost ?? 0;
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete ${item.title}?'),
-        content: cost < 0.005
-            ? null
-            : Text('Rebuilding it would cost about ${formatCost(cost)}.'),
+        title: Text(context.l10n.deleteNamed(item.title)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
+            child: Text(context.l10n.delete),
           ),
         ],
       ),
@@ -316,10 +414,10 @@ class _PackDialogState extends State<PackDialog> {
         children: [
           _Header(
             item.title,
-            action: pack == null
+            action: pack == null || !_editing
                 ? null
                 : IconButton(
-                    tooltip: 'Rename',
+                    tooltip: context.l10n.rename,
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: item.build == null
                         ? () => _rename(pack.title)
@@ -338,32 +436,42 @@ class _PackDialogState extends State<PackDialog> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                error,
+                errorText(context.l10n, error),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
           Padding(
             padding: const EdgeInsets.all(8),
-            child: OverflowBar(
-              alignment: MainAxisAlignment.end,
-              overflowAlignment: OverflowBarAlignment.end,
+            child: Row(
               spacing: 8,
               children: [
+                ?_use(item),
+                const Spacer(),
                 if (widget.packs.canDelete(item))
                   TextButton(
                     onPressed: item.build == null ? () => _delete(item) : null,
-                    child: const Text('Delete'),
+                    child: Text(context.l10n.delete),
                   ),
-                if (pack != null) ...[
+                if (pack != null && _editing) ...[
                   TextButton(
-                    onPressed: () => _add(SubtitleOrigin.files),
-                    child: const Text('Add files'),
+                    onPressed: _add,
+                    child: Text(context.l10n.addFiles),
                   ),
                   TextButton(
-                    onPressed: () => _add(SubtitleOrigin.jimaku),
-                    child: const Text('Add from Jimaku'),
+                    onPressed: _stopEditing,
+                    child: Text(context.l10n.cancel),
                   ),
-                ],
+                  FilledButton(
+                    onPressed: item.build != null && _removing.isNotEmpty
+                        ? null
+                        : _save,
+                    child: Text(context.l10n.save),
+                  ),
+                ] else if (pack != null)
+                  TextButton(
+                    onPressed: () => setState(() => _editing = true),
+                    child: Text(context.l10n.edit),
+                  ),
               ],
             ),
           ),
@@ -372,15 +480,38 @@ class _PackDialogState extends State<PackDialog> {
     },
   );
 
+  /// The checkbox that turns the pack's sentences on or off, once it has a bundle.
+  Widget? _use(PackItem item) {
+    if (item.bundle == null) return null;
+    final on = widget.packs.isOn(item.id);
+    void turn() =>
+        _guard(() => widget.packs.turn(UserScope.of(context), item.id, !on));
+    return InkWell(
+      onTap: turn,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Checkbox(value: on, onChanged: (_) => turn()),
+            Text(context.l10n.enabled),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Widget> _about(BuildContext context, PackItem item) {
     final info = item.bundle!.info;
+    final l10n = context.l10n;
     return [
       for (final (name, value) in [
         if (widget.packs.size(item.id) case final size?)
-          ('Size', _count(size, 'sentence')),
-        ('Version', info.version),
-        ('Licence', info.licence),
-        ('Source', info.attribution),
+          (l10n.packSize, l10n.sentenceCount(size)),
+        (l10n.packVersion, info.version),
+        (l10n.packLicence, info.licence),
+        (l10n.packSource, info.attribution),
       ])
         ListTile(
           title: Text(name),
@@ -389,59 +520,72 @@ class _PackDialogState extends State<PackDialog> {
     ];
   }
 
+  /// The button that marks the file `n` for removal, or takes the mark off.
+  Widget _mark(int n, bool enabled) {
+    final marked = _removing.contains(n);
+    return IconButton(
+      tooltip: marked ? context.l10n.undo : context.l10n.remove,
+      icon: Icon(marked ? Icons.undo : Icons.remove_circle_outline),
+      onPressed: enabled
+          ? () =>
+                setState(() => marked ? _removing.remove(n) : _removing.add(n))
+          : null,
+    );
+  }
+
   List<Widget> _files(BuildContext context, PackItem item, Pack pack) {
     final build = item.build;
     final muted = _muted(context);
+    final l10n = context.l10n;
     final unbuilt = pack.files.any((file) => file.sentences == null);
     return [
       ListTile(
         title: _PackStatus(packs: widget.packs, item: item),
-        subtitle: Text(
-          '${formatCost(build?.progress?.cost ?? pack.cost)} spent',
-          style: muted,
-        ),
         trailing: build != null
             ? TextButton(
                 onPressed: build.stopping
                     ? null
                     : () => widget.packs.stop(widget.id),
-                child: const Text('Stop'),
+                child: Text(l10n.stop),
               )
             : unbuilt || item.bundle == null && pack.files.isNotEmpty
             ? TextButton(
                 onPressed: () => widget.packs.build(widget.id),
-                child: const Text('Build'),
+                child: Text(l10n.build),
               )
             : null,
       ),
+      if (pack.posters.length > 1)
+        _PosterChoice(
+          pack: pack,
+          onChoose: (show) =>
+              _guard(() => widget.packs.choosePoster(widget.id, show)),
+        ),
       const Divider(height: 1),
       for (final file in pack.files)
         ListTile(
           key: ValueKey(file.n),
           leading: SizedBox(width: 64, child: Text(file.label ?? '')),
-          title: Text(file.name),
+          title: Text(
+            file.name,
+            style: _removing.contains(file.n.toInt())
+                ? const TextStyle(decoration: TextDecoration.lineThrough)
+                : null,
+          ),
           subtitle: Text(
             [
               switch (file.sentences) {
-                final n? => _count(n, 'sentence'),
-                null => '${_count(file.captions, 'caption')}, not built',
+                final n? => l10n.sentenceCount(n),
+                null => l10n.captionsNotBuilt(file.captions),
               },
-              if (file.jimakuEntry case final entry?)
+              if (file.jimakuEntry != null)
                 file.jimakuFile == file.name || file.jimakuFile == null
-                    ? 'Jimaku $entry'
-                    : 'Jimaku $entry, ${file.jimakuFile}',
+                    ? l10n.fromJimaku
+                    : l10n.fromJimakuIn(file.jimakuFile!),
             ].join(' · '),
             style: muted,
           ),
-          trailing: IconButton(
-            tooltip: 'Remove',
-            icon: const Icon(Icons.remove_circle_outline),
-            onPressed: build == null
-                ? () => _guard(
-                    () => widget.packs.removeFile(widget.id, file.n.toInt()),
-                  )
-                : null,
-          ),
+          trailing: _editing ? _mark(file.n.toInt(), build == null) : null,
         ),
     ];
   }
@@ -471,7 +615,7 @@ class _NameDialogState extends State<_NameDialog> {
   Widget build(BuildContext context) {
     void save() => Navigator.of(context).pop(_text.text.trim());
     return AlertDialog(
-      title: const Text('Name'),
+      title: Text(context.l10n.name),
       content: SizedBox(
         width: 400,
         child: TextField(
@@ -483,9 +627,9 @@ class _NameDialogState extends State<_NameDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.cancel),
         ),
-        TextButton(onPressed: save, child: const Text('Save')),
+        TextButton(onPressed: save, child: Text(context.l10n.save)),
       ],
     );
   }
@@ -577,15 +721,15 @@ class _Download {
 
   int get _total => _sizes.fold(0, (sum, size) => sum + size);
 
-  String get label {
+  String label(AppLocalizations l10n) {
     if (states.contains(DownloadState.waiting) &&
         !states.contains(DownloadState.active)) {
-      return 'Waiting for Jimaku’s rate limit';
+      return l10n.jimakuRateLimit;
     }
     final files = states.where((s) => s == DownloadState.done).length;
     return [
-      'Downloaded $files of ${_sizes.length}',
-      '${_bytes(done)} of ${_bytes(_total)}',
+      l10n.downloadedFiles(files, _sizes.length),
+      l10n.downloadedBytes(_bytes(l10n, done), _bytes(l10n, _total)),
     ].join(' · ');
   }
 
@@ -641,9 +785,9 @@ class _DownloadPainter extends CustomPainter {
       old.states != states || old.colors != colors;
 }
 
-String _bytes(int n) => n < 1024 * 1024
-    ? '${(n / 1024).ceil()} KB'
-    : '${(n / 1024 / 1024).toStringAsFixed(1)} MB';
+String _bytes(AppLocalizations l10n, int n) => n < 1024 * 1024
+    ? l10n.sizeKb((n / 1024).ceil())
+    : l10n.sizeMb((n / 1024 / 1024).toStringAsFixed(1));
 
 /// A file that the user picked.
 typedef PickedFile = ({
@@ -651,9 +795,6 @@ typedef PickedFile = ({
   String? path,
   Future<Uint8List> Function() read,
 });
-
-/// Where subtitle files come from.
-enum SubtitleOrigin { jimaku, files }
 
 enum _Step { origin, search, entry, confirm }
 
@@ -664,7 +805,6 @@ class AddSubtitlesDialog extends StatefulWidget {
     super.key,
     required this.packs,
     this.packId,
-    this.origin,
     this.pickFiles = _pick,
   });
 
@@ -672,9 +812,6 @@ class AddSubtitlesDialog extends StatefulWidget {
 
   /// The pack to add to, or null for a new one.
   final String? packId;
-
-  /// Where the files come from, or null to ask.
-  final SubtitleOrigin? origin;
 
   /// Lets the user pick files with one of the extensions.
   final Future<List<PickedFile>> Function(List<String> extensions) pickFiles;
@@ -695,11 +832,9 @@ class AddSubtitlesDialog extends StatefulWidget {
 }
 
 class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
-  late _Step _step = widget.origin == SubtitleOrigin.jimaku
-      ? _Step.search
-      : _Step.origin;
+  _Step _step = _Step.origin;
   bool _busy = false;
-  String? _error;
+  Object? _error;
 
   // Jimaku
   final TextEditingController _query = TextEditingController();
@@ -720,23 +855,12 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
 
   /// The files to add, what they should cost, and which others are left out.
   List<SubtitleFile> _files = const [];
-  double _cost = 0;
-  String? _leftOut;
+  String Function(AppLocalizations l10n)? _leftOut;
 
   Pack? get _pack => switch (widget.packId) {
     final id? => widget.packs.item(id)?.pack,
     null => null,
   };
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (widget.origin == SubtitleOrigin.files) _pickSubtitles();
-      if (widget.origin == SubtitleOrigin.jimaku) _startJimaku();
-    });
-  }
 
   @override
   void dispose() {
@@ -755,7 +879,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
     try {
       await action();
     } on Object catch (error) {
-      if (mounted) setState(() => _error = errorText(error));
+      if (mounted) setState(() => _error = error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -778,12 +902,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
 
   Future<void> _pickSubtitles() => _guard(() async {
     final picked = await widget.pickFiles(const ['srt', 'ass', 'ssa', 'zip']);
-    if (picked.isEmpty) {
-      if (widget.origin == SubtitleOrigin.files && mounted) {
-        Navigator.of(context).pop();
-      }
-      return;
-    }
+    if (picked.isEmpty) return;
     final files = <SubtitleFile>[];
     for (final file in picked) {
       files.addAll(
@@ -796,14 +915,16 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
 
   Future<void> _startJimaku() => _guard(() async {
     final key = await _key(ApiKey.jimaku);
-    if (!mounted) return;
-    if (key == null) {
-      if (widget.origin != null) Navigator.of(context).pop();
-      return;
-    }
+    if (key == null || !mounted) return;
     setState(() => _step = _Step.search);
     final entry = _pack?.jimakuEntry;
-    if (entry != null) await _loadEntry(entry.toInt(), null, null);
+    if (entry != null) {
+      final show = _pack!.files
+          .where((file) => file.jimakuEntry == entry)
+          .firstOrNull
+          ?.anilistId;
+      await _loadEntry(entry.toInt(), null, show?.toInt());
+    }
   });
 
   Future<void> _search() => _guard(() async {
@@ -840,6 +961,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
       await for (final p in jimakuDownload(
         key: key,
         entry: _entry!.id,
+        anilistId: _entry!.anilist,
         files: chosen,
         cancel: download.cancel,
       )) {
@@ -888,27 +1010,31 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
       }
     }
     added.sort((a, b) => files[a].name.compareTo(files[b].name));
-    final leftOut = [
-      if (silent > 0) '${_count(silent, 'file')} with no Japanese',
-      if (old > 0) '${_count(old, 'file')} already in this pack',
-      if (repeats > 0) _count(repeats, 'duplicate episode'),
-    ].join(', ');
+    String? leftOut(AppLocalizations l10n) {
+      final files = [
+        if (silent > 0) l10n.filesWithNoJapanese(silent),
+        if (old > 0) l10n.filesInPack(old),
+        if (repeats > 0) l10n.duplicateEpisodes(repeats),
+      ];
+      return files.isEmpty ? null : l10n.leftOut(files.join(', '));
+    }
+
     setState(() {
-      _leftOut = leftOut.isEmpty ? null : 'Left out: $leftOut';
+      _leftOut = silent + old + repeats == 0 ? null : (l10n) => leftOut(l10n)!;
       if (added.isEmpty) {
-        _error = files.isEmpty
-            ? 'There are no subtitle files in it.'
-            : _leftOut;
+        _error = AppError(
+          files.isEmpty ? (l10n) => l10n.noSubtitleFilesFound : _leftOut!,
+        );
         return;
       }
       _files = [for (final i in added) files[i]];
-      _cost = added.fold(0, (sum, i) => sum + what[i].estimate);
       _title.text = title;
       _step = _Step.confirm;
     });
   }
 
   Future<void> _start() => _guard(() async {
+    final untitled = context.l10n.untitled;
     if (await _key(ApiKey.openRouter) == null) return;
     final id = widget.packId;
     if (id != null) {
@@ -916,9 +1042,8 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
     } else {
       final title = _title.text.trim();
       await widget.packs.create(
-        title: title.isEmpty ? 'Untitled' : title,
+        title: title.isEmpty ? untitled : title,
         jimakuEntry: _entry?.id,
-        anilistId: _entry?.anilist,
         files: _files,
       );
     }
@@ -927,14 +1052,9 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
 
   VoidCallback? get _back => switch (_step) {
     _Step.origin => null,
-    _Step.search => widget.origin == null ? () => _go(_Step.origin) : null,
+    _Step.search => () => _go(_Step.origin),
     _Step.entry => () => _go(_Step.search),
-    _Step.confirm =>
-      _entry != null
-          ? () => _go(_Step.entry)
-          : widget.origin == null
-          ? () => _go(_Step.origin)
-          : null,
+    _Step.confirm => () => _go(_entry != null ? _Step.entry : _Step.origin),
   };
 
   void _go(_Step step) => setState(() {
@@ -975,7 +1095,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              error,
+              errorText(context.l10n, error),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
@@ -996,13 +1116,14 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
 
   Widget _header() {
     final adds = widget.packId != null;
+    final l10n = context.l10n;
     if (_step == _Step.confirm) {
       return _Header(
-        adds ? 'Add ${_count(_files.length, 'file')}?' : 'Create content pack?',
+        adds ? l10n.addFileCount(_files.length) : l10n.createPackQuestion,
       );
     }
     return _Header(
-      adds ? 'Add subtitle files' : 'New content pack',
+      adds ? l10n.addSubtitleFiles : l10n.newContentPack,
       onBack: _back,
       busy: _busy,
     );
@@ -1010,42 +1131,44 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
 
   List<Widget> _entryActions(BuildContext context) => switch (_downloading) {
     final download? => [
-      Expanded(child: Text(download.label, style: _muted(context))),
-      TextButton(onPressed: download.stop, child: const Text('Cancel')),
+      Expanded(
+        child: Text(download.label(context.l10n), style: _muted(context)),
+      ),
+      TextButton(onPressed: download.stop, child: Text(context.l10n.cancel)),
     ],
     null => [
       FilledButton(
         onPressed: _busy || _chosen.isEmpty ? null : _download,
-        child: const Text('Next'),
+        child: Text(context.l10n.next),
       ),
     ],
   };
 
   List<Widget> _confirmActions(BuildContext context) => [
-    if (_back case final back?)
-      TextButton(onPressed: _busy ? null : back, child: const Text('Back'))
-    else
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
-      ),
+    TextButton(onPressed: _busy ? null : _back, child: Text(context.l10n.back)),
     FilledButton(
       onPressed: _busy ? null : _start,
-      child: Text(widget.packId == null ? 'Create' : 'Add'),
+      child: Text(
+        widget.packId == null ? context.l10n.create : context.l10n.add,
+      ),
     ),
   ];
 
   List<Widget> _originStep(BuildContext context) {
-    if (widget.origin != null) return const [];
     Widget choice(IconData icon, String title, VoidCallback onTap) => ListTile(
       leading: Icon(icon),
       title: Text(title),
       onTap: _busy ? null : onTap,
     );
     return [
-      choice(Icons.search, 'From Jimaku', _startJimaku),
-      choice(Icons.subtitles_outlined, 'From subtitle files', _pickSubtitles),
-      choice(Icons.folder_open, 'Open a content pack', _openPackFile),
+      choice(Icons.search, context.l10n.fromJimaku, _startJimaku),
+      choice(
+        Icons.subtitles_outlined,
+        context.l10n.fromSubtitleFiles,
+        _pickSubtitles,
+      ),
+      if (widget.packId == null)
+        choice(Icons.folder_open, context.l10n.openContentPack, _openPackFile),
     ];
   }
 
@@ -1056,9 +1179,9 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
         controller: _query,
         textAlignVertical: TextAlignVertical.center,
         autofocus: true,
-        decoration: const InputDecoration(
-          hintText: 'Search Jimaku',
-          prefixIcon: Icon(Icons.search),
+        decoration: InputDecoration(
+          hintText: context.l10n.searchJimaku,
+          prefixIcon: const Icon(Icons.search),
           isDense: true,
         ),
         onSubmitted: (_) => _search(),
@@ -1089,7 +1212,7 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
     if (_entries?.isEmpty ?? false)
       Padding(
         padding: const EdgeInsets.all(16),
-        child: Text('Nothing found.', style: _muted(context)),
+        child: Text(context.l10n.nothingFound, style: _muted(context)),
       ),
   ];
 
@@ -1104,9 +1227,9 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
         child: TextField(
           controller: _filter,
           textAlignVertical: TextAlignVertical.center,
-          decoration: const InputDecoration(
-            hintText: 'Filter',
-            prefixIcon: Icon(Icons.filter_list),
+          decoration: InputDecoration(
+            hintText: context.l10n.filter,
+            prefixIcon: const Icon(Icons.filter_list),
             isDense: true,
           ),
           onChanged: (_) => setState(() {}),
@@ -1115,15 +1238,12 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
       if (_entryFiles.isEmpty)
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(
-            'This entry has no .srt, .ass, or .zip files.',
-            style: _muted(context),
-          ),
+          child: Text(context.l10n.noFilesForShow, style: _muted(context)),
         ),
       for (final file in shown)
         _FileRow(
           name: file.name,
-          detail: _bytes(file.size.toInt()),
+          detail: _bytes(context.l10n, file.size.toInt()),
           value: _chosen.contains(file),
           onChanged: _busy
               ? null
@@ -1146,18 +1266,15 @@ class _AddSubtitlesDialogState extends State<AddSubtitlesDialog> {
             if (widget.packId == null)
               TextField(
                 controller: _title,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
+                decoration: InputDecoration(
+                  labelText: context.l10n.name,
                   isDense: true,
                 ),
                 onSubmitted: (_) => _busy ? null : _start(),
               ),
-            Text(
-              widget.packId == null
-                  ? '${_count(_files.length, 'file')} · about ${formatCost(_cost)}'
-                  : 'About ${formatCost(_cost)}',
-            ),
-            if (leftOut != null) Text(leftOut, style: _muted(context)),
+            Text(context.l10n.fileCount(_files.length)),
+            if (leftOut != null)
+              Text(leftOut(context.l10n), style: _muted(context)),
           ],
         ),
       ),

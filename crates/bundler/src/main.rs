@@ -580,7 +580,7 @@ fn run() -> Result<(), Error> {
             match what {
                 "new" => {
                     let p =
-                        pack::create(root, a.get("title").unwrap_or("Show"), None, None, &files()?, now)?;
+                        pack::create(root, a.get("title").unwrap_or("Show"), None, &files()?, now)?;
                     println!("{}", p.id);
                 }
                 "add" => {
@@ -599,14 +599,23 @@ fn run() -> Result<(), Error> {
                         content_db: a.path("content", "app/assets/content.db"),
                         data: bundler::data::ImportData(a.path("data", "tools/bundler/sources")),
                     };
-                    let last = std::sync::Mutex::new("");
-                    pack::run(root, id()?, &paths, client()?, Arc::default(), &|p| {
-                        let mut l = last.lock().unwrap();
-                        if *l != p.stage || p.done == p.total {
-                            println!("{}: {} of {}, ${:.4}", p.stage, p.done, p.total, p.cost);
-                            *l = p.stage;
-                        }
-                    })?;
+                    let last = std::sync::Mutex::new(None);
+                    pack::run(
+                        root,
+                        id()?,
+                        &paths,
+                        client()?,
+                        Arc::default(),
+                        &|p| {
+                            let mut l = last.lock().unwrap();
+                            if *l != Some(p.stage) || p.done == p.total {
+                                let name = p.stage.name();
+                                println!("{name}: {} of {}, ${:.4}", p.done, p.total, p.cost);
+                                *l = Some(p.stage);
+                            }
+                        },
+                        &|_| {},
+                    )?;
                 }
                 _ => {}
             }
