@@ -120,9 +120,9 @@ chips of a kanji page do. The sentence wraps between words.
 
 The text of a sentence is the size of the written forms, and its furigana half of it. Both use
 proportional widths (the OpenType feature `palt`), which take the space at the sides of kana and
-punctuation away, as Japanese text sets them; kanji keep their full width.
+punctuation away; kanji keep their full width.
 
-The furigana of a sentence are set as in print, so they do not spread its text. A run of kanji
+The furigana of a sentence do not spread its text. A run of kanji
 with furigana in 1 word is 1 piece, with its kana over the whole run: べんきょう over 勉強. A piece
 is as wide as its text, and its kana overhang the plain text around it when they are wider. They
 start with the text at the start of the sentence, and stay half a kana away from the kana of the

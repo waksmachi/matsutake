@@ -1088,7 +1088,7 @@ class SentenceView extends StatelessWidget {
       ..clear()
       ..addAll(merged);
 
-    // Furigana as in print: a piece is as wide as its text, and its kana overhang the plain text
+    // Furigana: a piece is as wide as its text, and its kana overhang the plain text
     // around it when they are wider, so the text keeps its spacing. Kana stay a gap away from the
     // kana of the next piece, and start with the text at the start of the sentence. Where the
     // plain text gives too little room, the text of the piece spreads to fit its kana.
