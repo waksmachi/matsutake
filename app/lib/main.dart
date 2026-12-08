@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'src/dictionary.dart';
 import 'src/l10n.dart';
 import 'src/search_screen.dart';
+import 'src/study_screen.dart' show routeObserver;
 import 'src/rust/frb_generated.dart';
 
 const _mainFont = 'Noto Sans CJK JP';
@@ -79,6 +80,7 @@ class _MatsutakeAppState extends State<MatsutakeApp> {
           supportedLocales: AppLocalizations.supportedLocales,
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
+          navigatorObservers: [routeObserver],
           home: home,
         );
         if (data == null || dictionary == null) return app;

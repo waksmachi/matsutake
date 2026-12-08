@@ -16,12 +16,22 @@ import 'explain.dart';
 import 'settings_screen.dart';
 import 'word_page.dart';
 
-/// Opens the study screen.
-void openStudyScreen(NavigatorState navigator) {
-  navigator.push(
-    MaterialPageRoute<void>(builder: (context) => const StudyScreen()),
-  );
-}
+/// The observer of the app's routes, which tells [StudyHome] when the user comes back to it.
+final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver();
+
+/// Opens a session of the cards of the day, on a screen of its own.
+Future<void> openStudySession(NavigatorState navigator) => navigator.push(
+  MaterialPageRoute<void>(
+    builder: (context) => Scaffold(
+      appBar: AppBar(
+        title: Text(context.l10n.study),
+        leading: const PageBackButton(),
+        actions: const [SettingsButton()],
+      ),
+      body: const _Session(),
+    ),
+  ),
+);
 
 /// The time now, as the store reads it: unix time in seconds, and the offset of the time zone.
 ({int time, int utcOffset}) studyNow() {
@@ -32,51 +42,21 @@ void openStudyScreen(NavigatorState navigator) {
   );
 }
 
-/// The study screen: the decks, with the ones in focus first, and the library of content packs;
-/// then the cards of the day.
-class StudyScreen extends StatefulWidget {
-  const StudyScreen({super.key});
+/// What the search screen shows with no query: the cards left today and Study, which opens a
+/// session, the heatmap of the reviews, then the decks and the library of content packs.
+///
+/// Each deck is a card that a tap puts in focus or out of it. The order of the list is the order of
+/// the focus: new cards come from the first deck in focus, then the next. Dragging a deck by its
+/// handle changes its place. A tap never moves a deck, so the list stays where the user put it.
+/// It loads again each time the user comes back to it, as a session or a page may change it.
+class StudyHome extends StatefulWidget {
+  const StudyHome({super.key});
 
   @override
-  State<StudyScreen> createState() => _StudyScreenState();
+  State<StudyHome> createState() => _StudyHomeState();
 }
 
-class _StudyScreenState extends State<StudyScreen> {
-  bool _studying = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: _studying ? Text(context.l10n.study) : null,
-        leading: _studying
-            ? IconButton(
-                icon: Icon(Icons.arrow_back, semanticLabel: context.l10n.back),
-                onPressed: () => setState(() => _studying = false),
-              )
-            : const PageBackButton(),
-        actions: const [SettingsButton()],
-      ),
-      body: _studying
-          ? const _Session()
-          : _Decks(onStudy: () => setState(() => _studying = true)),
-    );
-  }
-}
-
-/// The decks, each a card that a tap puts in focus or out of it. The order of the list is the order
-/// of the focus: new cards come from the first deck in focus, then the next. Dragging a deck by
-/// its handle changes its place. A tap never moves a deck, so the list stays where the user put it.
-class _Decks extends StatefulWidget {
-  const _Decks({required this.onStudy});
-
-  final VoidCallback onStudy;
-
-  @override
-  State<_Decks> createState() => _DecksState();
-}
-
-class _DecksState extends State<_Decks> {
+class _StudyHomeState extends State<StudyHome> with RouteAware {
   late final UserStore _user = UserScope.of(context);
   List<Deck>? _decks;
   QueueCounts? _counts;
@@ -91,6 +71,23 @@ class _DecksState extends State<_Decks> {
     super.initState();
     _load();
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.of(context) case final route?) {
+      routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void dispose() {
+    routeObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  void didPopNext() => _load();
 
   /// Loads the decks and the counts. The first load takes the order of the store, those in focus
   /// first; later loads keep the order on screen.
@@ -168,10 +165,7 @@ class _DecksState extends State<_Decks> {
     _saveFocus();
   }
 
-  Future<void> _open(Deck deck) async {
-    await openDeckPage(Navigator.of(context), deck);
-    await _load();
-  }
+  Future<void> _open(Deck deck) => openDeckPage(Navigator.of(context), deck);
 
   /// Makes a deck, and opens it to add words.
   Future<void> _create() async {
@@ -237,7 +231,9 @@ class _DecksState extends State<_Decks> {
               _CountsText(counts: counts),
               const SizedBox(height: 12),
               FilledButton(
-                onPressed: total == 0 ? null : widget.onStudy,
+                onPressed: total == 0
+                    ? null
+                    : () => openStudySession(Navigator.of(context)),
                 child: Text(context.l10n.study),
               ),
               const SizedBox(height: 20),

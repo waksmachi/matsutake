@@ -101,10 +101,6 @@
   "@study": {
     "description": "The tooltip of the button that opens the study screen, and the title and button that start studying."
   },
-  "searchPrompt": "Type kanji, kana, or romaji to search.",
-  "@searchPrompt": {
-    "description": "Shown on the search screen before anything is typed."
-  },
   "noWords": "No words",
   "@noWords": {
     "description": "After the search results, when the query matched characters but no words."

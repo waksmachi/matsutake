@@ -3,7 +3,7 @@
 ## 1. Summary
 
 `app/` is a Flutter frontend for the dictionary component of `jpdag`: a search screen that finds
-words and characters, and a page for each word and kanji that links to its kanji and components.
+words and characters, and is for study while there is no query, and a page for each word and kanji that links to its kanji and components.
 The app has 1 layout for desktop and mobile: a header, then tabs.
 
 ## 2. Scope
@@ -109,7 +109,8 @@ app/
                               screen
   lib/src/dictionary.dart     the first-launch copy of content.db and the bundles, their
                               attachment, and user.db
-  lib/src/study_screen.dart   the decks and the library, and the study session
+  lib/src/study_screen.dart   the study of the search screen (the decks and the library), and the
+                              screen of a study session
   lib/src/library.dart        the library of content packs, beside the decks
   lib/src/heatmap.dart        the calendar heatmap of the reviews
   lib/src/deck_page.dart      the page of a deck, and the progress bar of a deck
@@ -140,20 +141,24 @@ a state or routing package.
 
 ### 5.2 Screens and pages
 
-The app has 4 kinds of screen: **the search screen**, **a page** for a word, a kanji, or a deck,
-**the study screen**, and **the settings**. The search screen is the first screen. A page goes on top of the screen that opens it, and the back
+The app has 4 kinds of screen: **the search screen**, which is also where study starts, **a page**
+for a word, a kanji, or a deck, **a study session**, and **the settings**. The search screen is the
+first screen. A page goes on top of the screen that opens it, and the back
 arrow of a page walks back through the pages, to the search screen. A page uses the full width of
 the window.
 
 **The search screen**
 
 The search field is at the top, and the results fill the screen below it. With no query, the
-screen shows a short hint: the user can type kanji, kana, or romaji.
+screen below the field is for study (below). Typing takes its place with the results, and an empty
+field brings it back.
 
-The search screen keeps its search session while pages are open: the query, the results, and
-the selected row. A page has a search icon in its top bar, which goes back to the search screen,
-gives its field focus, and closes all pages. So the history of pages starts again with the next
-page that the user opens.
+A row opens its page on top of the search screen. When the user comes back from it, by the back
+arrow or the search icon, the field is empty and the screen is for study again: a search is done
+once its page is open. Closing the settings, opened from the search screen, empties the field too.
+A page has a search icon in its top bar, which goes back to the search
+screen, gives its field focus, and closes all pages. So the history of pages starts again with the
+next page that the user opens.
 
 *When the search runs*
 
@@ -388,10 +393,10 @@ keychain. (-25299)".
 
 A change applies at once; a number out of range goes back to the setting.
 
-**The study screen**
+**Study**
 
-The button with the mortarboard at the right of the search field opens the study screen. It shows
-the decks first. At the top, centred, are the cards left today, then the Study button below them.
+Below the search field, while there is no query, are the decks and the library (`StudyHome`). At
+the top, centred, are the cards left today, then the Study button below them.
 The numbers are bold, in the colour of the text. Below the button, a calendar heatmap shows the
 reviews of the last 26 weeks (`lib/src/heatmap.dart`): a column for each week, Sunday at the top,
 and a square for each day. A thin line in the colour of a day with no review runs between the
@@ -402,8 +407,10 @@ review is a faint square, and the others take 4 shades of green, which set off t
 the app, by their share of the busiest day. A square's tooltip gives its count and its date. The
 squares are 11 px with a 5 px gap, and shrink to fit a narrower window, such as a phone's. A
 divider separates all this from the decks and the library, in 2 columns side by side, each under
-its title, Decks and Library, with a line between them. The bar has no title until a session
-starts.
+its title, Decks and Library, with a line between them. Study opens the session on a screen of
+its own, titled Study, whose back arrow goes back to the search screen. The decks and the counts
+load again each time the user comes back to them, from a session, a page, or a dialog (a
+`RouteObserver` of the app).
 
 Each deck is a card that a tap puts in focus or takes out of it: a rectangle with a muted border.
 A deck in focus has a tint of the accent colour and a slightly darker border; a deck out of focus
@@ -635,12 +642,14 @@ reads the character map (the `cmap` table) of each font file with a small reader
 `app/test/support/`. If `app/assets/content.db` does not exist, the test is skipped with a message.
 The test compares code points, and does not draw text.
 
-**The study screen works with the real store.** `app/test/study_screen_test.dart` loads the Rust
+**Study works with the real store.** `app/test/study_screen_test.dart` loads the Rust
 library from `target/debug` (built with `cargo build -p jpdag_ffi`), opens `app/assets/content.db`,
-the Tatoeba bundle if it is there, and a new `user.db`. It shows the decks, studies, shows the back
+the Tatoeba bundle if it is there, and a new `user.db`. It shows the decks, studies on the screen of a session, shows the back
 with Space, answers Good with 3, and undoes with U, and checks the counts after each. With the
 Tatoeba bundle, it shows its poster in the library, beside the decks, and opens the pack to turn it
-off and on with its checkbox. Without the library or `content.db`, the test is skipped.
+off and on with its checkbox. The search screen shows the decks with no query, the results with
+one, and the decks again once the field is empty. Without the library or `content.db`, the test is
+skipped.
 
 **The CSV has the copy.** `app/test/l10n_csv_test.dart` checks that `lib/l10n/strings.csv` is what
 `tool/l10n_csv.dart` makes from the ARB files.
@@ -654,7 +663,7 @@ CI gets a third job, `app`. It runs after the `build-checks` job of `ingest`, an
 2. Install the pinned Flutter with fvm.
 3. Run `flutter_rust_bridge_codegen generate`, and report an error if the generated files change.
 4. Run `flutter analyze`.
-5. Build the Rust library of `jpdag-ffi`, for the test of the study screen.
+5. Build the Rust library of `jpdag-ffi`, for the test of study.
 6. Run `flutter test`.
 
 The workflow also runs each Monday on the new data of the sources.

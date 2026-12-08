@@ -13,12 +13,10 @@ import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'tooltip.dart';
 
-/// Opens the page of a word.
-void openWordPage(NavigatorState navigator, int id) {
-  navigator.push(
-    MaterialPageRoute<void>(builder: (context) => WordPage(id: id)),
-  );
-}
+/// Opens the page of a word. The future completes when the page closes.
+Future<void> openWordPage(NavigatorState navigator, int id) => navigator.push(
+  MaterialPageRoute<void>(builder: (context) => WordPage(id: id)),
+);
 
 /// The page of a word: its written forms with their readings, then its senses.
 class WordPage extends StatefulWidget {

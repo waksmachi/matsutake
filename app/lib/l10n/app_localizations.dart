@@ -184,12 +184,6 @@ abstract class AppLocalizations {
   /// **'Study'**
   String get study;
 
-  /// Shown on the search screen before anything is typed.
-  ///
-  /// In en, this message translates to:
-  /// **'Type kanji, kana, or romaji to search.'**
-  String get searchPrompt;
-
   /// After the search results, when the query matched characters but no words.
   ///
   /// In en, this message translates to:

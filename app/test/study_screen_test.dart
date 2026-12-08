@@ -10,7 +10,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matsutake/src/dictionary.dart';
 import 'package:matsutake/src/heatmap.dart';
+import 'package:matsutake/src/search_screen.dart';
+import 'package:matsutake/src/settings_screen.dart' show SettingsPanel;
 import 'package:matsutake/src/study_screen.dart';
+import 'package:matsutake/src/word_page.dart' show PageBackButton;
 import 'package:matsutake/src/rust/api.dart';
 import 'package:matsutake/src/rust/frb_generated.dart';
 import 'package:matsutake/src/l10n.dart';
@@ -73,10 +76,11 @@ void main() {
         dictionary: dictionary,
         child: UserScope(
           user: user,
-          child: const MaterialApp(
+          child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: StudyScreen(),
+            navigatorObservers: [routeObserver],
+            home: const Scaffold(body: StudyHome()),
           ),
         ),
       ),
@@ -122,7 +126,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Skip'));
     await settle(tester, find.textContaining('Marked ', findRichText: true));
-    expect(find.textContaining('Marked ', findRichText: true), findsOneWidget);
+    // The snack bar shows in each scaffold: the session's, and the one of the screen under it.
+    expect(find.textContaining('Marked ', findRichText: true), findsWidgets);
     // The next card comes.
     await settle(tester, find.text('Show answer  (Space)'));
     await settle(tester);
@@ -155,10 +160,11 @@ void main() {
         packs: packs,
         child: UserScope(
           user: user,
-          child: const MaterialApp(
+          child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: StudyScreen(),
+            navigatorObservers: [routeObserver],
+            home: const Scaffold(body: StudyHome()),
           ),
         ),
       ),
@@ -227,4 +233,58 @@ void main() {
     },
     skip: _missing.isNotEmpty || !File(_bundle).existsSync(),
   );
+
+  testWidgets('the search screen is for study until there is a query', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1400);
+    addTearDown(tester.view.reset);
+    final session = SearchSession(dictionary);
+    await tester.pumpWidget(
+      DictionaryScope(
+        dictionary: dictionary,
+        child: UserScope(
+          user: user,
+          child: SearchScope(
+            session: session,
+            child: const MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: SearchScreen(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(tester, find.byType(ReviewHeatmap));
+    expect(find.byType(StudyHome), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'neko');
+    await settle(tester, find.text('猫'));
+    expect(find.byType(StudyHome), findsNothing);
+    expect(find.text('猫'), findsWidgets);
+
+    await tester.enterText(find.byType(TextField), '');
+    await settle(tester, find.byType(StudyHome));
+    expect(find.byType(StudyHome), findsOneWidget);
+
+    // Back from the page of a result, the field is empty and the screen is for study.
+    await tester.enterText(find.byType(TextField), 'neko');
+    await settle(tester, find.text('猫'));
+    await tester.tap(find.text('猫').first);
+    await settle(tester, find.byType(PageBackButton));
+    await tester.tap(find.byType(PageBackButton));
+    await settle(tester, find.byType(StudyHome));
+    expect(session.text.text, isEmpty);
+    expect(find.byType(StudyHome), findsOneWidget);
+
+    // Back from the settings too.
+    await tester.enterText(find.byType(TextField), 'neko');
+    await settle(tester, find.text('猫'));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await settle(tester, find.byType(SettingsPanel));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester, find.byType(StudyHome));
+    expect(session.text.text, isEmpty);
+  }, skip: _missing.isNotEmpty);
 }

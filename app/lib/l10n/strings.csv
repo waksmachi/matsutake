@@ -14,7 +14,6 @@ formOf,"The label of a character that is a form of another (a radical’s varian
 characterLabel,The label of a character’s row in the search results.,,character
 searchHint,What the empty search field shows.,,Search
 study,"The tooltip of the button that opens the study screen, and the title and button that start studying.",,Study
-searchPrompt,Shown on the search screen before anything is typed.,,"Type kanji, kana, or romaji to search."
 noWords,"After the search results, when the query matched characters but no words.",,No words
 noResults,Shown when the query matched nothing.,,No results
 matchesForm,After a search result’s reading: the written form of the word that the query matched.,form,matches {form}

@@ -67,9 +67,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get study => 'Study';
 
   @override
-  String get searchPrompt => 'Type kanji, kana, or romaji to search.';
-
-  @override
   String get noWords => 'No words';
 
   @override

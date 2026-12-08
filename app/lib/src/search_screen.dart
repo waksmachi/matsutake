@@ -38,15 +38,15 @@ class WordRow extends SearchRow {
 }
 
 /// Opens the page of a row. A character row opens the page of the character, and the row of a
-/// mutant opens the page of its base.
-void openSearchRow(NavigatorState navigator, SearchRow row) {
-  switch (row) {
-    case CharacterRow(:final link):
-      openKanjiPage(navigator, link.base ?? link.character);
-    case WordRow(:final summary):
-      openWordPage(navigator, summary.id);
-  }
-}
+/// mutant opens the page of its base. The future completes when the page closes.
+Future<void> openSearchRow(NavigatorState navigator, SearchRow row) =>
+    switch (row) {
+      CharacterRow(:final link) => openKanjiPage(
+        navigator,
+        link.base ?? link.character,
+      ),
+      WordRow(:final summary) => openWordPage(navigator, summary.id),
+    };
 
 /// The query of the search, its results, and the selected row. Each search screen shows the same
 /// session, so the query and the results stay when the user leaves the search screen.
@@ -296,10 +296,12 @@ class _SearchScreenState extends State<SearchScreen> {
     if (row != null && mounted) _open(row);
   }
 
-  /// Opens a row. The field loses focus, and the query stays in the field.
-  void _open(SearchRow row) {
+  /// Opens a row. The field loses focus. When the user comes back from its page, by its back arrow
+  /// or its search icon, the field is empty, and the screen is for study again.
+  Future<void> _open(SearchRow row) async {
     _focus.unfocus();
-    openSearchRow(Navigator.of(context), row);
+    await openSearchRow(Navigator.of(context), row);
+    if (mounted) _session.text.clear();
   }
 
   /// Asks for more words when the last row in view is within the margin of the end of the list.
@@ -363,28 +365,11 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
         ),
-        actions: [
-          IconButton(
-            tooltip: context.l10n.study,
-            icon: const Icon(Icons.school_outlined),
-            onPressed: () {
-              _focus.unfocus();
-              openStudyScreen(Navigator.of(context));
-            },
-          ),
-          const SettingsButton(),
-        ],
+        // Back from the settings, the field is empty, as it is back from a page.
+        actions: [SettingsButton(onClosed: _session.text.clear)],
       ),
-      body: _session.hasQuery
-          ? _buildResults(theme)
-          : Center(
-              child: Text(
-                context.l10n.searchPrompt,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
+      // With no query, the screen is for study.
+      body: _session.hasQuery ? _buildResults(theme) : const StudyHome(),
     );
   }
 

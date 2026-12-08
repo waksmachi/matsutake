@@ -18,14 +18,13 @@ const _readingsOfEachKind = 3;
 /// The number of meanings in the header.
 const _meanings = 5;
 
-/// Opens the page of a kanji.
-void openKanjiPage(NavigatorState navigator, String character) {
-  navigator.push(
-    MaterialPageRoute<void>(
-      builder: (context) => KanjiPage(character: character),
-    ),
-  );
-}
+/// Opens the page of a kanji. The future completes when the page closes.
+Future<void> openKanjiPage(NavigatorState navigator, String character) =>
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (context) => KanjiPage(character: character),
+      ),
+    );
 
 /// The page of a kanji: the kanji and its stroke order at the top, its first readings under them,
 /// then the tabs Dict, Chars, and Words.
