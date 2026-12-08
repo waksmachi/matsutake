@@ -10,25 +10,24 @@ import 'study_screen.dart' show studyNow;
 import 'usage_chart.dart';
 
 /// Opens the settings in a dialog at the centre of the screen, over the screen grayed out. A tap
-/// outside or Escape closes it. The future completes when it closes.
-Future<void> openSettings(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (context) => Dialog(
-    clipBehavior: Clip.antiAlias,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
-      child: const SettingsPanel(),
+/// outside or Escape closes it.
+void openSettings(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
+        child: const SettingsPanel(),
+      ),
     ),
-  ),
-);
+  );
+}
 
 /// The gear that opens the settings, at the right of the bar of every screen. It never takes the
-/// focus, so the screen gets back what had it, such as the keys of a study session. `onClosed`
-/// runs when the settings close.
+/// focus, so the screen gets back what had it, such as the keys of a study session.
 class SettingsButton extends StatefulWidget {
-  const SettingsButton({super.key, this.onClosed});
-
-  final VoidCallback? onClosed;
+  const SettingsButton({super.key});
 
   @override
   State<SettingsButton> createState() => _SettingsButtonState();
@@ -47,10 +46,7 @@ class _SettingsButtonState extends State<SettingsButton> {
   Widget build(BuildContext context) => IconButton(
     focusNode: _focus,
     icon: Icon(Icons.settings_outlined, semanticLabel: context.l10n.settings),
-    onPressed: () async {
-      await openSettings(context);
-      widget.onClosed?.call();
-    },
+    onPressed: () => openSettings(context),
   );
 }
 

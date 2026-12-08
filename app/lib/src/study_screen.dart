@@ -22,13 +22,17 @@ final RouteObserver<ModalRoute<void>> routeObserver = RouteObserver();
 /// Opens a session of the cards of the day, on a screen of its own.
 Future<void> openStudySession(NavigatorState navigator) => navigator.push(
   MaterialPageRoute<void>(
-    builder: (context) => Scaffold(
-      appBar: AppBar(
-        title: Text(context.l10n.study),
-        leading: const PageBackButton(),
-        actions: const [SettingsButton()],
+    // The session takes the focus, for its keys.
+    builder: (context) => BackOnEscape(
+      autofocus: false,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(context.l10n.study),
+          leading: const PageBackButton(),
+          actions: const [SettingsButton()],
+        ),
+        body: const _Session(),
       ),
-      body: const _Session(),
     ),
   ),
 );

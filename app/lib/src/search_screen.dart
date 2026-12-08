@@ -291,6 +291,22 @@ class _SearchScreenState extends State<SearchScreen> {
     return KeyEventResult.handled;
   }
 
+  /// Escape closes the results, wherever the focus is on the screen: the field is empty, and has
+  /// the focus, and the screen is for study again. While an input method is composing, Escape
+  /// belongs to it.
+  KeyEventResult _onScreenKey(FocusNode node, KeyEvent event) {
+    final composing = _session.text.value.composing;
+    if (event is KeyUpEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        !_session.hasQuery ||
+        (composing.isValid && !composing.isCollapsed)) {
+      return KeyEventResult.ignored;
+    }
+    _session.text.clear();
+    _focus.requestFocus();
+    return KeyEventResult.handled;
+  }
+
   Future<void> _openSelected() async {
     final row = await _session.selectedRowOfText();
     if (row != null && mounted) _open(row);
@@ -347,29 +363,33 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Listener(
-          onPointerDown: (event) => _hadFocusAtPointerDown = _focus.hasFocus,
-          child: TextField(
-            controller: _session.text,
-            focusNode: _focus,
-            autofocus: true,
-            onTap: _onFieldTap,
-            style: const TextStyle(fontSize: 18),
-            decoration: InputDecoration(
-              hintText: context.l10n.searchHint,
-              prefixIcon: Icon(Icons.search),
-              border: InputBorder.none,
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _onScreenKey,
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 0,
+          title: Listener(
+            onPointerDown: (event) => _hadFocusAtPointerDown = _focus.hasFocus,
+            child: TextField(
+              controller: _session.text,
+              focusNode: _focus,
+              autofocus: true,
+              onTap: _onFieldTap,
+              style: const TextStyle(fontSize: 18),
+              decoration: InputDecoration(
+                hintText: context.l10n.searchHint,
+                prefixIcon: Icon(Icons.search),
+                border: InputBorder.none,
+              ),
             ),
           ),
+          actions: const [SettingsButton()],
         ),
-        // Back from the settings, the field is empty, as it is back from a page.
-        actions: [SettingsButton(onClosed: _session.text.clear)],
+        // With no query, the screen is for study.
+        body: _session.hasQuery ? _buildResults(theme) : const StudyHome(),
       ),
-      // With no query, the screen is for study.
-      body: _session.hasQuery ? _buildResults(theme) : const StudyHome(),
     );
   }
 

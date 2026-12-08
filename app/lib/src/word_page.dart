@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'l10n.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'character_link.dart';
 import 'dictionary.dart';
@@ -89,6 +90,31 @@ class PageBackButton extends StatelessWidget {
   );
 }
 
+/// Escape goes back, as the back arrow does, wherever the focus is on the screen of `child`. A
+/// field or a dialog that takes Escape first keeps it. With `autofocus`, the screen takes the focus
+/// when it opens, so that Escape reaches it; without, something in `child` takes it.
+class BackOnEscape extends StatelessWidget {
+  const BackOnEscape({super.key, this.autofocus = true, required this.child});
+
+  final bool autofocus;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    autofocus: autofocus,
+    skipTraversal: true,
+    onKeyEvent: (node, event) {
+      if (event is KeyUpEvent ||
+          event.logicalKey != LogicalKeyboardKey.escape) {
+        return KeyEventResult.ignored;
+      }
+      Navigator.maybePop(context);
+      return KeyEventResult.handled;
+    },
+    child: child,
+  );
+}
+
 /// The frame of a word page or a kanji page: the back arrow, search, and settings at the top.
 class PageScaffold extends StatelessWidget {
   const PageScaffold({super.key, required this.child});
@@ -97,18 +123,23 @@ class PageScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: const PageBackButton(),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.search, semanticLabel: context.l10n.searchButton),
-            onPressed: () => openSearchScreen(context),
-          ),
-          const SettingsButton(),
-        ],
+    return BackOnEscape(
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const PageBackButton(),
+          actions: [
+            IconButton(
+              icon: Icon(
+                Icons.search,
+                semanticLabel: context.l10n.searchButton,
+              ),
+              onPressed: () => openSearchScreen(context),
+            ),
+            const SettingsButton(),
+          ],
+        ),
+        body: child,
       ),
-      body: child,
     );
   }
 }

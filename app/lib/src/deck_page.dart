@@ -182,44 +182,52 @@ class _DeckPageState extends State<DeckPage> {
   Widget build(BuildContext context) {
     final cards = _cards;
     final stats = _stats;
-    return Scaffold(
-      appBar: AppBar(
-        leading: const PageBackButton(),
-        title: Text(_name),
-        actions: [
-          if (_own)
-            PopupMenuButton<void Function()>(
-              // Empty, so Flutter does not add its own.
-              tooltip: '',
-              icon: Icon(
-                Icons.adaptive.more,
-                semanticLabel: context.l10n.showMenu,
+    return BackOnEscape(
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const PageBackButton(),
+          title: Text(_name),
+          actions: [
+            if (_own)
+              PopupMenuButton<void Function()>(
+                // Empty, so Flutter does not add its own.
+                tooltip: '',
+                icon: Icon(
+                  Icons.adaptive.more,
+                  semanticLabel: context.l10n.showMenu,
+                ),
+                onSelected: (action) => action(),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: _rename,
+                    child: Text(context.l10n.rename),
+                  ),
+                  PopupMenuItem(
+                    value: _delete,
+                    child: Text(context.l10n.delete),
+                  ),
+                ],
               ),
-              onSelected: (action) => action(),
-              itemBuilder: (context) => [
-                PopupMenuItem(value: _rename, child: Text(context.l10n.rename)),
-                PopupMenuItem(value: _delete, child: Text(context.l10n.delete)),
-              ],
-            ),
-          const SettingsButton(),
-        ],
-      ),
-      body: cards == null || stats == null
-          ? const SizedBox.expand()
-          : ListView(
-              padding: pagePadding,
-              children: [
-                DeckProgress(stats: stats),
-                const SizedBox(height: 16),
-                if (_own) ...[
-                  _AddWords(deck: widget.deck, onAdded: _load),
+            const SettingsButton(),
+          ],
+        ),
+        body: cards == null || stats == null
+            ? const SizedBox.expand()
+            : ListView(
+                padding: pagePadding,
+                children: [
+                  DeckProgress(stats: stats),
                   const SizedBox(height: 16),
-                  for (final card in cards)
-                    _CardLine(card: card, onRemove: () => _remove(card)),
-                ] else
-                  _CardGrid(cards: cards),
-              ],
-            ),
+                  if (_own) ...[
+                    _AddWords(deck: widget.deck, onAdded: _load),
+                    const SizedBox(height: 16),
+                    for (final card in cards)
+                      _CardLine(card: card, onRemove: () => _remove(card)),
+                  ] else
+                    _CardGrid(cards: cards),
+                ],
+              ),
+      ),
     );
   }
 }

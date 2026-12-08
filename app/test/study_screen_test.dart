@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:matsutake/src/dictionary.dart';
 import 'package:matsutake/src/heatmap.dart';
 import 'package:matsutake/src/search_screen.dart';
-import 'package:matsutake/src/settings_screen.dart' show SettingsPanel;
 import 'package:matsutake/src/study_screen.dart';
 import 'package:matsutake/src/word_page.dart' show PageBackButton;
 import 'package:matsutake/src/rust/api.dart';
@@ -147,6 +146,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
     await settle(tester, find.textContaining('20 new', findRichText: true));
     expect(find.textContaining('20 new', findRichText: true), findsOneWidget);
+
+    // Escape leaves the session.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester, find.text('Jiten dramas 2k'));
+    expect(find.text('Show answer  (Space)'), findsNothing);
+    expect(find.byType(StudyHome), findsOneWidget);
   }, skip: _missing.isNotEmpty);
 
   /// Shows the study screen, with the library, in a window of `width` logical pixels.
@@ -268,6 +273,14 @@ void main() {
     await settle(tester, find.byType(StudyHome));
     expect(find.byType(StudyHome), findsOneWidget);
 
+    // Escape closes the results.
+    await tester.enterText(find.byType(TextField), 'neko');
+    await settle(tester, find.text('猫'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester, find.byType(StudyHome));
+    expect(session.text.text, isEmpty);
+    expect(find.byType(StudyHome), findsOneWidget);
+
     // Back from the page of a result, the field is empty and the screen is for study.
     await tester.enterText(find.byType(TextField), 'neko');
     await settle(tester, find.text('猫'));
@@ -278,13 +291,14 @@ void main() {
     expect(session.text.text, isEmpty);
     expect(find.byType(StudyHome), findsOneWidget);
 
-    // Back from the settings too.
+    // Escape goes back from the page too.
     await tester.enterText(find.byType(TextField), 'neko');
     await settle(tester, find.text('猫'));
-    await tester.tap(find.byIcon(Icons.settings_outlined));
-    await settle(tester, find.byType(SettingsPanel));
+    await tester.tap(find.text('猫').first);
+    await settle(tester, find.byType(PageBackButton));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester, find.byType(StudyHome));
+    expect(find.byType(PageBackButton), findsNothing);
     expect(session.text.text, isEmpty);
   }, skip: _missing.isNotEmpty);
 }

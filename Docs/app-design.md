@@ -205,17 +205,19 @@ next page that the user opens.
 
 **A page**
 
-Each page has a top bar with the back arrow and the search icon. A kanji page then has a header,
-a row of tabs, and the content of the selected tab under them, in 1 scroll: the page scrolls as a
+Each page has a top bar with the back arrow and the search icon. Escape goes back too, on a page of
+a word, a kanji, or a deck, and in a study session, unless a field or a dialog takes it first (the
+follow-up question of Explain gives the keys back to the session). A kanji page then has a header, a
+row of tabs, and the content of the selected tab under them, in 1 scroll: the page scrolls as a
 whole, and nothing in a tab scrolls by itself. Scrolling down takes the header, then the row of
-tabs, off the top, as any other part of the page; the row of tabs does not stay at the top bar. So
-a tall header, such as the stroke order chart of 鬱, leaves room on a short window as soon as the
-page scrolls. The wheel scrolls the page wherever the pointer is. The content of each tab, and of
-each sub-tab, is a sliver of the page (`CustomScrollView`), so a list of thousands of chips builds
-only the chips in view. A tap on a tab changes the content; a swipe does not, because a swipe
-across the page would compete with the scroll. A tab with nothing in it is hidden: a kanji that is
-not a word has no Dictionary tab, and a kanji in no other word has no Words tab. A page with no tab is
-the header alone, which scrolls.
+tabs, off the top, as any other part of the page; the row of tabs does not stay at the top bar. So a
+tall header, such as the stroke order chart of 鬱, leaves room on a short window as soon as the page
+scrolls. The wheel scrolls the page wherever the pointer is. The content of each tab, and of each
+sub-tab, is a sliver of the page (`CustomScrollView`), so a list of thousands of chips builds only
+the chips in view. A tap on a tab changes the content; a swipe does not, because a swipe across the
+page would compete with the scroll. A tab with nothing in it is hidden: a kanji that is not a word
+has no Dictionary tab, and a kanji in no other word has no Words tab. A page with no tab is the
+header alone, which scrolls.
 
 **Word page**
 
