@@ -66,9 +66,12 @@ impl From<bundler::Error> for CoreError {
             E::NoCover(show) => Self::new(K::NoCover).subject(show),
             E::DownloadFailed(detail) => Self::new(K::DownloadFailed).detail(detail),
             E::BadDownload(detail) => Self::new(K::BadDownload).detail(detail),
-            E::Sudachi(_) | E::SudachiConfig(_) | E::Io(_) | E::Json(_) | E::Data(_) | E::Sql(_) => {
-                Self::internal(e)
-            }
+            E::Sudachi(_)
+            | E::SudachiConfig(_)
+            | E::Io(_)
+            | E::Json(_)
+            | E::Data(_)
+            | E::Sql(_) => Self::internal(e),
         }
     }
 }

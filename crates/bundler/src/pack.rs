@@ -678,12 +678,7 @@ pub fn run(
         })
         .collect();
     if !items.is_empty() {
-        r.ask(
-            Stage::ReadingAgain,
-            "read-second",
-            llm::SECOND,
-            &items,
-        )?;
+        r.ask(Stage::ReadingAgain, "read-second", llm::SECOND, &items)?;
         check()?;
     }
 
@@ -691,7 +686,12 @@ pub fn run(
 
     // translate: once, then what the cap cut off again with a bigger cap
     let items = stages::translation_prompts(&work)?;
-    r.ask(Stage::Translating, "translate-live", llm::TRANSLATOR, &items)?;
+    r.ask(
+        Stage::Translating,
+        "translate-live",
+        llm::TRANSLATOR,
+        &items,
+    )?;
     let done = stages::model_translations(&work);
     let todo: BTreeMap<String, String> = items
         .into_iter()
@@ -724,12 +724,7 @@ pub fn run(
     // choose
     let items = stages::homograph_prompts(&work)?;
     if !items.is_empty() {
-        r.ask(
-            Stage::ChoosingWords,
-            "choose",
-            llm::FIRST,
-            &items,
-        )?;
+        r.ask(Stage::ChoosingWords, "choose", llm::FIRST, &items)?;
     }
     r.check_cancel()?;
 

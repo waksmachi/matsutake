@@ -136,9 +136,7 @@ impl Jimaku {
             let mut chunk = [0; 16 * 1024];
             loop {
                 watch.check()?;
-                let n = reader
-                    .read(&mut chunk)
-                    .map_err(|e| Error::Unreachable {
+                let n = reader.read(&mut chunk).map_err(|e| Error::Unreachable {
                     service: Service::Jimaku,
                     detail: e.to_string(),
                 })?;

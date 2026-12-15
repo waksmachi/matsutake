@@ -33,13 +33,10 @@ pub fn cover_url(id: u32) -> Result<String, Error> {
             detail: e.to_string(),
         })?;
     let status = res.status().as_u16();
-    let body: Value = res
-        .body_mut()
-        .read_json()
-        .map_err(|e| Error::Unreachable {
-            service: Service::AniList,
-            detail: e.to_string(),
-        })?;
+    let body: Value = res.body_mut().read_json().map_err(|e| Error::Unreachable {
+        service: Service::AniList,
+        detail: e.to_string(),
+    })?;
     if status != 200 {
         return Err(Error::Refused {
             service: Service::AniList,
@@ -61,13 +58,10 @@ fn cover_of(body: &Value) -> Option<String> {
 /// The bytes of the cover of the show `id`.
 pub fn cover(id: u32) -> Result<Vec<u8>, Error> {
     let url = cover_url(id)?;
-    let mut res = agent()
-        .get(&url)
-        .call()
-        .map_err(|e| Error::Unreachable {
-            service: Service::AniList,
-            detail: e.to_string(),
-        })?;
+    let mut res = agent().get(&url).call().map_err(|e| Error::Unreachable {
+        service: Service::AniList,
+        detail: e.to_string(),
+    })?;
     let status = res.status().as_u16();
     if status != 200 {
         return Err(Error::Refused {
