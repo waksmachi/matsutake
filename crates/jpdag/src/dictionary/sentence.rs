@@ -59,6 +59,16 @@ pub enum BundleRole {
     Supplementary,
 }
 
+/// A word of the sentences of a bundle, as they write it, and how many times it comes so.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct BundleWord {
+    pub word_id: u32,
+    /// The characters of the sentences that the word covers, or `None` where the bundle did not
+    /// find them.
+    pub text: Option<String>,
+    pub count: u32,
+}
+
 /// A bundle that the dictionary attached, and its connection.
 pub(super) struct Attached {
     pub(super) conn: Connection,
@@ -163,6 +173,13 @@ fn spelling_span(
     let at = text.find(stem)?;
     let start = text[..at].chars().count() as u32;
     Some((start, start + stem.chars().count() as u32))
+}
+
+/// Whether the characters `text` of a sentence can be the spelling `spelling` of a card, as
+/// [`Dictionary::card_sentence`] matches them: a conjugated verb matches its dictionary form.
+pub(crate) fn spelling_matches(text: &str, spelling: &str) -> bool {
+    let length = text.chars().count() as u32;
+    spelling_span(text, Some(0), Some(length), spelling).is_some()
 }
 
 /// The parts of a sentence with furigana, as a bundle writes it: `[場所|ば|しょ]とかある？`. A
@@ -284,6 +301,46 @@ impl Dictionary {
             Some(b) => row(&b.conn, "SELECT count(*) FROM sentence", []),
             None => Ok(None),
         }
+    }
+
+    /// What the words of the bundle with the id `id` were made from, if it is attached: its
+    /// version, and its numbers of sentences and of words. It changes whenever its words do, as a
+    /// content pack that the app builds again on the same day keeps its version.
+    pub fn bundle_fingerprint(&self, id: &str) -> Result<Option<String>, Error> {
+        let Some(bundle) = self.bundles.iter().find(|b| b.info.id == id) else {
+            return Ok(None);
+        };
+        let counts: Option<(u32, u32, Option<i64>)> = row(
+            &bundle.conn,
+            "SELECT (SELECT count(*) FROM sentence), (SELECT count(*) FROM sentence_word),
+                    (SELECT max(id) FROM sentence)",
+            [],
+        )?;
+        let (sentences, words, last) = counts.unwrap_or_default();
+        Ok(Some(format!(
+            "{} {sentences} {words} {}",
+            bundle.info.version,
+            last.unwrap_or(0)
+        )))
+    }
+
+    /// The words of the sentences of the bundle with the id `id`, if it is attached: each word
+    /// with the characters that it covers, and the number of times that it comes so.
+    pub fn bundle_words(&self, id: &str) -> Result<Option<Vec<BundleWord>>, Error> {
+        let Some(bundle) = self.bundles.iter().find(|b| b.info.id == id) else {
+            return Ok(None);
+        };
+        let words = rows(
+            &bundle.conn,
+            "SELECT w.word_id,
+               CASE WHEN w.start IS NOT NULL AND w.end > w.start
+                    THEN substr(s.text, w.start + 1, w.end - w.start) END AS text,
+               count(*) AS count
+             FROM sentence_word w JOIN sentence s ON s.id = w.sentence_id
+             GROUP BY w.word_id, text",
+            [],
+        )?;
+        Ok(Some(words))
     }
 
     /// The number of example sentences of the word `word_id` in all the bundles: the number of

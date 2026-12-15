@@ -1,4 +1,4 @@
-# Learning: word lists, focus, and FSRS reviews
+# Learning: word lists, the goal, and FSRS reviews
 
 ## 1. Summary
 
@@ -12,7 +12,7 @@ cards.
 Decks may be constructed from scratch within the app or imported from external sources.
 
 Before study, the study tab displays a list of the user's decks. Each deck displays the user's
-progress on the contained cards. The user selects the deck(s) they want to focus on.
+progress on the contained cards. The user selects the deck they want to focus on: their goal.
 
 During study, flashcards are displayed to the user. The front of the flashcard contains a 
 dynamically chosen example sentence with the word under review highlighted. The back of the
@@ -25,9 +25,9 @@ The user then marks how difficult the review was, which is used as input to the 
 This design covers:
 
 - `user.db`, which stores the user's data, and `jpdag::user`, the module that owns it
-- cards, decks, focus, and the daily review queue
+- cards, decks, the goal, and the daily review queue
 - scheduling with FSRS
-- the study screen and the decks screen
+- the study screen and the goals page
 - importing decks, including their review history
 
 `Docs/future-work.md` lists what this design leaves out.
@@ -39,8 +39,8 @@ This design covers:
 | Card | The unit the user reviews: one spelling of one JMdict entry, read one way (section 4) |
 | Spelling | How a word is written: a written form such as 独り, or the word in kana, such as ひとり |
 | Deck | An ordered set of cards: built in, shipped in a bundle, made in the app, or imported |
-| Focus | The decks that new cards come from, in priority order |
-| Known | A mark the user sets on a card. A known card is never reviewed: it is the only way out of review. |
+| Goal | The deck that new cards come from, or none |
+| Known | A mark the user sets on a card. A known card is never reviewed: it is the only way out of review. Its progress is mature, in every count of progress, as the mark does not show that the user knows the word. |
 | New card | A card the user hasn't seen yet |
 | Learning card | A card in its first steps, shown again later the same day |
 | Review card | A card with an interval of a day or more |
@@ -113,9 +113,10 @@ CREATE TABLE review (
 CREATE TABLE deck (
   id           INTEGER PRIMARY KEY,
   name         TEXT NOT NULL,
-  source       TEXT NOT NULL,                         -- builtin, bundle, app, or import
-  source_id    TEXT,                                  -- jiten-dr-2k, or the deck's id in a bundle
-  version      TEXT,
+  source       TEXT NOT NULL,                         -- builtin, bundle, app, import, or pack
+  source_id    TEXT,                                  -- frequency, the deck's id in a bundle,
+                                                      -- or the id of the bundle of a pack
+  version      TEXT,                                  -- for a pack, what its words came from
   card_order   TEXT NOT NULL CHECK (card_order IN ('natural', 'frequency'))
 ) STRICT;
 
@@ -126,12 +127,13 @@ CREATE TABLE deck_item (
   spelling     TEXT,
   reading      TEXT,
   text         TEXT NOT NULL,                         -- the item as its source wrote it
+  weight       INTEGER,                               -- for a pack, the times the card comes
   PRIMARY KEY (deck_id, position)
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE focus (
-  deck_id      INTEGER PRIMARY KEY REFERENCES deck(id),
-  priority     INTEGER NOT NULL UNIQUE                -- 1 is the first deck
+CREATE TABLE goal (
+  id           INTEGER PRIMARY KEY CHECK (id = 1),    -- one row at most
+  deck_id      INTEGER NOT NULL REFERENCES deck(id) ON DELETE CASCADE
 ) STRICT;
 
 CREATE TABLE mark (                                   -- the cards the user knows
@@ -142,6 +144,13 @@ CREATE TABLE mark (                                   -- the cards the user know
                                                       -- the user, or the grammar words
   marked_at    INTEGER NOT NULL,
   PRIMARY KEY (word_id, spelling, reading)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE grammar_flag (                           -- entries flagged as grammar in a debug build
+  word_id      INTEGER NOT NULL,                      -- the entry
+  spelling     TEXT NOT NULL,                         -- the spelling flagged, as FILLERS has one
+  flagged_at   INTEGER NOT NULL,
+  PRIMARY KEY (word_id)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE setting (
@@ -165,29 +174,30 @@ FSRS parameters reads it (section 7), and imports add to it (section 10).
 | `rollover_hour` | 4 |
 | `fsrs_parameters` | the FSRS-6 defaults, until the user fits their own |
 
-## 6. Decks and focus
+## 6. Decks and the goal
 
 | Source | Decks | Cards |
 | --- | --- | --- |
-| Built in | jiten-dr-2k, jiten-dr-5k | The first 2,000 or 5,000 cards by rank (section 6.1). The grammar words (section 6.2) are left out and the next cards take their place, so the 2k reaches rank 2,133. 日本＝にほん (about 650) comes long before 日本＝にっぽん (about 34,000). A query generates them, so they have no `deck_item` rows. |
+| Built in | frequency | Every ranked card (section 6.1), 160,529 of them, in the order of its rank, with no end. The grammar words (section 6.2) are left out. 日本＝にほん (about 650) comes long before 日本＝にっぽん (about 34,000). A query generates it, so it has no `deck_item` rows: each card has its own rank, so the rank is its position, and the index of the ranks finds the next new card without reading the others. Its size is the number of ranked cards less the grammar words among them, and the count of its new cards stops at the new cards left for the day. Migration 8 made it of the decks of the first 2,000 and 5,000 cards, jiten-dr-2k and jiten-dr-5k: a goal of either, and the cards that either introduced, went to it. Its progress is that of its milestone (`User::frequency_progress`): the first of the top 1,000, 2,000, 5,000, 10,000, 20,000, and 50,000 cards by rank, or of every card, that has a card the user has not seen, less the grammar words among them. |
 | Bundle | Kaishi 1.5k, and other decks shipped as content | Bundle schema 2 adds `deck` and `deck_item` tables. `ingest` builds Kaishi into a bundle. |
 | Made in the app | Decks the user puts together | `deck_item` rows, added from word pages |
 | Imported | `.apkg` decks (section 10) and text files | `deck_item` rows, each resolved to a JMdict entry |
+| Content pack | The words of a supplementary bundle, such as the subtitles of a show | `deck_item` rows that `User::sync_pack_decks` makes from the bundle (section 6.3) |
 
 Each deck is ordered either in its natural order or by frequency (`deck.card_order`). A new
-`user.db` focuses on jiten-dr-2k.
+`user.db` has the frequency deck as its goal.
 
-**New cards.** Each day's new cards come from the focused decks in priority order: every new card
-of the first deck, in that deck's order, then those of the second, and so on. Cards that already
-exist or are marked are skipped, so a card in two decks is introduced once, from the
-higher-priority deck.
+**New cards.** Each day's new cards come from the goal, in its order. Cards that already exist or
+are marked are skipped, so a card in two decks is introduced once. When the goal has no new card
+left, or the user has no goal, no new card comes until the user chooses another. The goal was
+once a list of decks in priority order; migration 7 keeps the first of each user's list.
 
 **Items with no entry.** Imported decks and Jiten identify a word by spelling and reading, not by
 entry. When two entries share a spelling and reading, as with 元＝もと, the item goes to the more
-frequent entry, and the decks screen lets the user reassign it.
+frequent entry, and the deck page will let the user reassign it.
 
-**Leaving focus.** A deck out of focus contributes no new cards, but its existing cards stay in
-the review queue.
+**Another goal.** A deck that is no longer the goal contributes no new cards, but its existing
+cards stay in the review queue. Deleting the goal's deck leaves the user with no goal.
 
 ### 6.1 Ranks of spellings and readings
 
@@ -268,8 +278,38 @@ Each open of `user.db` marks their cards known (source `grammar`): each card of 
 or of 1 kana, that content.db ranks, that a deck has, or that the user studied. It does so again
 at every open, as a new content.db can change the entries, and removes the marks of a card that is
 no longer grammar; a mark the user set stays. So decks never introduce them, and sentence scoring
-counts them as familiar (section 9). The learner meets them in the sentences, where a tap and
+counts them as familiar (section 9). No deck has them, nor do its stats (`DeckRow::items`): the
+card counts, the coverage of a pack, and the progress of a milestone are of words the user
+studied or marked, and a user does not know a part of every text by being new. A deck the user
+made leaves out a grammar word added to it. The learner meets them in the sentences, where a tap and
 Explain give their use.
+
+A debug build finds more fillers in study: a muted Grammar link beside Skip flags the card's entry
+as grammar (`User::flag_grammar`, table `grammar_flag`, migration 9), and prints its line for
+`FILLERS`, as `(2002400, "うーん"),`. Each card of a flagged entry is a grammar word at once, as a
+filler's is, until a snack bar's Undo unflags it. The flags are candidates: moved into `FILLERS`,
+they are grammar in every build, and the rows of `grammar_flag` can go.
+
+### 6.3 The decks of content packs
+
+A content pack's deck (`deck.source` `pack`, `source_id` the id of its bundle) has the cards of the
+words of the pack's sentences, the most frequent in them first, so the user understands most of
+the pack soonest. Each `sentence_word` row is 1 occurrence. It counts for the card of its word whose
+spelling the text of the sentence has, as a card's sentence matches its spelling (a conjugated verb
+matches its dictionary form), the best ranked if several do. An occurrence whose text matches no
+card, or whose characters the bundle did not find, counts for the word's best ranked card. Cards
+with as many occurrences go by rank. `deck_item.weight` keeps each card's occurrences, and the
+deck's coverage is the share of all of them whose cards the user studies or knows
+(`DeckStats::occurrences`, the occurrences by the progress of their cards). The grammar words
+are left out of it, as of every deck (section 6.2), so a new user covers none of a pack.
+
+The study home makes each supplementary bundle's deck the first time it sees the bundle, and again
+when the bundle changes: `deck.version` keeps its version and its numbers of sentences and of words,
+as a pack that the app builds again on the same day keeps its version. A deck made again keeps its
+id, and stays the goal if it was. A core bundle, such as Tatoeba, has sentences of every word, so
+it has no deck. Only a pack whose sentences are in use can be the goal: turning off the pack that
+is the goal leaves the user with none, once they agree. A pack that is turned off keeps its deck;
+a deleted pack's deck goes, and the goal with it if it was.
 
 ## 7. Scheduling
 
@@ -375,7 +415,7 @@ knows at once is skipped (marked known) instead. Keys: Space shows the back and 
 
 **Text files.** One word per line, optionally followed by a tab and a reading. Each item resolves
 to a JMdict entry the same way `tatoeba` resolves the Tatoeba index: by written form, then by
-reading to choose between entries, then by frequency. The decks screen lists items that resolve
+reading to choose between entries, then by frequency. The deck page will list items that resolve
 to no entry or to several, and the user picks.
 
 **`.apkg` decks.** An `.apkg` file is a zip containing the collection, a SQLite database:
@@ -391,24 +431,28 @@ which note fields hold the word and the reading. The import then:
    memory state from a review history). If two notes resolve to the same card, their histories
    merge.
 
-## 11. The decks screen
+## 11. The goals
 
-Above the decks, a calendar heatmap of the review log: the last 26 weeks, a column for each week
-from Sunday to Saturday, and a square for each day in shades of green, darker for more reviews.
-Each answer is 1 review, and a day starts at the rollover hour.
+The study home shows the goal in a box, with a bar of its cards by state, or for the frequency
+goal those of its milestone, and a legend of the states; its Change button opens the goals page (`Docs/app-design.md`). Below the box, a
+calendar heatmap of the review log: the last 26 weeks, a column for each week from Sunday to
+Saturday, and a square for each day in shades of green, darker for more reviews. Each answer is 1
+review, and a day starts at the rollover hour.
 
-For each deck:
+The Goals tab of the goals page lists the decks by kind: frequency (built in), content packs whose
+sentences are in use, and decks the user made. Choose makes a deck the goal and goes back to the
+study home; Unset, on the goal's card, leaves the user with no goal. Its other tab is the library of content packs. For each deck:
 
-- a bar of its cards by state: new, learning, young, mature, and known
-- the number of cards due today, and their average retrievability
-- a focus switch, and a handle to drag the deck to its priority
-- its order: natural or frequency
-- a button that opens it
+- its number of cards, or for the frequency deck its milestone, and a bar of its cards seen and
+  unseen
+- for a content pack, 2 bars: its unique words seen, and its coverage
+- a tap that opens its details: a pack's dialog, or the page of a deck the user made, which
+  chooses its order, natural or frequency
 
 Below the decks, "New deck" makes an empty deck and opens it.
 
-Opening a built-in deck shows a grid of its cards, coloured by retrievability: a faint square for a
-new card, the darkest shade for a known card. Opening a deck the user made lists its cards, each
+Opening a pack's deck shows a grid of its cards, coloured by retrievability: a faint square for a
+new card, the darkest shade for a card marked known, which is mature and has no retrievability. Opening a deck the user made lists its cards, each
 with a button that removes it, under a field that searches for words: a word lists its cards, each
 with a button that adds it. Its menu renames or deletes the deck; a deleted deck's cards keep their
 reviews. Each card links to its word page.
@@ -423,7 +467,7 @@ and where the user is with each. Unmarking will happen there. Its design is open
 ## 12. Architecture
 
 ```
-app/ (study screen, decks screen)
+app/ (study screen, goals page)
   │
   ▼
 crates/jpdag-ffi
@@ -441,11 +485,12 @@ crates/jpdag
 | `next_card()` | The next card in the queue, with its sentence, its entry, and the interval each rating would give |
 | `answer(card, rating, sentence, duration)` | Records a review and returns the next card |
 | `undo()` | Undoes the last review |
-| `decks()`, `deck_stats(deck)`, `deck_cards(deck)` | Data for the decks screen |
+| `decks()`, `deck_stats(deck)`, `deck_cards(deck)`, `frequency_progress()` | Data for the goal box and the goals page |
 | `review_days(days)` | The reviews of each of the last days, for the heatmap |
 | `create_deck(name)`, `rename_deck(deck, name)`, `delete_deck(deck)`, `add_to_deck(deck, card)`, `remove_from_deck(deck, card)` | Decks made in the app |
 | `word_cards(word)` | The cards of a word with their status, for its word page |
-| `set_focus(decks)`, `set_card_order(deck, order)` | Focus and ordering |
+| `set_goal(deck)`, `set_card_order(deck, order)` | The goal, or none, and ordering |
+| `sync_pack_decks(dictionary)`, `forget_pack_deck(bundle)` | The decks of the content packs (section 6.3) |
 | `mark_known(card)`, `unmark(card)` | Known cards |
 | `import_text(path)`, `import_apkg(path, fields, history)` | Imports |
 | `settings()`, `set_setting(key, value)` | Settings |
@@ -453,7 +498,7 @@ crates/jpdag
 ## 13. Phases
 
 1. **Reviews:** ranks of spellings and readings (section 6.1), `user.db`, `jpdag::user`,
-   scheduling, the daily queue, the built-in decks, focus, and the study screen.
+   scheduling, the daily queue, the built-in decks, the goal, and the study screen.
 2. **Knowledge:** the decks screen, decks made in the app, known cards and the basics, and
    scoring sentences by the words the user knows (section 9).
 3. **Imports:** bundle schema 2 (decks, and the spelling and reading of sentence words), Kaishi as

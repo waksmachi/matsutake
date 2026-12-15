@@ -7,7 +7,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `convert`, `lock`, `lock`, `new_files`, `now`, `pack_of`
+// These functions are ignored because they are not marked as `pub`: `convert`, `lock`, `lock`, `new_files`, `now`, `pack_of`, `stats_of`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The last frequency rank that orders words: the ranks past it are noise.
@@ -209,6 +209,15 @@ Future<void> markKnown({required UserStore user, required CardKey key}) =>
 Future<void> unmark({required UserStore user, required CardKey key}) =>
     RustLib.instance.api.crateApiUnmark(user: user, key: key);
 
+/// Flags the entry of a card as grammar, in a debug build: each card of it is a grammar word, left
+/// out of study and of the stats, until it is unflagged. The flags are candidates for the fillers.
+Future<void> flagGrammar({required UserStore user, required CardKey key}) =>
+    RustLib.instance.api.crateApiFlagGrammar(user: user, key: key);
+
+/// Unflags the entry of a card.
+Future<void> unflagGrammar({required UserStore user, required CardKey key}) =>
+    RustLib.instance.api.crateApiUnflagGrammar(user: user, key: key);
+
 /// The cards of a word, with their status.
 Future<List<CardStatus>> wordCards({
   required UserStore user,
@@ -283,17 +292,43 @@ Future<DeckStats> deckStats({
   utcOffset: utcOffset,
 );
 
+Future<FrequencyProgress> frequencyProgress({
+  required UserStore user,
+  required PlatformInt64 time,
+  required int utcOffset,
+}) => RustLib.instance.api.crateApiFrequencyProgress(
+  user: user,
+  time: time,
+  utcOffset: utcOffset,
+);
+
 /// Undoes the last review, and gives its card, or `None` if there is none.
 Future<CardKey?> undo({required UserStore user}) =>
     RustLib.instance.api.crateApiUndo(user: user);
 
-/// The decks: those in focus first, in priority order.
+/// The decks: the goal first, then the others by name.
 Future<List<Deck>> decks({required UserStore user}) =>
     RustLib.instance.api.crateApiDecks(user: user);
 
-/// Focuses on `decks`, in priority order.
-Future<void> setFocus({required UserStore user, required Int64List decks}) =>
-    RustLib.instance.api.crateApiSetFocus(user: user, decks: decks);
+/// Makes the deck of the words of each content pack that the dictionary attached, or makes it
+/// again if the pack changed.
+Future<void> syncPackDecks({
+  required UserStore user,
+  required Dictionary dictionary,
+}) => RustLib.instance.api.crateApiSyncPackDecks(
+  user: user,
+  dictionary: dictionary,
+);
+
+/// Deletes the deck of the words of the bundle `bundle`, once its content pack is deleted.
+Future<void> forgetPackDeck({
+  required UserStore user,
+  required String bundle,
+}) => RustLib.instance.api.crateApiForgetPackDeck(user: user, bundle: bundle);
+
+/// Makes `deck` the goal, or leaves the user with none.
+Future<void> setGoal({required UserStore user, PlatformInt64? deck}) =>
+    RustLib.instance.api.crateApiSetGoal(user: user, deck: deck);
 
 Future<void> setCardOrder({
   required UserStore user,
@@ -544,6 +579,10 @@ class BundleInfo {
   final String attribution;
   final String? url;
 
+  /// Whether its sentences are those that the user chose to study with, such as a show's, and
+  /// not those of every word, such as Tatoeba's: only such a pack can be a goal.
+  final bool supplementary;
+
   const BundleInfo({
     required this.id,
     required this.title,
@@ -551,6 +590,7 @@ class BundleInfo {
     required this.licence,
     required this.attribution,
     this.url,
+    required this.supplementary,
   });
 
   @override
@@ -560,7 +600,8 @@ class BundleInfo {
       version.hashCode ^
       licence.hashCode ^
       attribution.hashCode ^
-      url.hashCode;
+      url.hashCode ^
+      supplementary.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -572,7 +613,8 @@ class BundleInfo {
           version == other.version &&
           licence == other.licence &&
           attribution == other.attribution &&
-          url == other.url;
+          url == other.url &&
+          supplementary == other.supplementary;
 }
 
 /// A card: 1 spelling of 1 entry, read 1 way.
@@ -602,7 +644,14 @@ class CardKey {
 
 enum CardOrder { natural, frequency }
 
-enum CardProgress { new_, learning, young, mature, known }
+enum CardProgress {
+  new_,
+  learning,
+  young,
+
+  /// Reviewed at an interval of 21 days or more, or marked known.
+  mature,
+}
 
 enum CardState { learning, review, relearning }
 
@@ -795,18 +844,22 @@ class Deck {
   final PlatformInt64 id;
   final String name;
   final DeckSource source;
+
+  /// The id of a built-in deck, `frequency`, or the id of the bundle of a pack's deck.
+  final String? sourceId;
   final CardOrder cardOrder;
 
-  /// The place of the deck in the focus, from 1, or `None` for a deck out of focus.
-  final int? priority;
+  /// Whether the deck is the goal, which new cards come from.
+  final bool isGoal;
   final int size;
 
   const Deck({
     required this.id,
     required this.name,
     required this.source,
+    this.sourceId,
     required this.cardOrder,
-    this.priority,
+    required this.isGoal,
     required this.size,
   });
 
@@ -815,8 +868,9 @@ class Deck {
       id.hashCode ^
       name.hashCode ^
       source.hashCode ^
+      sourceId.hashCode ^
       cardOrder.hashCode ^
-      priority.hashCode ^
+      isGoal.hashCode ^
       size.hashCode;
 
   @override
@@ -827,8 +881,9 @@ class Deck {
           id == other.id &&
           name == other.name &&
           source == other.source &&
+          sourceId == other.sourceId &&
           cardOrder == other.cardOrder &&
-          priority == other.priority &&
+          isGoal == other.isGoal &&
           size == other.size;
 }
 
@@ -863,25 +918,36 @@ class DeckCard {
           retrievability == other.retrievability;
 }
 
-enum DeckSource { builtin, bundle, app, import_ }
+enum DeckSource {
+  builtin,
+  bundle,
+  app,
+  import_,
+
+  /// The words of a content pack, the most frequent in it first.
+  pack,
+}
 
 class DeckStats {
   final int newCards;
   final int learning;
   final int young;
   final int mature;
-  final int known;
   final int dueToday;
   final double? retrievability;
+
+  /// For the deck of a content pack: the times that the words of its sentences come, by the
+  /// progress of their cards.
+  final Occurrences? occurrences;
 
   const DeckStats({
     required this.newCards,
     required this.learning,
     required this.young,
     required this.mature,
-    required this.known,
     required this.dueToday,
     this.retrievability,
+    this.occurrences,
   });
 
   @override
@@ -890,9 +956,9 @@ class DeckStats {
       learning.hashCode ^
       young.hashCode ^
       mature.hashCode ^
-      known.hashCode ^
       dueToday.hashCode ^
-      retrievability.hashCode;
+      retrievability.hashCode ^
+      occurrences.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -903,9 +969,9 @@ class DeckStats {
           learning == other.learning &&
           young == other.young &&
           mature == other.mature &&
-          known == other.known &&
           dueToday == other.dueToday &&
-          retrievability == other.retrievability;
+          retrievability == other.retrievability &&
+          occurrences == other.occurrences;
 }
 
 /// How far a download of the data of builds has come, in bytes (`total` 0 if not known).
@@ -1007,6 +1073,38 @@ class FormReading {
           runtimeType == other.runtimeType &&
           text == other.text &&
           furigana == other.furigana;
+}
+
+/// The user's progress in the frequency deck, which has no end: the milestone they are on, the
+/// first of the most common 1,000, 2,000, 5,000, 10,000, 20,000, and 50,000 cards, or every card,
+/// that has a card they have not seen, and its cards by their progress.
+class FrequencyProgress {
+  /// The number of the most common cards of the milestone.
+  final int top;
+
+  /// Whether the milestone is every ranked card.
+  final bool all;
+
+  /// The cards of the milestone, less the grammar words among them.
+  final DeckStats stats;
+
+  const FrequencyProgress({
+    required this.top,
+    required this.all,
+    required this.stats,
+  });
+
+  @override
+  int get hashCode => top.hashCode ^ all.hashCode ^ stats.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FrequencyProgress &&
+          runtimeType == other.runtimeType &&
+          top == other.top &&
+          all == other.all &&
+          stats == other.stats;
 }
 
 class FuriganaPart {
@@ -1278,6 +1376,36 @@ class NameSpan {
           runtimeType == other.runtimeType &&
           start == other.start &&
           end == other.end;
+}
+
+/// The times that the words of a content pack's sentences come, by the progress of their cards:
+/// a word that comes 5 times counts 5 times.
+class Occurrences {
+  final int newCards;
+  final int learning;
+  final int young;
+  final int mature;
+
+  const Occurrences({
+    required this.newCards,
+    required this.learning,
+    required this.young,
+    required this.mature,
+  });
+
+  @override
+  int get hashCode =>
+      newCards.hashCode ^ learning.hashCode ^ young.hashCode ^ mature.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Occurrences &&
+          runtimeType == other.runtimeType &&
+          newCards == other.newCards &&
+          learning == other.learning &&
+          young == other.young &&
+          mature == other.mature;
 }
 
 /// A pack that the app makes.

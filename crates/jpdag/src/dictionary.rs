@@ -21,8 +21,10 @@ pub use character::{
     CharacterLink, CharacterReading, Form, Kanji, KanjiWords, ReadingKind, Stroke,
 };
 pub use search::{SearchResults, WordSummary};
+pub(crate) use sentence::spelling_matches;
 pub use sentence::{
-    BundleInfo, BundleRole, NameSpan, Sentence, SentenceWord, Translation, furigana_parts,
+    BundleInfo, BundleRole, BundleWord, NameSpan, Sentence, SentenceWord, Translation,
+    furigana_parts,
 };
 pub use word::{Accent, FormReading, FuriganaPart, Gloss, Reading, Sense, Tag, Word, WrittenForm};
 

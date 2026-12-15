@@ -95,7 +95,11 @@
   },
   "searchHint": "Search",
   "@searchHint": {
-    "description": "What the empty search field shows."
+    "description": "What an empty search field shows, such as that of the models."
+  },
+  "searchDictionary": "Search dictionary",
+  "@searchDictionary": {
+    "description": "What the empty search field of the dictionary shows."
   },
   "study": "Study",
   "@study": {
@@ -252,17 +256,7 @@
   },
   "countMature": "{count} mature",
   "@countMature": {
-    "description": "On a deck’s line of counts: its cards reviewed with an interval of 21 days or more.",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "format": "decimalPattern"
-      }
-    }
-  },
-  "countKnown": "{count} known",
-  "@countKnown": {
-    "description": "On a deck’s line of counts: its cards the user marked known.",
+    "description": "On a deck’s line of counts: its cards reviewed with an interval of 21 days or more, and those the user marked known.",
     "placeholders": {
       "count": {
         "type": "int",
@@ -303,11 +297,7 @@
   },
   "stateMature": "mature",
   "@stateMature": {
-    "description": "The state of a card reviewed with an interval of 21 days or more."
-  },
-  "stateKnown": "known",
-  "@stateKnown": {
-    "description": "The state of a card the user marked known."
+    "description": "The state of a card reviewed with an interval of 21 days or more, or marked known."
   },
   "newDeck": "New deck",
   "@newDeck": {
@@ -682,7 +672,7 @@
   },
   "enabled": "Enabled",
   "@enabled": {
-    "description": "The checkbox of a content pack that turns the use of its sentences on or off."
+    "description": "The checkbox in a content pack’s dialog that turns the use of its sentences on or off. Only a pack that is enabled can be a goal."
   },
   "packSize": "Size",
   "@packSize": {
@@ -886,11 +876,11 @@
   },
   "decks": "Decks",
   "@decks": {
-    "description": "The title of the panel of the user’s decks on the study home."
+    "description": "The title of the section of the decks the user made, on the goals page."
   },
   "library": "Library",
   "@library": {
-    "description": "The title of the panel of the user’s content packs on the study home."
+    "description": "The tab of the goals page with the content packs."
   },
   "deckCards": "{count, plural, =1{1 card} other{{count} cards}}",
   "@deckCards": {
@@ -902,17 +892,13 @@
       }
     }
   },
-  "deckOrder": "Deck order",
+  "deckOrder": "As listed",
   "@deckOrder": {
-    "description": "A choice of a deck’s order of new cards: the order of the deck."
+    "description": "On the page of a deck the user made or imported, a choice of the order of its new cards: the order of the deck."
   },
-  "frequencyOrder": "Frequency order",
+  "frequencyOrder": "Most common first",
   "@frequencyOrder": {
-    "description": "A choice of a deck’s order of new cards: the most frequent words first."
-  },
-  "openDeck": "Open deck",
-  "@openDeck": {
-    "description": "The label of the button that opens a deck’s page, for screen readers."
+    "description": "On the page of a deck the user made or imported, a choice of the order of its new cards: the most frequent words first."
   },
   "countToReview": "{count} to review",
   "@countToReview": {
@@ -1180,5 +1166,129 @@
         "type": "String"
       }
     }
+  },
+  "goal": "Goal",
+  "@goal": {
+    "description": "The title of the box on the study home that says what new cards come from: the goal."
+  },
+  "changeGoal": "Change",
+  "@changeGoal": {
+    "description": "The button of the goal box that opens the goals page, to choose the goal."
+  },
+  "chooseGoal": "Choose",
+  "@chooseGoal": {
+    "description": "The button of the goal box when the user has no goal: it opens the goals page. Also the button of each goal on the goals page, which makes it the goal and goes back to the study home."
+  },
+  "currentGoal": "Current goal",
+  "@currentGoal": {
+    "description": "On the goals page, in place of the Choose button of the goal the user has."
+  },
+  "unsetGoal": "Unset",
+  "@unsetGoal": {
+    "description": "The button on the card of the goal, on the goals page, that leaves the user with no goal."
+  },
+  "noGoal": "No goal",
+  "@noGoal": {
+    "description": "In the goal box when no goal is on."
+  },
+  "noGoalHint": "You’ll only review until you choose one.",
+  "@noGoalHint": {
+    "description": "In the goal box when the user has no goal, under “No goal”: Study brings reviews but no new cards."
+  },
+  "goals": "Goals",
+  "@goals": {
+    "description": "The tab of the goals page where the user chooses the goal; without content packs (in a test), the title of the page."
+  },
+  "frequencyGoal": "Most common words",
+  "@frequencyGoal": {
+    "description": "The name of the frequency goal: every word of Japanese, the most common first, with no end."
+  },
+  "frequencyTop": "Top {count}",
+  "@frequencyTop": {
+    "description": "Under the name of the frequency goal: its milestone, the most common words up to count, which its bar shows.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "frequencyAll": "All {count}",
+  "@frequencyAll": {
+    "description": "Under the name of the frequency goal: its last milestone, every word, which its bar shows.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "goalsPacks": "Content packs",
+  "@goalsPacks": {
+    "description": "The title of the section of the goals of the words of content packs, on the goals page."
+  },
+  "goalsNoPacks": "No content packs yet. You can make one in the Library.",
+  "@goalsNoPacks": {
+    "description": "In place of the content pack goals, when the user has no content pack of their own."
+  },
+  "uniqueWords": "Unique words",
+  "@uniqueWords": {
+    "description": "Beside the first bar of a content pack’s goal: its words that the user studies or knows, each word counted once."
+  },
+  "coverage": "Coverage",
+  "@coverage": {
+    "description": "Beside the second bar of a content pack’s goal: the words of its sentences that the user studies or knows, each counted as many times as it comes."
+  },
+  "barPercent": "{percent}%",
+  "@barPercent": {
+    "description": "At the end of a bar of a content pack’s goal: the share of the bar that the user studies or knows.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "packsNotInUse": "{count, plural, =1{1 more is turned off in the Library.} other{{count} more are turned off in the Library.}}",
+  "@packsNotInUse": {
+    "description": "Below the content packs on the goals page: the packs whose sentences are off, which can't be goals until they're on.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "stopUsingPack": "Stop using {pack}?",
+  "@stopUsingPack": {
+    "description": "The title of the dialog that asks before the sentences of a content pack that is the goal stop being used.",
+    "placeholders": {
+      "pack": {
+        "type": "String"
+      }
+    }
+  },
+  "stopUsingGoal": "It’s your goal. You’ll only review until you choose another.",
+  "@stopUsingGoal": {
+    "description": "In the dialog that asks before the sentences of a content pack that is the goal stop being used."
+  },
+  "stopUsing": "Stop using",
+  "@stopUsing": {
+    "description": "The button of the dialog that stops the use of a content pack’s sentences, and so its goal."
+  },
+  "progressNew": "New",
+  "@progressNew": {
+    "description": "In the legend of a goal’s progress bar: the cards the user has not seen."
+  },
+  "progressLearning": "Learning",
+  "@progressLearning": {
+    "description": "In the legend of a goal’s progress bar: the cards in their first steps, or relearning."
+  },
+  "progressYoung": "Young",
+  "@progressYoung": {
+    "description": "In the legend of a goal’s progress bar: the cards reviewed with an interval under 21 days."
+  },
+  "progressMature": "Mature",
+  "@progressMature": {
+    "description": "In the legend of a goal’s progress bar: the cards reviewed with an interval of 21 days or more, and those the user marked known."
   }
 }

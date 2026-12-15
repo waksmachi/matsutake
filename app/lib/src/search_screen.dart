@@ -379,7 +379,7 @@ class _SearchScreenState extends State<SearchScreen> {
               onTap: _onFieldTap,
               style: const TextStyle(fontSize: 18),
               decoration: InputDecoration(
-                hintText: context.l10n.searchHint,
+                hintText: context.l10n.searchDictionary,
                 prefixIcon: Icon(Icons.search),
                 border: InputBorder.none,
               ),

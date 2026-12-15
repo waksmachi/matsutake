@@ -11,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matsutake/src/api_keys.dart';
+import 'package:matsutake/src/dictionary.dart' show UserScope;
 import 'package:matsutake/src/pack_dialogs.dart';
 import 'package:matsutake/src/packs.dart';
 import 'package:matsutake/src/rust/api.dart';
@@ -471,6 +472,78 @@ void main() {
     expect(packs.items, isEmpty);
     expect(Directory('${temp.path}/bundles').listSync(), isEmpty);
   }, skip: _missing.isNotEmpty);
+
+  testWidgets(
+    'a pack that is the goal asks before its sentences stop, and its goal goes with them',
+    (tester) async {
+      final id = (await tester.runAsync(() => make(['1.srt'])))!;
+      await tester.runAsync(() => finish(id));
+      final user = packs.user!;
+      Future<String?> goal() async =>
+          (await tester.runAsync(() => decks(user: user)))!
+              .where((deck) => deck.isGoal)
+              .firstOrNull
+              ?.sourceId;
+      await tester.runAsync(() async {
+        await syncPackDecks(user: user, dictionary: packs.dictionary);
+        final all = await decks(user: user);
+        await setGoal(
+          user: user,
+          deck: all.firstWhere((d) => d.sourceId == id).id,
+        );
+      });
+      await show(
+        tester,
+        UserScope(
+          user: user,
+          child: PackDialog(packs: packs, id: id),
+        ),
+      );
+      bool on() => tester.widget<Checkbox>(find.byType(Checkbox)).value!;
+      expect(on(), isTrue);
+
+      // Cancel keeps the goal.
+      await tester.tap(find.text('Enabled'));
+      await settle(tester);
+      expect(find.text('Stop using Show?'), findsOneWidget);
+      expect(
+        find.text(
+          'It’s your goal. You’ll only review until you choose another.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(on(), isTrue);
+      expect(await goal(), id);
+
+      await tester.tap(find.text('Enabled'));
+      await settle(tester);
+      await tester.tap(find.text('Stop using'));
+      await settle(tester);
+      expect(on(), isFalse);
+      expect(await goal(), isNull);
+
+      // A pack that is no goal stops at once, and starts again.
+      await tester.tap(find.text('Enabled'));
+      await settle(tester);
+      expect(on(), isTrue);
+      await tester.tap(find.text('Enabled'));
+      await settle(tester);
+      expect(find.text('Stop using Show?'), findsNothing);
+      expect(on(), isFalse);
+
+      // A deleted pack's deck goes with it.
+      await tester.runAsync(() => packs.apply({}));
+      await tester.runAsync(
+        () => syncPackDecks(user: user, dictionary: packs.dictionary),
+      );
+      await tester.runAsync(() => packs.delete(id));
+      final left = await tester.runAsync(() => decks(user: user));
+      expect(left!.where((d) => d.source == DeckSource.pack), isEmpty);
+    },
+    skip: _missing.isNotEmpty,
+  );
 }
 
 final _en = lookupAppLocalizations(const Locale('en'));

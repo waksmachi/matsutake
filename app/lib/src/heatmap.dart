@@ -19,6 +19,12 @@ const heatmapWeeks = 26;
 /// The days that the heatmap asks the store for: enough to fill [heatmapWeeks] weeks.
 const heatmapDays = heatmapWeeks * 7;
 
+/// The width of the heatmap at most, from the left edge of its squares to the right, with no gap
+/// after the last week: as wide as what sits above it gets.
+const double heatmapMaxWidth =
+    heatmapWeeks * ReviewHeatmap._week -
+    (1 - ReviewHeatmap._fill) * ReviewHeatmap._week;
+
 /// `date` as its weekday, its month, and its day, in the locale of `l10n`: Wed, Nov 18.
 String shortDate(AppLocalizations l10n, DateTime date) =>
     DateFormat.MMMEd(l10n.localeName).format(date);
@@ -68,8 +74,12 @@ class ReviewHeatmap extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        // The last week has no gap after it.
         final week = constraints.maxWidth.isFinite
-            ? (constraints.maxWidth / heatmapWeeks).clamp(0.0, _week)
+            ? (constraints.maxWidth / (heatmapWeeks - 1 + _fill)).clamp(
+                0.0,
+                _week,
+              )
             : _week;
         return _grid(context, week * _fill, week - week * _fill);
       },
@@ -134,7 +144,7 @@ class ReviewHeatmap extends StatelessWidget {
       final sunday = start + week * 7;
       columns.add(
         SizedBox(
-          width: cell + gap,
+          width: week == heatmapWeeks - 1 ? cell : cell + gap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

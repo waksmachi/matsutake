@@ -1,6 +1,5 @@
 //! The daily queue: the learning cards that are due, then the review cards due today, the least
-//! likely to be recalled first, with the new cards of the decks in focus spread evenly among
-//! them.
+//! likely to be recalled first, with the new cards of the goal spread evenly among them.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -171,7 +170,7 @@ impl User {
         if left == 0 {
             return Ok(0);
         }
-        Ok(left.min(self.unseen_count()?))
+        self.unseen_count(left)
     }
 
     /// The next card of the queue, or `None` if no card is due before the next day.

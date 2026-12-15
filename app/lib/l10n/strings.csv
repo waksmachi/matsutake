@@ -12,7 +12,8 @@ keyNotSaved,"An error when the system’s secret store, such as the keychain of 
 keyNotRemoved,"An error when the system’s secret store, such as the keychain of macOS, could not delete the user’s API key of a service: Jimaku or OpenRouter. detail is what the store said, with its code.",service detail,Couldn’t remove your {service} key: {detail}
 formOf,"The label of a character that is a form of another (a radical’s variant, as 亻 of 人), on its search row and its tooltip.",base,form of {base}
 characterLabel,The label of a character’s row in the search results.,,character
-searchHint,What the empty search field shows.,,Search
+searchHint,"What an empty search field shows, such as that of the models.",,Search
+searchDictionary,What the empty search field of the dictionary shows.,,Search dictionary
 study,"The tooltip of the button that opens the study screen, and the title and button that start studying.",,Study
 noWords,"After the search results, when the query matched characters but no words.",,No words
 noResults,Shown when the query matched nothing.,,No results
@@ -41,15 +42,13 @@ more,A button that loads more example sentences.,,More
 countNew,On a deck’s line of counts: its cards not studied yet. Also the cards left today on the study screen.,count,{count} new
 countLearning,On a deck’s line of counts: its cards in their first steps. Also the cards left today on the study screen.,count,{count} learning
 countYoung,On a deck’s line of counts: its cards reviewed with an interval under 21 days.,count,{count} young
-countMature,On a deck’s line of counts: its cards reviewed with an interval of 21 days or more.,count,{count} mature
-countKnown,On a deck’s line of counts: its cards the user marked known.,count,{count} known
+countMature,"On a deck’s line of counts: its cards reviewed with an interval of 21 days or more, and those the user marked known.",count,{count} mature
 dueToday,On a deck’s line of counts: its cards to review today.,count,{count} due today
 recallPercent,"The chance of recalling a card, or the mean chance of a deck’s cards.",percent,{percent}% recall
 stateNew,The state of a card not studied yet.,,new
 stateLearning,The state of a card in its first steps.,,learning
 stateYoung,The state of a card reviewed with an interval under 21 days.,,young
-stateMature,The state of a card reviewed with an interval of 21 days or more.,,mature
-stateKnown,The state of a card the user marked known.,,known
+stateMature,"The state of a card reviewed with an interval of 21 days or more, or marked known.",,mature
 newDeck,"The button that makes a deck, and the title of the dialog that names it.",,New deck
 renameDeck,The title of the dialog that renames a deck.,,Rename deck
 rename,A menu item or button that renames a deck or a content pack.,,Rename
@@ -125,7 +124,7 @@ filesNotBuilt,The status of a content pack with subtitle files that were not bui
 addFiles,"A button of a content pack’s dialog: adds subtitle files, from Jimaku, a site of subtitles, or from the computer, which a dialog asks.",,Add files
 edit,"A button of a content pack’s dialog: lets the user add files, mark files for removal, and rename the pack.",,Edit
 removeFileCount,The title of the dialog that confirms the removal of the files that the user marked in a content pack.,count,"{count, plural, =1{Remove 1 file?} other{Remove {count} files?}}"
-enabled,The checkbox of a content pack that turns the use of its sentences on or off.,,Enabled
+enabled,The checkbox in a content pack’s dialog that turns the use of its sentences on or off. Only a pack that is enabled can be a goal.,,Enabled
 packSize,A line of a content pack’s dialog: the number of its sentences.,,Size
 packVersion,A line of a content pack’s dialog.,,Version
 packLicence,A line of a content pack’s dialog: the licence of its sentences.,,Licence
@@ -158,12 +157,11 @@ nothingFound,When a search of Jimaku finds no show.,,Nothing found.
 filter,What the empty field that filters a show’s subtitle files shows.,,Filter
 noFilesForShow,When Jimaku has no subtitle files for the chosen show.,,No subtitle files for this show.
 fileCount,A number of subtitle files.,count,"{count, plural, =1{1 file} other{{count} files}}"
-decks,The title of the panel of the user’s decks on the study home.,,Decks
-library,The title of the panel of the user’s content packs on the study home.,,Library
+decks,"The title of the section of the decks the user made, on the goals page.",,Decks
+library,The tab of the goals page with the content packs.,,Library
 deckCards,The number of cards of a deck.,count,"{count, plural, =1{1 card} other{{count} cards}}"
-deckOrder,A choice of a deck’s order of new cards: the order of the deck.,,Deck order
-frequencyOrder,A choice of a deck’s order of new cards: the most frequent words first.,,Frequency order
-openDeck,"The label of the button that opens a deck’s page, for screen readers.",,Open deck
+deckOrder,"On the page of a deck the user made or imported, a choice of the order of its new cards: the order of the deck.",,As listed
+frequencyOrder,"On the page of a deck the user made or imported, a choice of the order of its new cards: the most frequent words first.",,Most common first
 countToReview,On the study home: the cards to review today. Its number is bold.,count,{count} to review
 markedKnown,A message after the user marked a card’s word known: it leaves study.,word,Marked {word} known
 undo,The action of a message that undoes what it tells of; or a button that takes the mark off a file of a content pack that was marked for removal.,,Undo
@@ -201,3 +199,27 @@ noAnswer,An error when OpenRouter answered a request with nothing.,,OpenRouter g
 noCover,An error when AniList has no poster of a content pack’s show.,,AniList has no poster of this show.
 downloadFailed,An error when the dictionary that content pack builds need could not be downloaded. detail is what the system said.,detail,Couldn’t download the dictionary: {detail}
 badDownload,"An error when the dictionary that content pack builds need was not what was expected. detail says how, for a developer.",detail,The downloaded dictionary is damaged: {detail}
+goal,The title of the box on the study home that says what new cards come from: the goal.,,Goal
+changeGoal,"The button of the goal box that opens the goals page, to choose the goal.",,Change
+chooseGoal,"The button of the goal box when the user has no goal: it opens the goals page. Also the button of each goal on the goals page, which makes it the goal and goes back to the study home.",,Choose
+currentGoal,"On the goals page, in place of the Choose button of the goal the user has.",,Current goal
+unsetGoal,"The button on the card of the goal, on the goals page, that leaves the user with no goal.",,Unset
+noGoal,In the goal box when no goal is on.,,No goal
+noGoalHint,"In the goal box when the user has no goal, under “No goal”: Study brings reviews but no new cards.",,You’ll only review until you choose one.
+goals,"The tab of the goals page where the user chooses the goal; without content packs (in a test), the title of the page.",,Goals
+frequencyGoal,"The name of the frequency goal: every word of Japanese, the most common first, with no end.",,Most common words
+frequencyTop,"Under the name of the frequency goal: its milestone, the most common words up to count, which its bar shows.",count,Top {count}
+frequencyAll,"Under the name of the frequency goal: its last milestone, every word, which its bar shows.",count,All {count}
+goalsPacks,"The title of the section of the goals of the words of content packs, on the goals page.",,Content packs
+goalsNoPacks,"In place of the content pack goals, when the user has no content pack of their own.",,No content packs yet. You can make one in the Library.
+uniqueWords,"Beside the first bar of a content pack’s goal: its words that the user studies or knows, each word counted once.",,Unique words
+coverage,"Beside the second bar of a content pack’s goal: the words of its sentences that the user studies or knows, each counted as many times as it comes.",,Coverage
+barPercent,At the end of a bar of a content pack’s goal: the share of the bar that the user studies or knows.,percent,{percent}%
+packsNotInUse,"Below the content packs on the goals page: the packs whose sentences are off, which can't be goals until they're on.",count,"{count, plural, =1{1 more is turned off in the Library.} other{{count} more are turned off in the Library.}}"
+stopUsingPack,The title of the dialog that asks before the sentences of a content pack that is the goal stop being used.,pack,Stop using {pack}?
+stopUsingGoal,In the dialog that asks before the sentences of a content pack that is the goal stop being used.,,It’s your goal. You’ll only review until you choose another.
+stopUsing,"The button of the dialog that stops the use of a content pack’s sentences, and so its goal.",,Stop using
+progressNew,In the legend of a goal’s progress bar: the cards the user has not seen.,,New
+progressLearning,"In the legend of a goal’s progress bar: the cards in their first steps, or relearning.",,Learning
+progressYoung,In the legend of a goal’s progress bar: the cards reviewed with an interval under 21 days.,,Young
+progressMature,"In the legend of a goal’s progress bar: the cards reviewed with an interval of 21 days or more, and those the user marked known.",,Mature

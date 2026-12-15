@@ -41,7 +41,7 @@ pub struct ReviewEntry {
 /// The cards of the entry `?1`: each written form with each reading that JMdict allows it, in
 /// the order of the forms and then of the readings, then each reading in kana. The search-only
 /// spellings (`sK`, `sk`) have no cards.
-const CARDS_OF_WORD: &str = "
+pub(super) const CARDS_OF_WORD: &str = "
 SELECT spelling, reading FROM (
   SELECT f.text AS spelling, r.text AS reading, f.position AS form, r.position AS place
   FROM content.written_form f JOIN content.reading r ON r.word_id = f.word_id

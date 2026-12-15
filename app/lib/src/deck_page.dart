@@ -16,14 +16,15 @@ Future<void> openDeckPage(NavigatorState navigator, Deck deck) {
   );
 }
 
-/// The colour of a card in a deck: a faint square for a new card, the darkest shade for a known
-/// card, and a shade by the chance of recall for a card the user studies.
+/// The colour of a card in a deck: a faint square for a new card, a shade by the chance of recall
+/// for a card the user studies, and the darkest shade for a card the user marked known, which is
+/// mature and has no chance of recall.
 Color progressColor(BuildContext context, DeckCard card) {
   final shades = heatShades(context);
   switch (card.progress) {
     case CardProgress.new_:
       return shades[0];
-    case CardProgress.known:
+    case CardProgress.mature when card.retrievability == null:
       return shades[4];
     case CardProgress.learning || CardProgress.young || CardProgress.mature:
       final recall = card.retrievability ?? 0;
@@ -37,8 +38,8 @@ Color progressColor(BuildContext context, DeckCard card) {
   }
 }
 
-/// The progress of a deck: a thin bar of its cards, new, learning, young, mature, and known, in
-/// the shades of the heatmap, and a line of the counts.
+/// The progress of a deck: a thin bar of its cards, new, learning, young, and mature, in the
+/// shades of the heatmap, and a line of the counts.
 class DeckProgress extends StatelessWidget {
   const DeckProgress({super.key, required this.stats});
 
@@ -53,8 +54,7 @@ class DeckProgress extends StatelessWidget {
       (stats.newCards, shades[0], l10n.countNew),
       (stats.learning, shades[1], l10n.countLearning),
       (stats.young, shades[2], l10n.countYoung),
-      (stats.mature, shades[3], l10n.countMature),
-      (stats.known, shades[4], l10n.countKnown),
+      (stats.mature, shades[4], l10n.countMature),
     ];
     final recall = stats.retrievability;
     final line = [
@@ -68,7 +68,9 @@ class DeckProgress extends StatelessWidget {
       children: [
         SizedBox(
           height: 4,
+          // Stretched, as a box with no child has no height of its own.
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (count, color, _) in parts)
                 if (count > 0)
@@ -93,8 +95,9 @@ class DeckProgress extends StatelessWidget {
 
 /// The page of a deck: its progress, and its cards. A built-in deck shows its cards as a grid of
 /// small squares, coloured by the chance of recall; a deck the user made lists them, with a field
-/// to search for words to add, and the menu of the app bar renames or deletes it. Each card opens
-/// its word page.
+/// to search for words to add, and the menu of the app bar renames or deletes it. A deck the user
+/// made or imported chooses the order of its new cards: as listed, or the most common first. Each
+/// card opens its word page.
 class DeckPage extends StatefulWidget {
   const DeckPage({super.key, required this.deck});
 
@@ -107,10 +110,23 @@ class DeckPage extends StatefulWidget {
 class _DeckPageState extends State<DeckPage> {
   late final UserStore _user = UserScope.of(context);
   late String _name = widget.deck.name;
+  late CardOrder _order = widget.deck.cardOrder;
   List<DeckCard>? _cards;
   DeckStats? _stats;
 
   bool get _own => widget.deck.source == DeckSource.app;
+
+  /// Whether the order of its new cards is the user's to choose: the built-in deck is in the order
+  /// of frequency, and a pack's deck in that of the times its words come.
+  bool get _ordered => switch (widget.deck.source) {
+    DeckSource.app || DeckSource.import_ || DeckSource.bundle => true,
+    DeckSource.builtin || DeckSource.pack => false,
+  };
+
+  Future<void> _setOrder(CardOrder order) async {
+    setState(() => _order = order);
+    await setCardOrder(user: _user, deck: widget.deck.id, order: order);
+  }
 
   @override
   void initState() {
@@ -218,6 +234,27 @@ class _DeckPageState extends State<DeckPage> {
                 children: [
                   DeckProgress(stats: stats),
                   const SizedBox(height: 16),
+                  if (_ordered) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: SegmentedButton<CardOrder>(
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                            value: CardOrder.natural,
+                            label: Text(context.l10n.deckOrder),
+                          ),
+                          ButtonSegment(
+                            value: CardOrder.frequency,
+                            label: Text(context.l10n.frequencyOrder),
+                          ),
+                        ],
+                        selected: {_order},
+                        onSelectionChanged: (order) => _setOrder(order.single),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (_own) ...[
                     _AddWords(deck: widget.deck, onAdded: _load),
                     const SizedBox(height: 16),
@@ -309,7 +346,6 @@ String _name(AppLocalizations l10n, DeckCard card) {
     CardProgress.learning => l10n.stateLearning,
     CardProgress.young => l10n.stateYoung,
     CardProgress.mature => l10n.stateMature,
-    CardProgress.known => l10n.stateKnown,
   };
   return [
     name,

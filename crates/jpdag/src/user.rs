@@ -1,4 +1,4 @@
-//! The user's store: `user.db`, which holds the cards, the reviews, the decks, the focus, the
+//! The user's store: `user.db`, which holds the cards, the reviews, the decks, the goal, the
 //! marks, and the settings, as `Docs/learning-design.md` gives them. It attaches `content.db`
 //! read-only, so a query can join the cards of the user with the ranks of the cards.
 
@@ -20,7 +20,9 @@ mod status;
 #[cfg(test)]
 mod tests;
 
-pub use deck::{CardOrder, CardProgress, Deck, DeckCard, DeckSource, DeckStats};
+pub use deck::{
+    CardOrder, CardProgress, Deck, DeckCard, DeckSource, DeckStats, FrequencyProgress, Occurrences,
+};
 pub use known::{BASICS, FILLERS, GRAMMAR_ENTRIES};
 pub use queue::{QueueCounts, ReviewCard};
 pub use schedule::{Rating, State};
@@ -241,9 +243,8 @@ impl User {
     pub fn open(path: &Path, content: &Path) -> Result<User, Error> {
         let mut conn = Connection::open(path)?;
         conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
-        conn.pragma_update(None, "foreign_keys", true)?;
         conn.pragma_update(None, "journal_mode", "wal")?;
-        migrations::migrations().to_latest(&mut conn)?;
+        migrations::migrate(&mut conn)?;
         attach_content(&conn, content)?;
         let mut user = User {
             conn,

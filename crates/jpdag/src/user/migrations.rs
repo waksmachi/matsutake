@@ -152,8 +152,95 @@ CREATE TABLE pack_request (
 ) STRICT;
 ";
 
+/// The decks of the words of content packs (`source` `pack`, `source_id` the id of the bundle),
+/// and the number of times that the card of an item comes in the sentences of its pack. SQLite
+/// cannot change the check of a column, so `deck` is made again; `User::open` turns the foreign
+/// keys off for the migrations ([`migrate`]), so dropping the old table leaves the rows that point
+/// to it.
+const V6: &str = "
+CREATE TABLE deck_new (
+  id           INTEGER PRIMARY KEY,
+  name         TEXT NOT NULL,
+  source       TEXT NOT NULL CHECK (source IN ('builtin', 'bundle', 'app', 'import', 'pack')),
+  source_id    TEXT,                                  -- jiten-dr-2k, the deck's id in a bundle,
+                                                      -- or the id of the bundle of a pack
+  version      TEXT,                                  -- for a pack, what its words were made from
+  card_order   TEXT NOT NULL CHECK (card_order IN ('natural', 'frequency'))
+) STRICT;
+
+INSERT INTO deck_new SELECT id, name, source, source_id, version, card_order FROM deck;
+DROP TABLE deck;
+ALTER TABLE deck_new RENAME TO deck;
+CREATE UNIQUE INDEX deck_source ON deck(source, source_id);
+
+ALTER TABLE deck_item ADD COLUMN weight INTEGER;      -- the times that the card comes in the
+                                                      -- sentences of a pack, for its coverage
+";
+
+/// The focus, a list of decks in priority order, becomes the goal: one deck, or none. A user with
+/// several decks in focus keeps the first.
+const V7: &str = "
+CREATE TABLE goal (
+  id           INTEGER PRIMARY KEY CHECK (id = 1),    -- one row at most
+  deck_id      INTEGER NOT NULL REFERENCES deck(id) ON DELETE CASCADE
+) STRICT;
+
+INSERT INTO goal SELECT 1, deck_id FROM focus ORDER BY priority LIMIT 1;
+DROP TABLE focus;
+";
+
+/// The built-in decks of the first 2,000 and 5,000 cards become one deck of every ranked card, in
+/// the order of their ranks: the frequency deck. A goal of either becomes the frequency deck, and so
+/// do the cards that either introduced. A new `user.db`, which has no deck yet, gets the frequency
+/// deck as `User::open` adds the built-in decks.
+const V8: &str = "
+INSERT INTO deck (name, source, source_id, card_order)
+SELECT 'Frequency', 'builtin', 'frequency', 'natural'
+WHERE EXISTS (SELECT 1 FROM deck WHERE source = 'builtin');
+
+UPDATE goal SET deck_id = (SELECT id FROM deck WHERE source = 'builtin' AND source_id = 'frequency')
+WHERE deck_id IN (SELECT id FROM deck
+                  WHERE source = 'builtin' AND source_id IN ('jiten-dr-2k', 'jiten-dr-5k'));
+
+UPDATE card SET deck_id = (SELECT id FROM deck WHERE source = 'builtin' AND source_id = 'frequency')
+WHERE deck_id IN (SELECT id FROM deck
+                  WHERE source = 'builtin' AND source_id IN ('jiten-dr-2k', 'jiten-dr-5k'));
+
+DELETE FROM deck WHERE source = 'builtin' AND source_id IN ('jiten-dr-2k', 'jiten-dr-5k');
+";
+
+/// The entries that the user flagged as grammar in a debug build, as candidates for `FILLERS`.
+/// Each card of them is a grammar word until the user unflags it.
+const V9: &str = "
+CREATE TABLE grammar_flag (
+  word_id      INTEGER NOT NULL,                      -- the entry
+  spelling     TEXT NOT NULL,                         -- the spelling flagged, as FILLERS has one
+  flagged_at   INTEGER NOT NULL,
+  PRIMARY KEY (word_id)
+) STRICT, WITHOUT ROWID;
+";
+
+/// Brings the schema of `conn` up to date, with the foreign keys off, as a migration that makes a
+/// table again needs (the bundled SQLite turns them on by default), then turns them on.
+pub(super) fn migrate(conn: &mut rusqlite::Connection) -> Result<(), rusqlite_migration::Error> {
+    conn.pragma_update(None, "foreign_keys", false)?;
+    migrations().to_latest(conn)?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    Ok(())
+}
+
 pub(super) fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(V1), M::up(V2), M::up(V3), M::up(V4), M::up(V5)])
+    Migrations::new(vec![
+        M::up(V1),
+        M::up(V2),
+        M::up(V3),
+        M::up(V4),
+        M::up(V5),
+        M::up(V6).foreign_key_check(),
+        M::up(V7).foreign_key_check(),
+        M::up(V8).foreign_key_check(),
+        M::up(V9),
+    ])
 }
 
 #[cfg(test)]
@@ -161,6 +248,114 @@ mod tests {
     #[test]
     fn migrations_are_valid() {
         assert!(super::migrations().validate().is_ok());
+    }
+
+    #[test]
+    fn decks_keep_their_cards_and_the_first_in_focus_becomes_the_goal() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        super::migrations().to_version(&mut conn, 5).unwrap();
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             INSERT INTO deck VALUES (7, 'Mine', 'app', NULL, NULL, 'frequency');
+             INSERT INTO deck VALUES (8, 'Other', 'app', NULL, NULL, 'natural');
+             INSERT INTO deck_item VALUES (7, 1, 3, '一人', 'ひとり', '一人');
+             INSERT INTO focus VALUES (8, 2), (7, 1);
+             INSERT INTO card VALUES (3, '一人', 'ひとり', 'review', 0, 1.0, 5.0, 10, 5, 1, 0, 5, 7);",
+        )
+        .unwrap();
+        super::migrate(&mut conn).unwrap();
+        let kept: (i64, i64, i64, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM deck_item WHERE deck_id = 7),
+                        (SELECT count(*) FROM goal),
+                        (SELECT deck_id FROM goal),
+                        (SELECT deck_id FROM card),
+                        (SELECT weight FROM deck_item)",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(kept, (1, 1, 7, 7, None));
+        conn.execute(
+            "INSERT INTO deck (name, source, source_id, card_order)
+             VALUES ('Show', 'pack', 'show', 'natural')",
+            [],
+        )
+        .unwrap();
+        // A second goal is refused.
+        assert!(conn.execute("INSERT INTO goal VALUES (2, 8)", []).is_err());
+        // The foreign keys still point to the deck.
+        conn.execute("DELETE FROM deck WHERE id = 7", []).unwrap();
+        let left: (i64, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM deck_item), (SELECT count(*) FROM goal),
+                        (SELECT deck_id FROM card)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(left, (0, 0, None));
+    }
+
+    #[test]
+    fn the_2k_and_5k_decks_become_the_frequency_deck() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        super::migrations().to_version(&mut conn, 7).unwrap();
+        conn.execute_batch(
+            "INSERT INTO deck VALUES (1, 'Jiten dramas 2k', 'builtin', 'jiten-dr-2k', NULL, 'natural');
+             INSERT INTO deck VALUES (2, 'Jiten dramas 5k', 'builtin', 'jiten-dr-5k', NULL, 'natural');
+             INSERT INTO deck VALUES (7, 'Mine', 'app', NULL, NULL, 'natural');
+             INSERT INTO goal VALUES (1, 2);
+             INSERT INTO card VALUES (3, '一人', 'ひとり', 'review', 0, 1.0, 5.0, 10, 5, 1, 0, 5, 1);
+             INSERT INTO card VALUES (4, '行く', 'いく', 'review', 0, 1.0, 5.0, 10, 5, 1, 0, 5, 7);",
+        )
+        .unwrap();
+        super::migrate(&mut conn).unwrap();
+        let decks: Vec<String> = conn
+            .prepare("SELECT source_id FROM deck WHERE source = 'builtin'")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(decks, ["frequency"]);
+        let frequency: i64 = conn
+            .query_row(
+                "SELECT id FROM deck WHERE source_id = 'frequency'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let goal: i64 = conn
+            .query_row("SELECT deck_id FROM goal", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(goal, frequency);
+        let cards: Vec<i64> = conn
+            .prepare("SELECT deck_id FROM card ORDER BY word_id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(cards, [frequency, 7]);
+    }
+
+    #[test]
+    fn a_new_file_has_no_frequency_deck_until_it_opens() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        super::migrate(&mut conn).unwrap();
+        let decks: i64 = conn
+            .query_row("SELECT count(*) FROM deck", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(decks, 0);
     }
 
     #[test]

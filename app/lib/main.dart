@@ -145,6 +145,9 @@ ThemeData buildTheme(Brightness brightness) {
     textButtonTheme: const TextButtonThemeData(
       style: ButtonStyle(shape: WidgetStatePropertyAll(square)),
     ),
+    segmentedButtonTheme: const SegmentedButtonThemeData(
+      style: ButtonStyle(shape: WidgetStatePropertyAll(square)),
+    ),
     elevatedButtonTheme: const ElevatedButtonThemeData(
       style: ButtonStyle(shape: WidgetStatePropertyAll(square)),
     ),

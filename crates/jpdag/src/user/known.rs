@@ -125,8 +125,39 @@ impl User {
         )? > 0)
     }
 
+    /// Flags the entry of the card `key` as grammar, in a debug build: each card of it is a grammar
+    /// word, as a filler's is, until it is unflagged. The flags are candidates for [`FILLERS`].
+    pub fn flag_grammar(&mut self, key: &CardKey) -> Result<(), Error> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO grammar_flag (word_id, spelling, flagged_at) VALUES (?1, ?2, ?3)",
+            params![key.word_id, key.spelling, unix_now()],
+        )?;
+        self.apply_grammar()
+    }
+
+    /// Unflags the entry of the card `key`: its cards are grammar words again only if they are
+    /// otherwise.
+    pub fn unflag_grammar(&mut self, key: &CardKey) -> Result<(), Error> {
+        self.conn
+            .execute("DELETE FROM grammar_flag WHERE word_id = ?1", [key.word_id])?;
+        self.apply_grammar()
+    }
+
+    /// The entries flagged as grammar, each as (entry, the spelling flagged), the first flagged
+    /// first.
+    pub fn grammar_flags(&self) -> Result<Vec<(u32, String)>, Error> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT word_id, spelling FROM grammar_flag ORDER BY flagged_at, word_id")?;
+        let flags = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        Ok(flags)
+    }
+
     /// Marks the grammar words known. A mark that the user set stays. The grammar words are the
-    /// cards of a grammar entry or of a filler ([`FILLERS`]), and the cards spelled with 1 kana (な, あ, お): what 1 kana means
+    /// cards of a grammar entry, of a filler ([`FILLERS`]), or of an entry flagged as grammar
+    /// ([`User::flag_grammar`]), and the cards spelled with 1 kana (な, あ, お): what 1 kana means
     /// is in its sentence, and it is hard to tell from a part of another word. Each such card that
     /// content.db ranks, that a deck has, or that the user studied is marked, and a mark of a card
     /// that is no longer grammar goes.
@@ -144,6 +175,10 @@ impl User {
         for (word_id, _) in FILLERS {
             tx.execute("INSERT OR IGNORE INTO grammar_entry VALUES (?1)", [word_id])?;
         }
+        tx.execute(
+            "INSERT OR IGNORE INTO grammar_entry SELECT word_id FROM grammar_flag",
+            [],
+        )?;
         // The basics are grammar, though some have a sense of another kind (の, よ).
         for (word_id, spelling, reading) in BASICS {
             tx.execute("INSERT OR IGNORE INTO grammar_entry VALUES (?1)", [word_id])?;

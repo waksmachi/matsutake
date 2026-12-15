@@ -14,7 +14,8 @@ import 'rust/api.dart';
 /// The opacity of the row of a pack that is off: that of Material's disabled content.
 const _offOpacity = 0.38;
 
-/// The rows of the content packs in the library. A pack opens to its details.
+/// The cards of the content packs in the library, as the goals page has them: a rectangle with a
+/// muted border, the pack's poster, its title, and its status. A tap opens its details.
 class PackList extends StatelessWidget {
   const PackList({super.key, required this.packs});
 
@@ -30,15 +31,13 @@ class PackList extends StatelessWidget {
           ...packs.items.where((item) => packs.isOn(item.id)),
           ...packs.items.where((item) => !packs.isOn(item.id)),
         ])
-          // A pack that is off is greyed out, as a disabled row is, but still opens.
+          // A pack that is off is greyed out, as a disabled card is, but still opens.
           Opacity(
             key: ValueKey(item.id),
             opacity: packs.isOn(item.id) ? 1 : _offOpacity,
-            child: ListTile(
-              leading: _Poster(packs: packs, id: item.id),
-              title: Text(item.title),
-              subtitle: _PackStatus(packs: packs, item: item),
-              trailing: const _Trailing(Icon(Icons.chevron_right)),
+            child: _PackCard(
+              packs: packs,
+              item: item,
               onTap: () =>
                   _show(context, (_) => PackDialog(packs: packs, id: item.id)),
             ),
@@ -48,26 +47,79 @@ class PackList extends StatelessWidget {
   );
 }
 
-/// The row that makes or opens a new content pack.
+/// The card of a pack in the library.
+class _PackCard extends StatelessWidget {
+  const _PackCard({
+    required this.packs,
+    required this.item,
+    required this.onTap,
+  });
+
+  final ContentPacks packs;
+  final PackItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Material(
+        color: theme.colorScheme.surface,
+        shape: Border.all(color: theme.colorScheme.outlineVariant),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(
+              children: [
+                PosterImage(packs: packs, id: item.id),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item.title, style: theme.textTheme.titleMedium),
+                      _PackStatus(packs: packs, item: item),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The button below the packs that makes or opens a new one: as wide as their cards, its border,
+/// its plus, and its label in the accent colour, so it stands out from the cards of the packs.
 class NewPackTile extends StatelessWidget {
   const NewPackTile({super.key, required this.packs});
 
   final ContentPacks packs;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    leading: const SizedBox(width: _Poster.width),
-    title: Text(context.l10n.newContentPack),
-    textColor: Theme.of(context).colorScheme.primary,
-    iconColor: Theme.of(context).colorScheme.primary,
-    trailing: const _Trailing(Icon(Icons.add)),
-    onTap: () => _show(context, (_) => AddSubtitlesDialog(packs: packs)),
-  );
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return OutlinedButton.icon(
+      onPressed: () => _show(context, (_) => AddSubtitlesDialog(packs: packs)),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        side: BorderSide(color: accent),
+        foregroundColor: accent,
+      ),
+      icon: const Icon(Icons.add, size: 20),
+      label: Text(context.l10n.newContentPack),
+    );
+  }
 }
 
-/// The poster of a pack in its row: the cover of its show, or an empty frame for a pack with none.
-class _Poster extends StatelessWidget {
-  const _Poster({required this.packs, required this.id});
+/// The poster of a pack in its row, or of its goal: the cover of its show, or an empty frame for a
+/// pack with none.
+class PosterImage extends StatelessWidget {
+  const PosterImage({super.key, required this.packs, required this.id});
 
   static const double width = 40;
 
@@ -170,19 +222,6 @@ class _PosterChoice extends StatelessWidget {
   }
 }
 
-/// The end of a row of the list, as wide as a switch, so that the icons are in line with the switches.
-class _Trailing extends StatelessWidget {
-  const _Trailing(this.child);
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 60,
-    child: Center(widthFactor: 1, heightFactor: 1, child: child),
-  );
-}
-
 Future<T?> _show<T>(BuildContext context, WidgetBuilder builder) =>
     showDialog<T>(
       context: context,
@@ -247,14 +286,17 @@ class _PackStatus extends StatelessWidget {
     final waiting = files?.where((f) => f.sentences == null).length ?? 0;
     final size = packs.size(item.id);
     final l10n = context.l10n;
+    final text = error != null
+        ? errorText(l10n, error)
+        : [
+            if (size != null) l10n.sentenceCount(size),
+            if (files != null && files.isEmpty) l10n.noSubtitleFiles,
+            if (waiting > 0) l10n.filesNotBuilt(waiting),
+          ].join(' · ');
+    // With nothing to say, it takes no line, so the title is centred on the poster.
+    if (text.isEmpty) return const SizedBox.shrink();
     return Text(
-      error != null
-          ? errorText(l10n, error)
-          : [
-              if (size != null) l10n.sentenceCount(size),
-              if (files != null && files.isEmpty) l10n.noSubtitleFiles,
-              if (waiting > 0) l10n.filesNotBuilt(waiting),
-            ].join(' · '),
+      text,
       style: error == null
           ? muted
           : muted?.copyWith(color: Theme.of(context).colorScheme.error),
@@ -445,7 +487,8 @@ class _PackDialogState extends State<PackDialog> {
             child: Row(
               spacing: 8,
               children: [
-                ?_use(item),
+                // Edit mode is for the pack's files, and its buttons take the room.
+                if (!_editing) ?_use(item),
                 const Spacer(),
                 if (widget.packs.canDelete(item))
                   TextButton(
@@ -484,8 +527,13 @@ class _PackDialogState extends State<PackDialog> {
   Widget? _use(PackItem item) {
     if (item.bundle == null) return null;
     final on = widget.packs.isOn(item.id);
-    void turn() =>
-        _guard(() => widget.packs.turn(UserScope.of(context), item.id, !on));
+    void turn() => _guard(() async {
+      final user = UserScope.of(context);
+      // Only a pack whose sentences are in use can be a goal: its goal goes with them, once the
+      // user agrees.
+      if (on && !await _leaveGoal(user, item)) return;
+      await widget.packs.turn(user, item.id, !on);
+    });
     return InkWell(
       onTap: turn,
       borderRadius: BorderRadius.circular(20),
@@ -500,6 +548,40 @@ class _PackDialogState extends State<PackDialog> {
         ),
       ),
     );
+  }
+
+  /// Asks before the sentences of a pack that is the goal stop being used, and if the user agrees,
+  /// leaves them with no goal. Gives whether its sentences can stop.
+  Future<bool> _leaveGoal(UserStore user, PackItem item) async {
+    final all = await decks(user: user);
+    final goal = all
+        .where(
+          (d) =>
+              d.source == DeckSource.pack && d.sourceId == item.id && d.isGoal,
+        )
+        .firstOrNull;
+    if (goal == null) return true;
+    if (!mounted) return false;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.stopUsingPack(item.title)),
+        content: Text(context.l10n.stopUsingGoal),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.stopUsing),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return false;
+    await setGoal(user: user, deck: null);
+    return true;
   }
 
   List<Widget> _about(BuildContext context, PackItem item) {

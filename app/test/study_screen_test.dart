@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matsutake/src/dictionary.dart';
+import 'package:matsutake/src/deck_page.dart';
+import 'package:matsutake/src/goals.dart';
 import 'package:matsutake/src/heatmap.dart';
 import 'package:matsutake/src/search_screen.dart';
 import 'package:matsutake/src/study_screen.dart';
@@ -84,8 +86,8 @@ void main() {
         ),
       ),
     );
-    await settle(tester, find.text('Jiten dramas 2k'));
-    expect(find.text('Jiten dramas 2k'), findsOneWidget);
+    await settle(tester, find.text('Most common words'));
+    expect(find.text('Most common words'), findsOneWidget);
     expect(find.byType(ReviewHeatmap), findsOneWidget);
     expect(find.textContaining('20 new', findRichText: true), findsOneWidget);
 
@@ -125,11 +127,17 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Skip'));
     await settle(tester, find.textContaining('Marked ', findRichText: true));
-    // The snack bar shows in each scaffold: the session's, and the one of the screen under it.
-    expect(find.textContaining('Marked ', findRichText: true), findsWidgets);
-    // The next card comes.
+    // The snack bar shows in the session's own scaffold.
+    expect(find.textContaining('Marked ', findRichText: true), findsOneWidget);
+    // The next card comes, and the snack bar stands above its Show answer.
     await settle(tester, find.text('Show answer  (Space)'));
     await settle(tester);
+    expect(
+      tester.getRect(find.byType(SnackBar)).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byType(FilledButton).last).top,
+      ),
+    );
     await tester.runAsync(() async {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final cards = await wordCards(
@@ -142,6 +150,40 @@ void main() {
       expect(cards.any((c) => c.known), isTrue);
     });
 
+    // In a debug build, Grammar flags the card's entry as grammar: it leaves study too.
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await settle(tester, find.text('Grammar'));
+    await tester.ensureVisible(find.text('Grammar'));
+    await tester.pump();
+    final flagged = await tester.runAsync(
+      () => nextCard(
+        user: user,
+        dictionary: dictionary,
+        time: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        utcOffset: 0,
+      ),
+    );
+    await tester.tap(find.text('Grammar'));
+    await settle(tester, find.textContaining('Flagged ', findRichText: true));
+    expect(
+      find.text('Flagged ${flagged!.key.spelling} as grammar'),
+      findsOneWidget,
+    );
+    await settle(tester, find.text('Show answer  (Space)'));
+    await settle(tester);
+    await tester.runAsync(() async {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final cards = await wordCards(
+        user: user,
+        wordId: flagged.key.wordId,
+        time: now,
+        utcOffset: 0,
+      );
+      expect(cards.firstWhere((c) => c.key == flagged.key).known, isTrue);
+      // The other tests start with no flag.
+      await unflagGrammar(user: user, key: flagged.key);
+    });
+
     // U undoes the answer, and the first card comes back.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
     await settle(tester, find.textContaining('20 new', findRichText: true));
@@ -149,12 +191,20 @@ void main() {
 
     // Escape leaves the session.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await settle(tester, find.text('Jiten dramas 2k'));
+    await settle(tester, find.text('Most common words'));
     expect(find.text('Show answer  (Space)'), findsNothing);
     expect(find.byType(StudyHome), findsOneWidget);
   }, skip: _missing.isNotEmpty);
 
-  /// Shows the study screen, with the library, in a window of `width` logical pixels.
+  /// Lets a page slide in or out, then settles until `until` finds a widget. [settle] draws
+  /// frames, but its clock stands still, so a route's transition needs time of its own.
+  Future<void> transition(WidgetTester tester, Finder until) async {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester, until);
+  }
+
+  /// Shows the study screen, with the content packs, in a window of `width` logical pixels.
   Future<void> openWithLibrary(WidgetTester tester, double width) async {
     tester.view.physicalSize = Size(width, 1400);
     tester.view.devicePixelRatio = 1;
@@ -174,37 +224,42 @@ void main() {
         ),
       ),
     );
-    await settle(tester, find.text('Jiten dramas 2k'));
+    await settle(tester, find.text('Most common words'));
   }
 
   testWidgets(
-    'a pack of the library opens to a checkbox that turns it off and on',
+    'a pack of the library opens to a checkbox that turns its sentences off and on',
     (tester) async {
       await openWithLibrary(tester, 1000);
-      expect(find.text('Decks'), findsOneWidget);
-      expect(find.text('Library'), findsOneWidget);
-      expect(find.text('Jiten dramas 2k'), findsOneWidget);
+      expect(find.text('Goal'), findsOneWidget);
+      expect(find.text('Most common words'), findsOneWidget);
+      // The library is a tab of the goals page, not on the study home.
+      expect(find.text('Library'), findsNothing);
+      await tester.tap(find.text('Change'));
+      await transition(tester, find.text('Library'));
+      await tester.tap(find.text('Library'));
+      await transition(tester, find.text(packs!.all.single.info.title));
       // Tatoeba's poster comes with the app.
-      await settle(tester);
       final poster = find.descendant(
-        of: find.widgetWithText(ListTile, packs!.all.single.info.title),
+        of: find.widgetWithText(InkWell, packs!.all.single.info.title),
         matching: find.byType(Image),
       );
       expect(
         (tester.widget<Image>(poster).image as ResizeImage).imageProvider,
         const AssetImage('assets/posters/tatoeba.png'),
       );
-      // The row has no switch: the pack's dialog has a checkbox.
+      // The card has no control of its own: the pack's dialog has a checkbox.
       expect(find.byType(Switch), findsNothing);
+      expect(find.byType(Checkbox), findsNothing);
       await tester.tap(find.text(packs!.all.single.info.title));
       await settle(tester);
-      // The row of a pack that is off is greyed out.
+      // The card of a pack that is off is greyed out.
       double rowOpacity() => tester
           .widget<Opacity>(
             find
                 .ancestor(
                   of: find.widgetWithText(
-                    ListTile,
+                    InkWell,
                     packs!.all.single.info.title,
                   ),
                   matching: find.byType(Opacity),
@@ -237,6 +292,94 @@ void main() {
       expect(settings(user: user).bundlesOff, isEmpty);
     },
     skip: _missing.isNotEmpty || !File(_bundle).existsSync(),
+  );
+
+  testWidgets(
+    'the goals page chooses the goal, and a goal with details opens to them',
+    (tester) async {
+      // A deck of 2 cards, to choose.
+      final mine = (await tester.runAsync(() async {
+        final id = await createDeck(user: user, name: 'Mine');
+        for (final (wordId, spelling, reading) in [
+          (1, '日本', 'にほん'),
+          (4, '行く', 'いく'),
+        ]) {
+          await addToDeck(
+            user: user,
+            deck: id,
+            key: CardKey(wordId: wordId, spelling: spelling, reading: reading),
+          );
+        }
+        return id;
+      }))!;
+      await openWithLibrary(tester, 1000);
+      // The frequency goal has no end: its bar is of its milestone, the first.
+      expect(find.byType(GoalBox), findsOneWidget);
+      expect(find.text('Top 1,000'), findsOneWidget);
+      expect(find.byType(GoalProgress), findsOneWidget);
+
+      Finder onPage(Finder finder) =>
+          find.descendant(of: find.byType(GoalsPage), matching: finder);
+      await tester.tap(find.text('Change'));
+      await transition(tester, onPage(find.text('Mine')));
+      // Tatoeba has sentences of every word, so its words are no goal.
+      expect(
+        find.text('No content packs yet. You can make one in the Library.'),
+        findsOneWidget,
+      );
+      // The goal has Unset in place of Choose: the deck has Choose.
+      expect(onPage(find.text('Current goal')), findsOneWidget);
+      expect(onPage(find.text('Unset')), findsOneWidget);
+      expect(onPage(find.text('Choose')), findsOneWidget);
+
+      // A tap on the deck, outside Choose, opens its page.
+      await tester.tap(onPage(find.text('Mine')));
+      await transition(tester, find.byType(DeckPage));
+      expect(find.byType(DeckPage), findsOneWidget);
+      await tester.tap(find.byType(PageBackButton).last);
+      await transition(tester, onPage(find.text('Choose')));
+
+      // Choose makes it the goal and goes back to the study home, where its bar has a legend.
+      await tester.tap(onPage(find.text('Choose')));
+      await transition(
+        tester,
+        find.descendant(of: find.byType(GoalBox), matching: find.text('Mine')),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(GoalsPage), findsNothing);
+      expect(find.text('Mine'), findsOneWidget);
+      for (final name in ['Learning', 'Young', 'Mature', 'New']) {
+        expect(find.text(name), findsOneWidget);
+      }
+      // A card the user marked known counts as mature: no progress is Known.
+      expect(find.text('Known'), findsNothing);
+
+      // Unset, on the goal's card, leaves no goal and goes back to the study home, where Study
+      // brings no new cards.
+      await tester.tap(find.text('Change'));
+      await transition(tester, onPage(find.text('Unset')));
+      expect(onPage(find.text('Unset')), findsOneWidget);
+      await tester.tap(onPage(find.text('Unset')));
+      await transition(tester, find.text('No goal'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(GoalsPage), findsNothing);
+      expect(
+        find.text('You’ll only review until you choose one.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('0 new', findRichText: true), findsOneWidget);
+
+      // The other tests start from the frequency deck.
+      await tester.runAsync(() async {
+        final all = await decks(user: user);
+        await deleteDeck(user: user, deck: mine);
+        await setGoal(
+          user: user,
+          deck: all.firstWhere((d) => d.sourceId == 'frequency').id,
+        );
+      });
+    },
+    skip: _missing.isNotEmpty,
   );
 
   testWidgets('the search screen is for study until there is a query', (

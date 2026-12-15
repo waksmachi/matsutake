@@ -60,7 +60,9 @@ the file name of the library from the package name:
 | `word_cards(user, word_id, time, utc_offset)` | `User::word_cards` |
 | `create_deck`, `rename_deck`, `delete_deck`, `add_to_deck`, `remove_from_deck` | The same calls of `User` |
 | `deck_cards(user, deck, time, utc_offset)`, `deck_stats(user, deck, time, utc_offset)` | `User::deck_cards`, `User::deck_stats` |
-| `decks(user)`, `set_focus(user, decks)`, `set_card_order(user, deck, order)` | `User::decks`, `User::set_focus`, `User::set_card_order` |
+| `frequency_progress(user, time, utc_offset)` | `User::frequency_progress` |
+| `decks(user)`, `set_goal(user, deck)`, `set_card_order(user, deck, order)` | `User::decks`, `User::set_goal`, `User::set_card_order` |
+| `sync_pack_decks(user, dictionary)`, `forget_pack_deck(user, bundle)` | `User::sync_pack_decks`, `User::forget_pack_deck` |
 | `settings(user)`, `set_setting(user, key, value)` | `User::settings`, `User::set_setting` |
 
 `UserStore` is opaque too. The calls of the store take the time from Dart: `time` is unix time in
@@ -109,9 +111,10 @@ app/
                               screen
   lib/src/dictionary.dart     the first-launch copy of content.db and the bundles, their
                               attachment, and user.db
-  lib/src/study_screen.dart   the study of the search screen (the decks and the library), and the
-                              screen of a study session
-  lib/src/library.dart        the library of content packs, beside the decks
+  lib/src/study_screen.dart   the study of the search screen (the counts, Study, the goal box, and
+                              the heatmap), and the screen of a study session
+  lib/src/goals.dart          the goal box, and the goals page with its tabs, Goals and Library
+  lib/src/library.dart        the library of content packs, a tab of the goals page
   lib/src/heatmap.dart        the calendar heatmap of the reviews
   lib/src/deck_page.dart      the page of a deck, and the progress bar of a deck
   lib/src/settings_screen.dart  the settings of studying, the API keys, and Explain
@@ -397,9 +400,11 @@ A change applies at once; a number out of range goes back to the setting.
 
 **Study**
 
-Below the search field, while there is no query, are the decks and the library (`StudyHome`). At
-the top, centred, are the cards left today, then the Study button below them.
-The numbers are bold, in the colour of the text. Below the button, a calendar heatmap shows the
+Below the search field, while there is no query, is the study home (`StudyHome`), centred across
+and down the space below the field: the cards left today, then a rule, then the Study button, then the goal box,
+then the heatmap. The numbers are bold, in the colour of the text. The rule is 200 px wide: two hairlines that fade
+out toward their ends, with a small diamond of their colour between them. The goal box says what new
+cards come from (section "The goal", below). The calendar heatmap shows the
 reviews of the last 26 weeks (`lib/src/heatmap.dart`): a column for each week, Sunday at the top,
 and a square for each day. A thin line in the colour of a day with no review runs between the
 months in the gaps between the squares, a staircase where a month starts within a week, so the
@@ -407,28 +412,78 @@ squares keep their spacing. Above the squares, the line goes on 30° off the ver
 right, and the name of the month stands on it, so the line underlines the name. A day with no
 review is a faint square, and the others take 4 shades of green, which set off the vermilion of
 the app, by their share of the busiest day. A square's tooltip gives its count and its date. The
-squares are 11 px with a 5 px gap, and shrink to fit a narrower window, such as a phone's. A
-divider separates all this from the decks and the library, in 2 columns side by side, each under
-its title, Decks and Library, with a line between them. Study opens the session on a screen of
-its own, titled Study, whose back arrow goes back to the search screen. The decks and the counts
+squares are 11 px with a 5 px gap, and shrink to fit a narrower window, such as a phone's; the
+last week has no gap after it, so the heatmap's edges are those of its squares. The goal box is
+centred above it, 4/5 as wide as the heatmap at its widest (329 px), and narrower only
+where the screen is, so that its legend fits in one line on a phone. The study
+home scrolls from the top where the window is too short for it. The content packs are not on it: they are in
+the library, a tab of the goals page, so a user with a goal opens the app and studies.
+Study opens the session on a screen of
+its own, titled Study, whose back arrow goes back to the search screen. The goal and the counts
 load again each time the user comes back to them, from a session, a page, or a dialog (a
 `RouteObserver` of the app).
 
-Each deck is a card that a tap puts in focus or takes out of it: a rectangle with a muted border.
-A deck in focus has a tint of the accent colour and a slightly darker border; a deck out of focus
-has a muted name. The change fades. The order of the list is the order of the focus: new cards come from the first
-deck in focus, then the next. A tap never moves a deck. Its drag handle does, and the list opens
-with the decks in focus first. A deck that is not built in has a menu of its order: the deck's
-order, or the order of frequency. Under its name and size, a deck has a thin bar of its cards (new,
-learning, young, mature, and known, in the shades of the heatmap) and a line of their counts, the
-cards due today, and the mean chance of recall. A chevron opens the page of the deck, and "New deck"
-below the decks makes an empty one and opens it.
+**The goal** is the deck that new cards come from, or none (`Docs/learning-design.md`, section
+6). There are 3 kinds of goal:
 
-**The library** is the list of content packs: each row has a pack's poster, its title, its number of
-sentences, and a chevron that opens it. The row of a pack that is off is greyed out, but still
-opens, and the packs that are off come last. A pack that is building shows its stage and a progress bar
-instead, and one whose build failed shows why. There is no limit to the number of packs. They scroll,
-and below them, pinned to the bottom of the panel, New content pack makes a pack:
+- **Frequency**: the built-in deck, Most common words: every ranked card, the most common
+  first, with no end. A bar of all its cards would be nearly all new, so it shows its milestone
+  instead (`frequency_progress`): the first of the top 1,000, 2,000, 5,000, 10,000, 20,000, and
+  50,000 words, or of every word, that has a word the user has not seen, as "Top 5,000" or
+  "All 160,529", and the bar of the words of that milestone. Once the user has seen them
+  all, the next milestone takes its place. The grammar words of a milestone are left out, as
+  they are of every deck and its stats (`Docs/learning-design.md`, section 6.2).
+- **Content pack**: the words of the sentences of a content pack, the most frequent in it first.
+  Each pack whose bundle is supplementary has one; Tatoeba, a core bundle, has none.
+- **Deck**: a deck that the user made.
+
+The goal box is a rectangle with a muted border. Its title, Goal, is at the left of a Change
+button, which opens the goals page. Below them are the goal's icon, in the muted colour of text,
+and name, then, for the frequency goal, its milestone, then its progress bar (`GoalProgress`,
+open): its cards mature, young, and learning, from the darkest green to the lightest, then
+the new ones, in the colour of a day with no review. A card the user marked known counts as
+mature: no part claims that the user knows a word. A legend in a line below the bar, from one
+edge of it to the other, gives each part's colour, in a square before its name, and its number of cards below the name,
+the new ones last. A content pack's goal has 2 bars instead of 1, each with its name before it and
+the share of it seen after it, rounded down: Unique words, of its cards, each counted once, and
+Coverage, of the times that their words come in the pack's sentences (`Occurrences`), the
+measure of how much of the pack the user can follow. Common words come far more often than the
+rest, and the pack teaches them first, so Coverage runs well ahead: 3% of Bocchi the Rock!'s
+words can cover 49% of what is said, with no grammar word counted. The colours of the legend are those of both bars, and its
+numbers are of the cards. With no goal, the box says No goal, and "You'll only review until you choose
+one.", and its button is Choose.
+
+The goals page has 2 tabs, which take the place of its title: **Goals**, which it opens to, and
+**Library** (below). Each tab is 720 px wide at most, centred. The Goals tab says what the user
+learns; the Library tab, where the sentences of the cards come from. A content pack can be both,
+so each tab has its own control of it, named for what it does: a pack's goal is set in the Goals
+tab, and the use of its sentences in its dialog in the Library. The Goals tab has the frequency
+goal, then the sections Content packs and Decks, with no line of explanation: the cards and their
+buttons say what they do. Each goal is a card: a rectangle with a muted border, its name, and for
+a goal, its number of cards, or the frequency goal's milestone, and its progress bar, closed: the
+cards seen, in green, and the new ones; a pack has its 2 bars, closed. At the bottom right of each, 12 px from the card's edges,
+as the card's other parts are, is Choose, a compact outlined button with no margin of its own,
+which makes it the goal and goes back to the study home. The goal's card has Unset there
+instead, the same button, which leaves the user with no goal and goes back to the study home, and
+Current goal above it, in muted text. A tap elsewhere on a deck's
+card opens the page of the deck. The cards of the frequency goal and of the packs have no other
+action: a pack opens in the Library. The user also has no goal when the deck or the pack of their
+goal goes. A pack's goal shows the pack's poster. Only
+a pack whose sentences are in use can be a goal: the others are left out, and a line below the
+packs' goals says how many more are turned off in the Library. Tatoeba, which can never be a goal,
+does not count. The goals load again when a pack is built, deleted, or turned on or off. New deck
+below the decks makes an empty one and opens it. With no pack of their own, the section of the
+packs says "No content packs yet. You can make one in the Library."
+
+**The library** is the list of content packs, as cards, as the goals are: each is a rectangle with a
+muted border, with a pack's poster, its title, and its number of sentences, and a tap anywhere on it
+opens it. The card has no chevron. The cards line up with those of the Goals tab, 720 px wide at
+most. The card of a pack that is off is greyed out, but still opens, and the packs that are off
+come last. A card has no control of its own: its dialog has them. A pack that is building shows its
+stage and a progress bar instead, and one whose build failed shows why; this card is the only place
+a build shows. There is no limit to the number of packs. Right below them, and scrolling with them,
+New content pack makes a pack: an outlined button as wide as the cards and 52 px high, its border,
+its plus, and its label in the accent colour, so it stands out from the cards of the packs:
 
 - **From Jimaku**: a search, an entry, and a choice of its files, with a filter, as an entry often
   has several versions of each episode. A click with Shift chooses a range. Up
@@ -446,7 +501,10 @@ an episode, all but the one with the most captions. It says how many. A key that
 
 A pack with a bundle has a checkbox, Enabled, at the left of the buttons at the bottom of its
 dialog, that turns its sentences on or off (the setting `bundles_off` keeps the ids of those that
-are off). A pack that the app makes lists its subtitle files, with where on Jimaku each came from
+are off). Unchecking it for the pack that is the goal asks first ("Stop using Bocchi the Rock!?
+It's your goal. You'll only review until you choose another."), with Cancel and Stop using; Stop using leaves the
+user with no goal. Edit mode hides the checkbox: its buttons take the
+room, and it is for the pack's files. A pack that the app makes lists its subtitle files, with where on Jimaku each came from
 and how many sentences it came to. Edit, beside Delete, turns on edit mode, in which the pack can be
 renamed and files added and marked for removal: a marked file is struck through, and its button
 undoes the mark. Nothing is removed until Save, which asks to confirm; Cancel takes the marks off.
@@ -479,9 +537,11 @@ GitHub, whose hash the app checks), 131 MB, 315 MB unpacked, into `build-data`
 of the application support directory. The packs are in `packs` there, 1 folder each: the file list
 is not in the bundle, so a bundle that is given to someone else is as any other.
 
-The page of a built-in deck shows its cards as a grid of small squares, in the order of the deck,
-in the shades of the heatmap by their chance of recall. The page of a deck the user made lists its
-cards, each with a button that removes it, under a field that searches for words; a tap on a word
+The page of a pack's deck shows its cards as a grid of small squares, in the order of the deck, in
+the shades of the heatmap by their chance of recall. The frequency deck has no page: its grid would
+be the whole dictionary. The page of a deck the user made or imported has a segmented button of
+the order of its new cards, As listed or Most common first. The page of a deck the user made lists
+its cards, each with a button that removes it, under a field that searches for words; a tap on a word
 opens a dialog of its cards, each with a button that adds it. The menu of its app bar renames or
 deletes the deck. A tap on a card opens its word page.
 
@@ -501,7 +561,11 @@ questions: each sends the whole conversation, and its answer comes under it. The
 ends with the card. The keys typed in the field are the field's; Escape or a tap outside it gives
 them back to the session. The front keeps the button's place empty, so the sentence does not move when the back
 shows. The button never takes the focus, so the keys still work. Space shows the back, 1 is Again, 2 is Good, and U undoes the last answer. Below
-the buttons, a small muted "Skip" link marks the card known, which takes it out of study; a snack bar can undo it. The session
+the buttons, a small muted "Skip" link marks the card known, which takes it out of study; a snack bar can undo it. The
+session has a scaffold and a messenger of its own, whose bottom bar is the answers, so a snack bar stands above them and
+covers no button. In a
+debug build, a "Grammar" link beside it flags the card's entry as grammar (`Docs/learning-design.md`, section 6.2); its
+text is not translated. The session
 takes the focus back after each card, so the keys work after a click on a button. When no card is due before the next day, the
 screen says so.
 
@@ -526,8 +590,8 @@ leave the source in each direction, and reach the other sources around it. A too
 above goes below, and a tooltip with no room at the right moves left as far as it must. The
 tooltip of the study button keeps the default place, below the button, at the top of the page.
 
-A button whose icon is common has no tooltip: back, search, settings, close, the menu of a deck, the
-chevron that opens a deck, and the send icon of a follow-up. Its icon has a semantic label in its
+A button whose icon is common has no tooltip: back, search, settings, close, the menu of a deck, and the
+send icon of a follow-up. Its icon has a semantic label in its
 place, for screen readers. A tooltip stays where the icon could mean something else, such as Study,
 Rename and Remove.
 
@@ -646,11 +710,14 @@ The test compares code points, and does not draw text.
 
 **Study works with the real store.** `app/test/study_screen_test.dart` loads the Rust
 library from `target/debug` (built with `cargo build -p jpdag_ffi`), opens `app/assets/content.db`,
-the Tatoeba bundle if it is there, and a new `user.db`. It shows the decks, studies on the screen of a session, shows the back
+the Tatoeba bundle if it is there, and a new `user.db`. It shows the goal box and its legend, studies on the screen of a session, shows the back
 with Space, answers Good with 3, and undoes with U, and checks the counts after each. With the
-Tatoeba bundle, it shows its poster in the library, beside the decks, and opens the pack to turn it
-off and on with its checkbox. The search screen shows the decks with no query, the results with
-one, and the decks again once the field is empty. Without the library or `content.db`, the test is
+Tatoeba bundle, it opens the Library tab of the goals page, shows Tatoeba's poster there, and opens
+the pack to turn it off and on with its checkbox. Change opens the goals page, where a tap on
+another goal makes it the goal, and the box then shows it; a tap on the goal leaves none, and the
+box says so and no new card is left. The search
+screen shows the study home with no query, the results with one, and the study home again once
+the field is empty. Without the library or `content.db`, the test is
 skipped.
 
 **The CSV has the copy.** `app/test/l10n_csv_test.dart` checks that `lib/l10n/strings.csv` is what

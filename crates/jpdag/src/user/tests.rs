@@ -240,7 +240,8 @@ impl Fixture {
         let deck = conn.last_insert_rowid();
         for (position, (word_id, spelling, reading)) in (1..).zip(cards) {
             conn.execute(
-                "INSERT INTO deck_item VALUES (?1, ?2, ?3, ?4, ?5, ?4)",
+                "INSERT INTO deck_item (deck_id, position, word_id, spelling, reading, text)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?4)",
                 params![deck, position, word_id, spelling, reading],
             )
             .unwrap();
@@ -264,27 +265,21 @@ fn key(word_id: u32, spelling: &str, reading: &str) -> CardKey {
 }
 
 #[test]
-fn a_new_store_focuses_on_the_first_builtin_deck() {
+fn a_new_store_has_the_frequency_deck_as_its_goal() {
     let mut fixture = Fixture::new();
     let decks = fixture.user.decks().unwrap();
-    let names: Vec<(&str, Option<u32>, u32)> = decks
+    let names: Vec<(&str, bool, u32)> = decks
         .iter()
-        .map(|d| (d.name.as_str(), d.priority, d.size))
+        .map(|d| (d.name.as_str(), d.is_goal, d.size))
         .collect();
-    // The test content has 7 ranked cards, fewer than each deck takes.
-    assert_eq!(
-        names,
-        [
-            ("Jiten dramas 2k", Some(1), 7),
-            ("Jiten dramas 5k", None, 7)
-        ]
-    );
-    // Opening again neither adds decks nor changes the focus.
-    fixture.user.set_focus(&[]).unwrap();
+    // The frequency deck has every ranked card: the test content has 7.
+    assert_eq!(names, [("Frequency", true, 7)]);
+    // Opening again neither adds decks nor changes the goal.
+    fixture.user.set_goal(None).unwrap();
     fixture.reopen();
     let decks = fixture.user.decks().unwrap();
-    assert_eq!(decks.len(), 2);
-    assert!(decks.iter().all(|d| d.priority.is_none()));
+    assert_eq!(decks.len(), 1);
+    assert!(decks.iter().all(|d| !d.is_goal));
 }
 
 #[test]
@@ -341,10 +336,16 @@ fn a_due_learning_card_comes_before_the_new_cards() {
 fn a_card_in_2_decks_is_introduced_once() {
     let mut fixture = Fixture::new();
     let mine = fixture.deck("Mine", &[(2, "鳥", "とり"), (4, "行く", "いく")]);
-    let builtin = fixture.deck_id("jiten-dr-2k");
-    fixture.user.set_focus(&[mine, builtin]).unwrap();
+    let builtin = fixture.deck_id("frequency");
+    fixture.user.set_goal(Some(mine)).unwrap();
     let mut seen = Vec::new();
-    for i in 0..7 {
+    for i in 0..2 {
+        seen.push(fixture.answer(NOON + i, Rating::Easy));
+    }
+    // The goal has no new card left, so none comes until the user chooses another.
+    assert_eq!(fixture.next(NOON + 2), None);
+    fixture.user.set_goal(Some(builtin)).unwrap();
+    for i in 2..7 {
         seen.push(fixture.answer(NOON + i, Rating::Easy));
     }
     assert_eq!(
@@ -468,7 +469,7 @@ fn a_card_shows_a_sentence_with_its_own_spelling() {
         "Birds",
         &[(2, "とり", "とり"), (2, "トリ", "トリ"), (2, "鳥", "とり")],
     );
-    fixture.user.set_focus(&[mine]).unwrap();
+    fixture.user.set_goal(Some(mine)).unwrap();
     let card = fixture.next(NOON).unwrap();
     let sentence = card.sentence.unwrap();
     assert_eq!(sentence.text, "とりが鳴く。");
@@ -671,6 +672,41 @@ fn a_known_card_is_never_introduced() {
 }
 
 #[test]
+fn a_flagged_entry_is_grammar_until_it_is_unflagged() {
+    let mut fixture = Fixture::new();
+    let go = key(4, "行く", "いく");
+    let builtin = fixture.deck_id("frequency");
+    let size = |fixture: &Fixture| {
+        fixture
+            .user
+            .decks()
+            .unwrap()
+            .into_iter()
+            .find(|d| d.id == builtin)
+            .unwrap()
+            .size
+    };
+    let before = size(&fixture);
+    fixture.user.flag_grammar(&go).unwrap();
+    assert_eq!(
+        fixture.user.grammar_flags().unwrap(),
+        [(4, "行く".to_owned())]
+    );
+    // Each card of the entry is a grammar word: known, and in no deck.
+    assert!(fixture.user.is_known(&go).unwrap());
+    let cards = fixture.user.deck_cards(builtin, at(NOON)).unwrap();
+    assert!(cards.iter().all(|c| c.key.word_id != 4));
+    assert!(size(&fixture) < before);
+    // It stays flagged when the file opens again.
+    fixture.reopen();
+    assert!(fixture.user.is_known(&go).unwrap());
+    fixture.user.unflag_grammar(&go).unwrap();
+    assert!(fixture.user.grammar_flags().unwrap().is_empty());
+    assert!(!fixture.user.is_known(&go).unwrap());
+    assert_eq!(size(&fixture), before);
+}
+
+#[test]
 fn each_open_marks_the_grammar_words_and_unmarks_the_others() {
     let mut fixture = Fixture::new();
     // 一人 is a particle here, every sense of it; 行く is a verb that also helps verbs.
@@ -699,11 +735,32 @@ fn each_open_marks_the_grammar_words_and_unmarks_the_others() {
     assert!(!fixture.user.is_known(&go).unwrap());
     assert!(fixture.user.is_known(&one_kana).unwrap());
     // The built-in decks leave the grammar words out.
-    let builtin = fixture.deck_id("jiten-dr-2k");
+    let builtin = fixture.deck_id("frequency");
     let cards = fixture.user.deck_cards(builtin, at(NOON)).unwrap();
     let keys: Vec<CardKey> = cards.into_iter().map(|c| c.key).collect();
     assert!(!keys.contains(&alone));
     assert!(keys.contains(&go));
+    // Nor has any other deck, nor the stats of one: the user does not know them by being new.
+    let mine = fixture.user.create_deck("Mine").unwrap();
+    fixture.user.add_to_deck(mine, &alone).unwrap();
+    fixture.user.add_to_deck(mine, &go).unwrap();
+    let cards = fixture.user.deck_cards(mine, at(NOON)).unwrap();
+    assert_eq!(
+        cards.into_iter().map(|c| c.key).collect::<Vec<_>>(),
+        std::slice::from_ref(&go)
+    );
+    let stats = fixture.user.deck_stats(mine, at(NOON)).unwrap();
+    assert_eq!((stats.new, stats.mature), (1, 0));
+    let stats = fixture.user.frequency_progress(at(NOON)).unwrap().stats;
+    let size = fixture
+        .user
+        .decks()
+        .unwrap()
+        .into_iter()
+        .find(|d| d.id == builtin)
+        .unwrap()
+        .size;
+    assert_eq!(stats.new + stats.mature, size);
     // A new content.db where 一人 is no particle: its mark goes, and the user's own mark of 独り
     // stays.
     Connection::open(&content)
@@ -720,7 +777,7 @@ fn each_open_marks_the_grammar_words_and_unmarks_the_others() {
 fn a_word_lists_its_cards_with_their_status() {
     let mut fixture = Fixture::new();
     let mine = fixture.deck("Mine", &[(3, "独り", "ひとり")]);
-    fixture.user.set_focus(&[mine]).unwrap();
+    fixture.user.set_goal(Some(mine)).unwrap();
     fixture.answer(NOON, Rating::Easy);
     fixture
         .user
@@ -770,7 +827,7 @@ fn the_user_makes_edits_and_deletes_decks() {
             .unwrap()
     );
     fixture.user.rename_deck(deck, "Birds and more").unwrap();
-    fixture.user.set_focus(&[deck]).unwrap();
+    fixture.user.set_goal(Some(deck)).unwrap();
     let decks = fixture.user.decks().unwrap();
     assert_eq!(
         (decks[0].name.as_str(), decks[0].size),
@@ -785,21 +842,14 @@ fn the_user_makes_edits_and_deletes_decks() {
         .unwrap();
     assert_eq!(fixture.next(NOON).unwrap().key, key(2, "トリ", "トリ"));
     // A built-in deck is not the user's to change.
-    let builtin = fixture.deck_id("jiten-dr-2k");
+    let builtin = fixture.deck_id("frequency");
     assert!(matches!(
         fixture.user.add_to_deck(builtin, &key(2, "鳥", "とり")),
         Err(Error::NotOwnDeck(_))
     ));
     fixture.user.delete_deck(deck).unwrap();
-    assert_eq!(fixture.user.decks().unwrap().len(), 2);
-    assert!(
-        fixture
-            .user
-            .decks()
-            .unwrap()
-            .iter()
-            .all(|d| d.priority.is_none())
-    );
+    assert_eq!(fixture.user.decks().unwrap().len(), 1);
+    assert!(fixture.user.decks().unwrap().iter().all(|d| !d.is_goal));
 }
 
 #[test]
@@ -808,17 +858,12 @@ fn a_deck_counts_its_cards_by_progress() {
     fixture.answer(NOON, Rating::Easy);
     fixture.answer(NOON, Rating::Again);
     fixture.user.mark_known(&key(3, "一人", "ひとり")).unwrap();
-    let builtin = fixture.deck_id("jiten-dr-2k");
+    let builtin = fixture.deck_id("frequency");
     let stats = fixture.user.deck_stats(builtin, at(NOON + MINUTE)).unwrap();
+    // The card marked known counts as mature.
     assert_eq!(
-        (
-            stats.new,
-            stats.learning,
-            stats.young,
-            stats.mature,
-            stats.known
-        ),
-        (4, 1, 1, 0, 1)
+        (stats.new, stats.learning, stats.young, stats.mature),
+        (4, 1, 1, 1)
     );
     // The learning card is due today.
     assert_eq!(stats.due_today, 1);
@@ -826,7 +871,8 @@ fn a_deck_counts_its_cards_by_progress() {
     let cards = fixture.user.deck_cards(builtin, at(NOON + MINUTE)).unwrap();
     assert_eq!(cards[0].key, key(4, "行く", "いく"));
     assert_eq!(cards[0].progress, CardProgress::Young);
-    assert_eq!(cards[2].progress, CardProgress::Known);
+    assert_eq!(cards[2].progress, CardProgress::Mature);
+    assert_eq!(cards[2].retrievability, None);
 }
 
 #[test]
@@ -889,4 +935,95 @@ fn a_sentence_is_chosen_within_twice_the_cost_of_the_word() {
     // 日本の一人の犬。 costs 犬 and 日本. With none within it, the cheapest comes, even shown lately.
     assert_eq!(texts(3, "一人", &[]), ["犬と一人で行く。"]);
     assert_eq!(texts(3, "一人", &[30]), ["犬と一人で行く。"]);
+}
+
+#[test]
+fn a_pack_deck_has_the_words_of_its_sentences_the_most_frequent_first() {
+    let mut fixture = Fixture::new();
+    // A core bundle, such as Tatoeba, has no deck.
+    fixture.user.sync_pack_decks(&fixture.dictionary).unwrap();
+    assert!(
+        fixture
+            .user
+            .decks()
+            .unwrap()
+            .iter()
+            .all(|d| d.source != DeckSource::Pack)
+    );
+
+    let path = fixture._files[1].0.clone();
+    fixture.dictionary.detach_bundle("test").unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE bundle SET role = 'supplementary'", [])
+        .unwrap();
+    fixture.dictionary.attach_bundle(&path).unwrap();
+    fixture.user.sync_pack_decks(&fixture.dictionary).unwrap();
+    let deck = fixture.deck_id("test");
+    let cards = fixture.user.deck_cards(deck, at(NOON)).unwrap();
+    let keys: Vec<CardKey> = cards.into_iter().map(|c| c.key).collect();
+    // 犬 comes 4 times, 行く 3 (行っ among them). 一人 and 鳥 come twice, and 一人 has the better
+    // rank. Each spelling of 鳥 is its own card: とり and トリ come once each in kana.
+    assert_eq!(
+        keys,
+        [
+            key(DOG, "犬", "いぬ"),
+            key(4, "行く", "いく"),
+            key(3, "一人", "ひとり"),
+            key(2, "鳥", "とり"),
+            key(1, "日本", "にほん"),
+            key(2, "トリ", "トリ"),
+            key(2, "とり", "とり"),
+        ]
+    );
+    let stats = fixture.user.deck_stats(deck, at(NOON)).unwrap();
+    let occurrences = stats.occurrences.unwrap();
+    assert_eq!(occurrences.coverage(), Some(0.0));
+    // A built-in deck has no occurrences.
+    let builtin = fixture.deck_id("frequency");
+    let builtin_stats = fixture.user.deck_stats(builtin, at(NOON)).unwrap();
+    assert_eq!(builtin_stats.occurrences, None);
+
+    // Its cards come once it is the goal, and the cards that the user studies cover their words.
+    fixture.user.set_goal(Some(deck)).unwrap();
+    assert_eq!(fixture.answer(NOON, Rating::Good), key(DOG, "犬", "いぬ"));
+    let stats = fixture.user.deck_stats(deck, at(NOON)).unwrap();
+    // 犬 comes 4 times of 14, and is learning.
+    let occurrences = stats.occurrences.unwrap();
+    assert_eq!((occurrences.learning, occurrences.new), (4, 10));
+    assert_eq!(occurrences.coverage(), Some(4.0 / 14.0));
+
+    // A pack that has not changed keeps its deck, and the deck stays the goal.
+    fixture.user.sync_pack_decks(&fixture.dictionary).unwrap();
+    assert_eq!(fixture.deck_id("test"), deck);
+    assert!(
+        fixture
+            .user
+            .decks()
+            .unwrap()
+            .iter()
+            .find(|d| d.id == deck)
+            .unwrap()
+            .is_goal
+    );
+
+    // Once the pack is deleted, so is its deck, and the user has no goal.
+    fixture.user.forget_pack_deck("test").unwrap();
+    let decks = fixture.user.decks().unwrap();
+    assert!(decks.iter().all(|d| d.id != deck && !d.is_goal));
+    assert_eq!(fixture.next(NOON + 1).unwrap().counts.new, 0);
+}
+
+#[test]
+fn the_frequency_progress_is_of_its_milestone() {
+    let mut fixture = Fixture::new();
+    // The test content has 7 ranked cards, fewer than the first milestone: its milestone is all.
+    let progress = fixture.user.frequency_progress(at(NOON)).unwrap();
+    assert_eq!((progress.top, progress.all), (7, true));
+    let stats = &progress.stats;
+    assert_eq!(stats.new + stats.mature, 7);
+    fixture.answer(NOON, Rating::Good);
+    let stats = fixture.user.frequency_progress(at(NOON)).unwrap().stats;
+    assert_eq!(stats.learning, 1);
+    assert_eq!(stats.new + stats.mature + stats.learning, 7);
 }

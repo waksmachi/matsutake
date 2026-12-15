@@ -133,6 +133,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Kanji dco_decode_box_autoadd_kanji(dynamic raw);
 
   @protected
+  Occurrences dco_decode_box_autoadd_occurrences(dynamic raw);
+
+  @protected
   ReviewCard dco_decode_box_autoadd_review_card(dynamic raw);
 
   @protected
@@ -215,6 +218,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FormReading dco_decode_form_reading(dynamic raw);
+
+  @protected
+  FrequencyProgress dco_decode_frequency_progress(dynamic raw);
 
   @protected
   FuriganaPart dco_decode_furigana_part(dynamic raw);
@@ -316,9 +322,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
 
   @protected
-  Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
-
-  @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
@@ -367,6 +370,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NameSpan dco_decode_name_span(dynamic raw);
 
   @protected
+  Occurrences dco_decode_occurrences(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -386,6 +392,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Kanji? dco_decode_opt_box_autoadd_kanji(dynamic raw);
+
+  @protected
+  Occurrences? dco_decode_opt_box_autoadd_occurrences(dynamic raw);
 
   @protected
   ReviewCard? dco_decode_opt_box_autoadd_review_card(dynamic raw);
@@ -586,6 +595,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Kanji sse_decode_box_autoadd_kanji(SseDeserializer deserializer);
 
   @protected
+  Occurrences sse_decode_box_autoadd_occurrences(SseDeserializer deserializer);
+
+  @protected
   ReviewCard sse_decode_box_autoadd_review_card(SseDeserializer deserializer);
 
   @protected
@@ -668,6 +680,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FormReading sse_decode_form_reading(SseDeserializer deserializer);
+
+  @protected
+  FrequencyProgress sse_decode_frequency_progress(SseDeserializer deserializer);
 
   @protected
   FuriganaPart sse_decode_furigana_part(SseDeserializer deserializer);
@@ -779,9 +794,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
 
   @protected
-  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
-
-  @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
@@ -834,6 +846,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NameSpan sse_decode_name_span(SseDeserializer deserializer);
 
   @protected
+  Occurrences sse_decode_occurrences(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -855,6 +870,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Kanji? sse_decode_opt_box_autoadd_kanji(SseDeserializer deserializer);
+
+  @protected
+  Occurrences? sse_decode_opt_box_autoadd_occurrences(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReviewCard? sse_decode_opt_box_autoadd_review_card(
@@ -1080,6 +1100,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_kanji(Kanji self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_occurrences(
+    Occurrences self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_review_card(
     ReviewCard self,
     SseSerializer serializer,
@@ -1171,6 +1197,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_form_reading(FormReading self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_frequency_progress(
+    FrequencyProgress self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_furigana_part(FuriganaPart self, SseSerializer serializer);
@@ -1311,12 +1343,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_prim_i_64_strict(
-    Int64List self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_prim_u_32_strict(
     Uint32List self,
     SseSerializer serializer,
@@ -1389,6 +1415,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_name_span(NameSpan self, SseSerializer serializer);
 
   @protected
+  void sse_encode_occurrences(Occurrences self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -1417,6 +1446,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_kanji(Kanji? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_occurrences(
+    Occurrences? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_review_card(

@@ -216,6 +216,9 @@ pub struct BundleInfo {
     pub licence: String,
     pub attribution: String,
     pub url: Option<String>,
+    /// Whether its sentences are those that the user chose to study with, such as a show's, and
+    /// not those of every word, such as Tatoeba's: only such a pack can be a goal.
+    pub supplementary: bool,
 }
 
 pub struct Sentence {
@@ -397,6 +400,8 @@ pub enum DeckSource {
     Bundle,
     App,
     Import,
+    /// The words of a content pack, the most frequent in it first.
+    Pack,
 }
 
 pub enum CardOrder {
@@ -408,9 +413,11 @@ pub struct Deck {
     pub id: i64,
     pub name: String,
     pub source: DeckSource,
+    /// The id of a built-in deck, `frequency`, or the id of the bundle of a pack's deck.
+    pub source_id: Option<String>,
     pub card_order: CardOrder,
-    /// The place of the deck in the focus, from 1, or `None` for a deck out of focus.
-    pub priority: Option<u32>,
+    /// Whether the deck is the goal, which new cards come from.
+    pub is_goal: bool,
     pub size: u32,
 }
 
@@ -578,6 +585,17 @@ pub fn unmark(user: &UserStore, key: CardKey) -> Result<()> {
     Ok(user.lock().unmark(&key.into())?)
 }
 
+/// Flags the entry of a card as grammar, in a debug build: each card of it is a grammar word, left
+/// out of study and of the stats, until it is unflagged. The flags are candidates for the fillers.
+pub fn flag_grammar(user: &UserStore, key: CardKey) -> Result<()> {
+    Ok(user.lock().flag_grammar(&key.into())?)
+}
+
+/// Unflags the entry of a card.
+pub fn unflag_grammar(user: &UserStore, key: CardKey) -> Result<()> {
+    Ok(user.lock().unflag_grammar(&key.into())?)
+}
+
 /// A card of a word, and what the user did with it.
 pub struct CardStatus {
     pub key: CardKey,
@@ -655,8 +673,8 @@ pub enum CardProgress {
     New,
     Learning,
     Young,
+    /// Reviewed at an interval of 21 days or more, or marked known.
     Mature,
-    Known,
 }
 
 pub struct DeckCard {
@@ -671,9 +689,20 @@ pub struct DeckStats {
     pub learning: u32,
     pub young: u32,
     pub mature: u32,
-    pub known: u32,
     pub due_today: u32,
     pub retrievability: Option<f32>,
+    /// For the deck of a content pack: the times that the words of its sentences come, by the
+    /// progress of their cards.
+    pub occurrences: Option<Occurrences>,
+}
+
+/// The times that the words of a content pack's sentences come, by the progress of their cards:
+/// a word that comes 5 times counts 5 times.
+pub struct Occurrences {
+    pub new_cards: u32,
+    pub learning: u32,
+    pub young: u32,
+    pub mature: u32,
 }
 
 /// The cards of a deck, in the order that it introduces them.
@@ -694,7 +723,6 @@ pub fn deck_cards(
                 jpdag::user::CardProgress::Learning => CardProgress::Learning,
                 jpdag::user::CardProgress::Young => CardProgress::Young,
                 jpdag::user::CardProgress::Mature => CardProgress::Mature,
-                jpdag::user::CardProgress::Known => CardProgress::Known,
             },
             retrievability: card.retrievability,
         })
@@ -703,15 +731,50 @@ pub fn deck_cards(
 
 /// The cards of a deck by their progress, and the reviews due today.
 pub fn deck_stats(user: &UserStore, deck: i64, time: i64, utc_offset: i32) -> Result<DeckStats> {
-    let stats = user.lock().deck_stats(deck, now(time, utc_offset))?;
-    Ok(DeckStats {
+    Ok(stats_of(
+        user.lock().deck_stats(deck, now(time, utc_offset))?,
+    ))
+}
+
+fn stats_of(stats: jpdag::user::DeckStats) -> DeckStats {
+    DeckStats {
         new_cards: stats.new,
         learning: stats.learning,
         young: stats.young,
         mature: stats.mature,
-        known: stats.known,
         due_today: stats.due_today,
         retrievability: stats.retrievability,
+        occurrences: stats.occurrences.map(|o| Occurrences {
+            new_cards: o.new,
+            learning: o.learning,
+            young: o.young,
+            mature: o.mature,
+        }),
+    }
+}
+
+/// The user's progress in the frequency deck, which has no end: the milestone they are on, the
+/// first of the most common 1,000, 2,000, 5,000, 10,000, 20,000, and 50,000 cards, or every card,
+/// that has a card they have not seen, and its cards by their progress.
+pub struct FrequencyProgress {
+    /// The number of the most common cards of the milestone.
+    pub top: u32,
+    /// Whether the milestone is every ranked card.
+    pub all: bool,
+    /// The cards of the milestone, less the grammar words among them.
+    pub stats: DeckStats,
+}
+
+pub fn frequency_progress(
+    user: &UserStore,
+    time: i64,
+    utc_offset: i32,
+) -> Result<FrequencyProgress> {
+    let progress = user.lock().frequency_progress(now(time, utc_offset))?;
+    Ok(FrequencyProgress {
+        top: progress.top,
+        all: progress.all,
+        stats: stats_of(progress.stats),
     })
 }
 
@@ -720,14 +783,25 @@ pub fn undo(user: &UserStore) -> Result<Option<CardKey>> {
     Ok(user.lock().undo()?.map(CardKey::from))
 }
 
-/// The decks: those in focus first, in priority order.
+/// The decks: the goal first, then the others by name.
 pub fn decks(user: &UserStore) -> Result<Vec<Deck>> {
     Ok(convert(user.lock().decks()?))
 }
 
-/// Focuses on `decks`, in priority order.
-pub fn set_focus(user: &UserStore, decks: Vec<i64>) -> Result<()> {
-    Ok(user.lock().set_focus(&decks)?)
+/// Makes the deck of the words of each content pack that the dictionary attached, or makes it
+/// again if the pack changed.
+pub fn sync_pack_decks(user: &UserStore, dictionary: &Dictionary) -> Result<()> {
+    Ok(user.lock().sync_pack_decks(&dictionary.lock())?)
+}
+
+/// Deletes the deck of the words of the bundle `bundle`, once its content pack is deleted.
+pub fn forget_pack_deck(user: &UserStore, bundle: String) -> Result<()> {
+    Ok(user.lock().forget_pack_deck(&bundle)?)
+}
+
+/// Makes `deck` the goal, or leaves the user with none.
+pub fn set_goal(user: &UserStore, deck: Option<i64>) -> Result<()> {
+    Ok(user.lock().set_goal(deck)?)
 }
 
 pub fn set_card_order(user: &UserStore, deck: i64, order: CardOrder) -> Result<()> {
@@ -948,6 +1022,7 @@ impl From<jpdag::dictionary::BundleInfo> for BundleInfo {
             licence: info.licence,
             attribution: info.attribution,
             url: info.url,
+            supplementary: info.role == jpdag::dictionary::BundleRole::Supplementary,
         }
     }
 }
@@ -1067,12 +1142,14 @@ impl From<jpdag::user::Deck> for Deck {
                 jpdag::user::DeckSource::Bundle => DeckSource::Bundle,
                 jpdag::user::DeckSource::App => DeckSource::App,
                 jpdag::user::DeckSource::Import => DeckSource::Import,
+                jpdag::user::DeckSource::Pack => DeckSource::Pack,
             },
+            source_id: deck.source_id,
             card_order: match deck.card_order {
                 jpdag::user::CardOrder::Natural => CardOrder::Natural,
                 jpdag::user::CardOrder::Frequency => CardOrder::Frequency,
             },
-            priority: deck.priority,
+            is_goal: deck.is_goal,
             size: deck.size,
         }
     }
@@ -1362,7 +1439,10 @@ pub fn fetch_pack_posters(root: String, id: String) -> Result<Pack> {
 pub fn choose_pack_poster(root: String, id: String, anilist_id: i64) -> Result<Pack> {
     let root = Path::new(&root);
     let show = u32::try_from(anilist_id).map_err(CoreError::internal)?;
-    Ok(pack_of(root, bundler::pack::choose_poster(root, &id, show)?))
+    Ok(pack_of(
+        root,
+        bundler::pack::choose_poster(root, &id, show)?,
+    ))
 }
 
 /// Adds files to a pack. [`run_pack`] does those that were not done before.

@@ -172,11 +172,17 @@ abstract class AppLocalizations {
   /// **'character'**
   String get characterLabel;
 
-  /// What the empty search field shows.
+  /// What an empty search field shows, such as that of the models.
   ///
   /// In en, this message translates to:
   /// **'Search'**
   String get searchHint;
+
+  /// What the empty search field of the dictionary shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Search dictionary'**
+  String get searchDictionary;
 
   /// The tooltip of the button that opens the study screen, and the title and button that start studying.
   ///
@@ -346,17 +352,11 @@ abstract class AppLocalizations {
   /// **'{count} young'**
   String countYoung(int count);
 
-  /// On a deck’s line of counts: its cards reviewed with an interval of 21 days or more.
+  /// On a deck’s line of counts: its cards reviewed with an interval of 21 days or more, and those the user marked known.
   ///
   /// In en, this message translates to:
   /// **'{count} mature'**
   String countMature(int count);
-
-  /// On a deck’s line of counts: its cards the user marked known.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} known'**
-  String countKnown(int count);
 
   /// On a deck’s line of counts: its cards to review today.
   ///
@@ -388,17 +388,11 @@ abstract class AppLocalizations {
   /// **'young'**
   String get stateYoung;
 
-  /// The state of a card reviewed with an interval of 21 days or more.
+  /// The state of a card reviewed with an interval of 21 days or more, or marked known.
   ///
   /// In en, this message translates to:
   /// **'mature'**
   String get stateMature;
-
-  /// The state of a card the user marked known.
-  ///
-  /// In en, this message translates to:
-  /// **'known'**
-  String get stateKnown;
 
   /// The button that makes a deck, and the title of the dialog that names it.
   ///
@@ -850,7 +844,7 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{Remove 1 file?} other{Remove {count} files?}}'**
   String removeFileCount(int count);
 
-  /// The checkbox of a content pack that turns the use of its sentences on or off.
+  /// The checkbox in a content pack’s dialog that turns the use of its sentences on or off. Only a pack that is enabled can be a goal.
   ///
   /// In en, this message translates to:
   /// **'Enabled'**
@@ -1048,13 +1042,13 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 file} other{{count} files}}'**
   String fileCount(int count);
 
-  /// The title of the panel of the user’s decks on the study home.
+  /// The title of the section of the decks the user made, on the goals page.
   ///
   /// In en, this message translates to:
   /// **'Decks'**
   String get decks;
 
-  /// The title of the panel of the user’s content packs on the study home.
+  /// The tab of the goals page with the content packs.
   ///
   /// In en, this message translates to:
   /// **'Library'**
@@ -1066,23 +1060,17 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 card} other{{count} cards}}'**
   String deckCards(int count);
 
-  /// A choice of a deck’s order of new cards: the order of the deck.
+  /// On the page of a deck the user made or imported, a choice of the order of its new cards: the order of the deck.
   ///
   /// In en, this message translates to:
-  /// **'Deck order'**
+  /// **'As listed'**
   String get deckOrder;
 
-  /// A choice of a deck’s order of new cards: the most frequent words first.
+  /// On the page of a deck the user made or imported, a choice of the order of its new cards: the most frequent words first.
   ///
   /// In en, this message translates to:
-  /// **'Frequency order'**
+  /// **'Most common first'**
   String get frequencyOrder;
-
-  /// The label of the button that opens a deck’s page, for screen readers.
-  ///
-  /// In en, this message translates to:
-  /// **'Open deck'**
-  String get openDeck;
 
   /// On the study home: the cards to review today. Its number is bold.
   ///
@@ -1305,6 +1293,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The downloaded dictionary is damaged: {detail}'**
   String badDownload(String detail);
+
+  /// The title of the box on the study home that says what new cards come from: the goal.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal'**
+  String get goal;
+
+  /// The button of the goal box that opens the goals page, to choose the goal.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get changeGoal;
+
+  /// The button of the goal box when the user has no goal: it opens the goals page. Also the button of each goal on the goals page, which makes it the goal and goes back to the study home.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get chooseGoal;
+
+  /// On the goals page, in place of the Choose button of the goal the user has.
+  ///
+  /// In en, this message translates to:
+  /// **'Current goal'**
+  String get currentGoal;
+
+  /// The button on the card of the goal, on the goals page, that leaves the user with no goal.
+  ///
+  /// In en, this message translates to:
+  /// **'Unset'**
+  String get unsetGoal;
+
+  /// In the goal box when no goal is on.
+  ///
+  /// In en, this message translates to:
+  /// **'No goal'**
+  String get noGoal;
+
+  /// In the goal box when the user has no goal, under “No goal”: Study brings reviews but no new cards.
+  ///
+  /// In en, this message translates to:
+  /// **'You’ll only review until you choose one.'**
+  String get noGoalHint;
+
+  /// The tab of the goals page where the user chooses the goal; without content packs (in a test), the title of the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Goals'**
+  String get goals;
+
+  /// The name of the frequency goal: every word of Japanese, the most common first, with no end.
+  ///
+  /// In en, this message translates to:
+  /// **'Most common words'**
+  String get frequencyGoal;
+
+  /// Under the name of the frequency goal: its milestone, the most common words up to count, which its bar shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Top {count}'**
+  String frequencyTop(int count);
+
+  /// Under the name of the frequency goal: its last milestone, every word, which its bar shows.
+  ///
+  /// In en, this message translates to:
+  /// **'All {count}'**
+  String frequencyAll(int count);
+
+  /// The title of the section of the goals of the words of content packs, on the goals page.
+  ///
+  /// In en, this message translates to:
+  /// **'Content packs'**
+  String get goalsPacks;
+
+  /// In place of the content pack goals, when the user has no content pack of their own.
+  ///
+  /// In en, this message translates to:
+  /// **'No content packs yet. You can make one in the Library.'**
+  String get goalsNoPacks;
+
+  /// Beside the first bar of a content pack’s goal: its words that the user studies or knows, each word counted once.
+  ///
+  /// In en, this message translates to:
+  /// **'Unique words'**
+  String get uniqueWords;
+
+  /// Beside the second bar of a content pack’s goal: the words of its sentences that the user studies or knows, each counted as many times as it comes.
+  ///
+  /// In en, this message translates to:
+  /// **'Coverage'**
+  String get coverage;
+
+  /// At the end of a bar of a content pack’s goal: the share of the bar that the user studies or knows.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}%'**
+  String barPercent(int percent);
+
+  /// Below the content packs on the goals page: the packs whose sentences are off, which can't be goals until they're on.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more is turned off in the Library.} other{{count} more are turned off in the Library.}}'**
+  String packsNotInUse(int count);
+
+  /// The title of the dialog that asks before the sentences of a content pack that is the goal stop being used.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop using {pack}?'**
+  String stopUsingPack(String pack);
+
+  /// In the dialog that asks before the sentences of a content pack that is the goal stop being used.
+  ///
+  /// In en, this message translates to:
+  /// **'It’s your goal. You’ll only review until you choose another.'**
+  String get stopUsingGoal;
+
+  /// The button of the dialog that stops the use of a content pack’s sentences, and so its goal.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop using'**
+  String get stopUsing;
+
+  /// In the legend of a goal’s progress bar: the cards the user has not seen.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get progressNew;
+
+  /// In the legend of a goal’s progress bar: the cards in their first steps, or relearning.
+  ///
+  /// In en, this message translates to:
+  /// **'Learning'**
+  String get progressLearning;
+
+  /// In the legend of a goal’s progress bar: the cards reviewed with an interval under 21 days.
+  ///
+  /// In en, this message translates to:
+  /// **'Young'**
+  String get progressYoung;
+
+  /// In the legend of a goal’s progress bar: the cards reviewed with an interval of 21 days or more, and those the user marked known.
+  ///
+  /// In en, this message translates to:
+  /// **'Mature'**
+  String get progressMature;
 }
 
 class _AppLocalizationsDelegate

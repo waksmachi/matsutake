@@ -1,15 +1,14 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:intl/intl.dart' show NumberFormat;
 
 import 'l10n.dart';
-import 'deck_page.dart';
 import 'dictionary.dart';
+import 'goals.dart';
 import 'heatmap.dart';
-import 'library.dart';
 import 'pitch.dart';
 import 'rust/api.dart';
 import 'explain.dart';
@@ -46,13 +45,13 @@ Future<void> openStudySession(NavigatorState navigator) => navigator.push(
   );
 }
 
-/// What the search screen shows with no query: the cards left today and Study, which opens a
-/// session, the heatmap of the reviews, then the decks and the library of content packs.
+/// What the search screen shows with no query, centred: the cards left today and Study, which
+/// opens a session, the goal box, which says what new cards come from, and the heatmap of the
+/// reviews. The
+/// content packs are in the library, a tab of the goals page.
 ///
-/// Each deck is a card that a tap puts in focus or out of it. The order of the list is the order of
-/// the focus: new cards come from the first deck in focus, then the next. Dragging a deck by its
-/// handle changes its place. A tap never moves a deck, so the list stays where the user put it.
-/// It loads again each time the user comes back to it, as a session or a page may change it.
+/// It loads again each time the user comes back to it, as a session, a page, or the goals page may
+/// change it.
 class StudyHome extends StatefulWidget {
   const StudyHome({super.key});
 
@@ -62,13 +61,14 @@ class StudyHome extends StatefulWidget {
 
 class _StudyHomeState extends State<StudyHome> with RouteAware {
   late final UserStore _user = UserScope.of(context);
-  List<Deck>? _decks;
+  late final Dictionary _dictionary = DictionaryScope.of(context);
   QueueCounts? _counts;
   ReviewDays? _days;
-  Map<int, DeckStats> _stats = const {};
 
-  /// The ids of the decks in focus.
-  final Set<int> _focus = {};
+  /// The goal, if the user has one. It loads with the counts.
+  Deck? _goal;
+  FrequencyProgress? _frequency;
+  Map<int, DeckStats> _stats = const {};
 
   @override
   void initState() {
@@ -93,11 +93,15 @@ class _StudyHomeState extends State<StudyHome> with RouteAware {
   @override
   void didPopNext() => _load();
 
-  /// Loads the decks and the counts. The first load takes the order of the store, those in focus
-  /// first; later loads keep the order on screen.
+  /// Loads the goals and the counts. The decks of the content packs are made first, as a pack
+  /// that changed changes the cards of its goal, and so the new cards of the day.
   Future<void> _load() async {
+    final goals = await loadGoals(
+      _user,
+      _dictionary,
+      statsOf: (deck) => deck.isGoal,
+    );
     final now = studyNow();
-    final found = await decks(user: _user);
     final counts = await queueCounts(
       user: _user,
       time: now.time,
@@ -109,308 +113,104 @@ class _StudyHomeState extends State<StudyHome> with RouteAware {
       utcOffset: now.utcOffset,
       days: heatmapDays,
     );
-    final stats = {
-      for (final deck in found)
-        deck.id: await deckStats(
-          user: _user,
-          deck: deck.id,
-          time: now.time,
-          utcOffset: now.utcOffset,
-        ),
-    };
     if (!mounted) return;
-    final shown = [for (final deck in _decks ?? const <Deck>[]) deck.id];
-    int place(Deck deck) {
-      final index = shown.indexOf(deck.id);
-      return index < 0 ? shown.length : index;
-    }
-
-    if (shown.isNotEmpty) {
-      found.sort((a, b) => place(a).compareTo(place(b)));
-    }
     setState(() {
-      _decks = found;
+      _goal = goals.decks.where((deck) => deck.isGoal).firstOrNull;
+      _frequency = goals.frequency;
+      _stats = goals.stats;
       _counts = counts;
       _days = days;
-      _stats = stats;
-      _focus
-        ..clear()
-        ..addAll([
-          for (final deck in found)
-            if (deck.priority != null) deck.id,
-        ]);
     });
-  }
-
-  /// Saves the focus: the decks in focus, in the order of the list.
-  Future<void> _saveFocus() async {
-    final decks = _decks!;
-    await setFocus(
-      user: _user,
-      decks: Int64List.fromList([
-        for (final deck in decks)
-          if (_focus.contains(deck.id)) deck.id,
-      ]),
-    );
-    await _load();
-  }
-
-  void _toggle(Deck deck) {
-    setState(() {
-      if (!_focus.remove(deck.id)) _focus.add(deck.id);
-    });
-    _saveFocus();
-  }
-
-  void _reorder(int from, int to) {
-    final decks = [..._decks!];
-    decks.insert(to, decks.removeAt(from));
-    setState(() => _decks = decks);
-    _saveFocus();
-  }
-
-  Future<void> _open(Deck deck) => openDeckPage(Navigator.of(context), deck);
-
-  /// Makes a deck, and opens it to add words.
-  Future<void> _create() async {
-    final name = await askName(context, title: context.l10n.newDeck);
-    if (name == null) return;
-    final id = await createDeck(user: _user, name: name);
-    await _load();
-    final deck = _decks?.where((d) => d.id == id).firstOrNull;
-    if (deck != null && mounted) await _open(deck);
-  }
-
-  Future<void> _setOrder(Deck deck, CardOrder order) async {
-    await setCardOrder(user: _user, deck: deck.id, order: order);
-    await _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final decks = _decks;
+    final goal = _goal;
     final counts = _counts;
     final days = _days;
-    if (decks == null || counts == null || days == null) {
+    if (counts == null || days == null) {
       return const SizedBox.expand();
     }
     final total = counts.learning + counts.review + counts.newCards;
-    final deckList = ReorderableListView.builder(
-      buildDefaultDragHandles: false,
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      itemCount: decks.length,
-      onReorderItem: _reorder,
-      footer: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _create,
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(context.l10n.newDeck),
+    const padding = EdgeInsets.fromLTRB(16, 20, 16, 16);
+    // Centred in the height below the search field; a window too short for it scrolls.
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: padding,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: math.max(0, constraints.maxWidth - padding.horizontal),
+            minHeight: math.max(0, constraints.maxHeight - padding.vertical),
           ),
-        ),
-      ),
-      itemBuilder: (context, index) {
-        final deck = decks[index];
-        return _DeckCard(
-          key: ValueKey(deck.id),
-          deck: deck,
-          stats: _stats[deck.id],
-          index: index,
-          focused: _focus.contains(deck.id),
-          onTap: () => _toggle(deck),
-          onOpen: () => _open(deck),
-          onOrder: (order) => _setOrder(deck, order),
-        );
-      },
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               _CountsText(counts: counts),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
+              const _Rule(),
+              const SizedBox(height: 14),
               FilledButton(
                 onPressed: total == 0
                     ? null
                     : () => openStudySession(Navigator.of(context)),
                 child: Text(context.l10n.study),
               ),
+              const SizedBox(height: 24),
+              GoalBox(
+                goal: goal,
+                stats: goal == null ? null : _stats[goal.id],
+                frequency: _frequency,
+                onChange: () => openGoalsPage(Navigator.of(context)),
+              ),
               const SizedBox(height: 20),
               ReviewHeatmap(days: days),
             ],
           ),
         ),
-        const Divider(height: 1),
-        Expanded(
-          child: switch (DictionaryScope.packsOf(context)) {
-            final packs? => _Panels(
-              decks: deckList,
-              library: Library(packs: packs),
-            ),
-            null => deckList,
-          },
-        ),
-      ],
+      ),
     );
   }
 }
 
-/// The decks and the library, side by side, each under its title.
-class _Panels extends StatelessWidget {
-  const _Panels({required this.decks, required this.library});
-
-  final Widget decks;
-  final Widget library;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Expanded(child: _Titled(context.l10n.decks, decks)),
-      const VerticalDivider(width: 1),
-      Expanded(child: _Titled(context.l10n.library, library)),
-    ],
-  );
-}
-
-/// A panel under its title.
-class _Titled extends StatelessWidget {
-  const _Titled(this.title, this.child);
-
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-        child: Text(title, style: Theme.of(context).textTheme.titleSmall),
-      ),
-      Expanded(child: child),
-    ],
-  );
-}
-
-/// A deck: a rectangle with a muted border. In focus, it has a tint of the accent colour and a
-/// slightly darker border; out of focus, its name is in a muted colour. The change of focus fades.
-class _DeckCard extends StatelessWidget {
-  const _DeckCard({
-    super.key,
-    required this.deck,
-    required this.stats,
-    required this.index,
-    required this.focused,
-    required this.onTap,
-    required this.onOpen,
-    required this.onOrder,
-  });
-
-  final Deck deck;
-  final DeckStats? stats;
-
-  /// Opens the page of the deck.
-  final VoidCallback onOpen;
-
-  /// The place of the deck in the list, for its drag handle.
-  final int index;
-  final bool focused;
-  final VoidCallback onTap;
-  final void Function(CardOrder order) onOrder;
-
-  static const _duration = Duration(milliseconds: 150);
+/// The rule between the counts and Study: two hairlines that fade out toward their ends, and
+/// a small diamond of their colour between them.
+class _Rule extends StatelessWidget {
+  const _Rule();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final muted = colors.onSurfaceVariant;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: _duration,
-            decoration: BoxDecoration(
-              color: focused
-                  ? colors.primary.withValues(alpha: 0.08)
-                  : colors.surface,
-              border: Border.all(
-                color: focused ? colors.outline : colors.outlineVariant,
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AnimatedDefaultTextStyle(
-                        duration: _duration,
-                        style: theme.textTheme.titleMedium!.copyWith(
-                          color: focused ? colors.onSurface : muted,
-                        ),
-                        child: Text(deck.name),
-                      ),
-                      Text(
-                        context.l10n.deckCards(deck.size),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: muted,
-                        ),
-                      ),
-                      if (stats case final stats?) ...[
-                        const SizedBox(height: 6),
-                        DeckProgress(stats: stats),
-                      ],
-                    ],
-                  ),
-                ),
-                if (deck.source != DeckSource.builtin)
-                  DropdownButton<CardOrder>(
-                    value: deck.cardOrder,
-                    underline: const SizedBox(),
-                    onChanged: (order) {
-                      if (order != null) onOrder(order);
-                    },
-                    items: [
-                      DropdownMenuItem(
-                        value: CardOrder.natural,
-                        child: Text(context.l10n.deckOrder),
-                      ),
-                      DropdownMenuItem(
-                        value: CardOrder.frequency,
-                        child: Text(context.l10n.frequencyOrder),
-                      ),
-                    ],
-                  ),
-                IconButton(
-                  icon: Icon(
-                    Icons.chevron_right,
-                    color: muted,
-                    semanticLabel: context.l10n.openDeck,
-                  ),
-                  onPressed: onOpen,
-                ),
-                ReorderableDragStartListener(
-                  index: index,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Icon(Icons.drag_handle, color: muted),
-                  ),
-                ),
-              ],
-            ),
+    final colors = Theme.of(context).colorScheme;
+    Widget line(Alignment from) => Expanded(
+      child: Container(
+        height: 1,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: from,
+            end: -from,
+            colors: [
+              colors.outlineVariant.withValues(alpha: 0),
+              colors.outlineVariant,
+            ],
           ),
         ),
+      ),
+    );
+    return SizedBox(
+      width: 200,
+      child: Row(
+        children: [
+          line(Alignment.centerLeft),
+          const SizedBox(width: 8),
+          Transform.rotate(
+            angle: math.pi / 4,
+            child: SizedBox.square(
+              dimension: 5,
+              child: ColoredBox(color: colors.outlineVariant),
+            ),
+          ),
+          const SizedBox(width: 8),
+          line(Alignment.centerRight),
+        ],
       ),
     );
   }
@@ -478,6 +278,7 @@ class _SessionState extends State<_Session> {
   late final UserStore _user = UserScope.of(context);
   late final Dictionary _dictionary = DictionaryScope.of(context);
   final FocusNode _focus = FocusNode(debugLabel: 'study session');
+  final GlobalKey<ScaffoldMessengerState> _messenger = GlobalKey();
   final Stopwatch _shown = Stopwatch();
 
   ReviewCard? _card;
@@ -675,7 +476,7 @@ class _SessionState extends State<_Session> {
             ? key.spelling
             : '${key.spelling}＝${key.reading}';
         // The Undo of a card before is gone with it, so the snack bars do not queue.
-        ScaffoldMessenger.of(context)
+        _messenger.currentState!
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
@@ -686,6 +487,40 @@ class _SessionState extends State<_Session> {
                 label: context.l10n.undo,
                 onPressed: () async {
                   await unmark(user: _user, key: key);
+                  await _next();
+                },
+              ),
+            ),
+          );
+      }
+      await _next();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// In a debug build: flags the entry of the card as grammar, so that it leaves study and the
+  /// stats, and prints its line for `FILLERS` in `crates/jpdag/src/user/known.rs`.
+  Future<void> _flagGrammar() async {
+    final card = _card;
+    if (card == null || _busy) return;
+    _busy = true;
+    try {
+      final key = card.key;
+      await flagGrammar(user: _user, key: key);
+      debugPrint('FILLERS: (${key.wordId}, "${key.spelling}"),');
+      if (mounted) {
+        // Debug only, so not translated.
+        _messenger.currentState!
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Flagged ${key.spelling} as grammar'),
+              persist: false,
+              action: SnackBarAction(
+                label: context.l10n.undo,
+                onPressed: () async {
+                  await unflagGrammar(user: _user, key: key);
                   await _next();
                 },
               ),
@@ -749,100 +584,117 @@ class _SessionState extends State<_Session> {
       focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
-      child: card == null
-          ? Center(
-              child: Text(
-                context.l10n.noMoreCards,
-                style: theme.textTheme.titleMedium,
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Center(child: _CountsText(counts: card.counts)),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: pagePadding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_revealed && card.sentence != null) ...[
-                          _Annotated(
-                            sentence: card.sentence!,
-                            explain: _ExplainButton(
-                              focusNode: _explainFocus,
-                              explaining: _explaining && _explanation == null,
-                              onPressed:
-                                  card.word == null || _explanation != null
-                                  ? null
-                                  : _explain,
-                            ),
-                          ),
-                          if (_explanation case final explanation?)
-                            _Conversation(
-                              explanation: explanation.explanation,
-                              followUps: [
-                                for (
-                                  var i = 2;
-                                  i + 1 < _conversation.length;
-                                  i += 2
-                                )
-                                  (
-                                    question: _conversation[i].content,
-                                    answer: _conversation[i + 1].content,
+      // A messenger and a scaffold of the session's own, so that a snack bar stands above the
+      // answers, the scaffold's bottom bar, and covers no button.
+      child: ScaffoldMessenger(
+        key: _messenger,
+        child: Scaffold(
+          bottomNavigationBar: card == null
+              ? null
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: _revealed
+                          ? _Answers(
+                              card: card,
+                              onAnswer: _answer,
+                              onMarkKnown: _markKnown,
+                              onFlagGrammar: kDebugMode ? _flagGrammar : null,
+                            )
+                          : Center(
+                              child: FilledButton.tonal(
+                                onPressed: _reveal,
+                                child: Text(
+                                  context.l10n.withShortcut(
+                                    context.l10n.showAnswer,
+                                    context.l10n.spaceKey,
                                   ),
-                              ],
-                              question: _question,
-                              asking: _explaining,
-                              onAsk: _askFollowUp,
-                              onDone: _focus.requestFocus,
-                            ),
-                          if (_explainError case final error?)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Text(
-                                errorText(context.l10n, error),
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.error,
                                 ),
                               ),
                             ),
-                        ] else
-                          _Front(card: card),
-                        if (_revealed) ...[
-                          const Divider(height: 32),
-                          _Back(card: card, explanation: _explanation),
-                        ],
-                      ],
                     ),
+                  ],
+                ),
+          body: card == null
+              ? Center(
+                  child: Text(
+                    context.l10n.noMoreCards,
+                    style: theme.textTheme.titleMedium,
                   ),
-                ),
-                const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: _revealed
-                      ? _Answers(
-                          card: card,
-                          onAnswer: _answer,
-                          onMarkKnown: _markKnown,
-                        )
-                      : Center(
-                          child: FilledButton.tonal(
-                            onPressed: _reveal,
-                            child: Text(
-                              context.l10n.withShortcut(
-                                context.l10n.showAnswer,
-                                context.l10n.spaceKey,
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Center(child: _CountsText(counts: card.counts)),
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: pagePadding,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_revealed && card.sentence != null) ...[
+                              _Annotated(
+                                sentence: card.sentence!,
+                                explain: _ExplainButton(
+                                  focusNode: _explainFocus,
+                                  explaining:
+                                      _explaining && _explanation == null,
+                                  onPressed:
+                                      card.word == null || _explanation != null
+                                      ? null
+                                      : _explain,
+                                ),
                               ),
-                            ),
-                          ),
+                              if (_explanation case final explanation?)
+                                _Conversation(
+                                  explanation: explanation.explanation,
+                                  followUps: [
+                                    for (
+                                      var i = 2;
+                                      i + 1 < _conversation.length;
+                                      i += 2
+                                    )
+                                      (
+                                        question: _conversation[i].content,
+                                        answer: _conversation[i + 1].content,
+                                      ),
+                                  ],
+                                  question: _question,
+                                  asking: _explaining,
+                                  onAsk: _askFollowUp,
+                                  onDone: _focus.requestFocus,
+                                ),
+                              if (_explainError case final error?)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Text(
+                                    errorText(context.l10n, error),
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.error,
+                                    ),
+                                  ),
+                                ),
+                            ] else
+                              _Front(card: card),
+                            if (_revealed) ...[
+                              const Divider(height: 32),
+                              _Back(card: card, explanation: _explanation),
+                            ],
+                          ],
                         ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+        ),
+      ),
     );
   }
 }
@@ -1126,12 +978,14 @@ const _good = 3;
 
 /// The answers: Again and Good as 2 equal buttons, each with the interval that it gives. Hard and
 /// Easy are not on the screen. Below the buttons, a small muted link, Skip, marks the card known,
-/// if the dictionary still has it.
+/// if the dictionary still has it. In a debug build, Grammar beside it flags the card's entry as
+/// grammar.
 class _Answers extends StatelessWidget {
   const _Answers({
     required this.card,
     required this.onAnswer,
     required this.onMarkKnown,
+    this.onFlagGrammar,
   });
 
   final ReviewCard card;
@@ -1139,6 +993,9 @@ class _Answers extends StatelessWidget {
 
   /// Marks the card known: it leaves study.
   final VoidCallback onMarkKnown;
+
+  /// Flags the card's entry as grammar, in a debug build: it leaves study.
+  final VoidCallback? onFlagGrammar;
 
   @override
   Widget build(BuildContext context) {
@@ -1161,6 +1018,15 @@ class _Answers extends StatelessWidget {
         ),
       ),
     );
+    Widget link(String label, VoidCallback onPressed) => TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: theme.colorScheme.onSurfaceVariant,
+        textStyle: theme.textTheme.bodySmall,
+        visualDensity: VisualDensity.compact,
+      ),
+      child: Text(label),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1172,14 +1038,14 @@ class _Answers extends StatelessWidget {
         ),
         if (card.word != null) ...[
           const SizedBox(height: 4),
-          TextButton(
-            onPressed: onMarkKnown,
-            style: TextButton.styleFrom(
-              foregroundColor: theme.colorScheme.onSurfaceVariant,
-              textStyle: theme.textTheme.bodySmall,
-              visualDensity: VisualDensity.compact,
-            ),
-            child: Text(l10n.skip),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              link(l10n.skip, onMarkKnown),
+              // Debug only, so not translated.
+              if (onFlagGrammar case final onFlagGrammar?)
+                link('Grammar', onFlagGrammar),
+            ],
           ),
         ],
       ],

@@ -64,6 +64,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchHint => 'Search';
 
   @override
+  String get searchDictionary => 'Search dictionary';
+
+  @override
   String get study => 'Study';
 
   @override
@@ -193,15 +196,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String countKnown(int count) {
-    final intl.NumberFormat countNumberFormat =
-        intl.NumberFormat.decimalPattern(localeName);
-    final String countString = countNumberFormat.format(count);
-
-    return '$countString known';
-  }
-
-  @override
   String dueToday(int count) {
     final intl.NumberFormat countNumberFormat =
         intl.NumberFormat.decimalPattern(localeName);
@@ -226,9 +220,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stateMature => 'mature';
-
-  @override
-  String get stateKnown => 'known';
 
   @override
   String get newDeck => 'New deck';
@@ -725,13 +716,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get deckOrder => 'Deck order';
+  String get deckOrder => 'As listed';
 
   @override
-  String get frequencyOrder => 'Frequency order';
-
-  @override
-  String get openDeck => 'Open deck';
+  String get frequencyOrder => 'Most common first';
 
   @override
   String countToReview(int count) {
@@ -887,4 +875,106 @@ class AppLocalizationsEn extends AppLocalizations {
   String badDownload(String detail) {
     return 'The downloaded dictionary is damaged: $detail';
   }
+
+  @override
+  String get goal => 'Goal';
+
+  @override
+  String get changeGoal => 'Change';
+
+  @override
+  String get chooseGoal => 'Choose';
+
+  @override
+  String get currentGoal => 'Current goal';
+
+  @override
+  String get unsetGoal => 'Unset';
+
+  @override
+  String get noGoal => 'No goal';
+
+  @override
+  String get noGoalHint => 'You’ll only review until you choose one.';
+
+  @override
+  String get goals => 'Goals';
+
+  @override
+  String get frequencyGoal => 'Most common words';
+
+  @override
+  String frequencyTop(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Top $countString';
+  }
+
+  @override
+  String frequencyAll(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'All $countString';
+  }
+
+  @override
+  String get goalsPacks => 'Content packs';
+
+  @override
+  String get goalsNoPacks =>
+      'No content packs yet. You can make one in the Library.';
+
+  @override
+  String get uniqueWords => 'Unique words';
+
+  @override
+  String get coverage => 'Coverage';
+
+  @override
+  String barPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String packsNotInUse(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString more are turned off in the Library.',
+      one: '1 more is turned off in the Library.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stopUsingPack(String pack) {
+    return 'Stop using $pack?';
+  }
+
+  @override
+  String get stopUsingGoal =>
+      'It’s your goal. You’ll only review until you choose another.';
+
+  @override
+  String get stopUsing => 'Stop using';
+
+  @override
+  String get progressNew => 'New';
+
+  @override
+  String get progressLearning => 'Learning';
+
+  @override
+  String get progressYoung => 'Young';
+
+  @override
+  String get progressMature => 'Mature';
 }

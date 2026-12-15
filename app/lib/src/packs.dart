@@ -314,6 +314,8 @@ class ContentPacks extends ChangeNotifier {
       await File(path).delete();
     }
     if (item.pack != null) await deletePack(root: folders!.packs, id: id);
+    // Its goal goes with it.
+    if (user case final user?) await forgetPackDeck(user: user, bundle: id);
     all.removeWhere((pack) => pack.info.id == id);
     _made = [..._made.where((pack) => pack.id != id)];
     _errors.remove(id);
