@@ -11,7 +11,8 @@ matsutake/
   rust-toolchain.toml         the Rust version of the workspace
   .fvmrc                      the Flutter version of the app, for fvm
   .gitignore
-  .github/workflows/ci.yml    the GitHub Actions workflow
+  .github/workflows/ci.yml    the GitHub Actions workflow of the tests
+  .github/workflows/release.yml  the workflow that builds and publishes a release of the app
   .vscode/settings.json       VS Code settings for rust-analyzer and the Flutter SDK
   crates/
     jpdag/                    core library: normalization, the schema, and the dictionary
@@ -27,7 +28,8 @@ matsutake/
     assets/content.db         output of ingest, which git ignores
     assets/bundles/           sentence bundles, such as the output of tatoeba, which git ignores
     assets/fonts/             fonts of the app, and their licences
-    tool/                     script that makes the fallback font
+    tool/                     scripts: the fallback font, the CSV of the copy, and the data that
+                              the releases ship (fetch_data.sh, publish_data.sh)
   Docs/
     ingest-design.md          how ingest builds content.db
     jpdag-dictionary-design.md  the dictionary component of jpdag

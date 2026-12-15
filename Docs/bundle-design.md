@@ -57,7 +57,8 @@ the word before it is left out.
 `sources/tatoeba-YYYY-MM-DD/`, named by the date of the export: the Japanese sentences, their
 furigana, the Japanese index, the links from Japanese to English, and the English sentences. The
 bundler builds the bundle, with the commands of `crates/bundler/README.md`. Copy the `bundle.db` of
-its work folder to `app/assets/bundles/tatoeba.db`.
+its work folder to `app/assets/bundles/tatoeba.db`. The builds of the app ship it from a release of the
+data (`app/tool/publish_data.sh`, `Docs/app-design.md`).
 
 The bundle holds the sentences of the Japanese index of Tatoeba, which comes from the Tanaka
 Corpus, that have at least 1 English translation: a sentence with no English is no example for a

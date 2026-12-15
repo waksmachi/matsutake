@@ -1,0 +1,113 @@
+name: Release
+
+# A tag v1.2.3 builds the app for Linux, macOS and Windows, and publishes the builds as the release
+# of the tag. A manual run builds them as artifacts of the run, and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-latest
+          - platform: macos
+            os: macos-latest
+          - platform: windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Install the libraries of the Linux build
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+            libstdc++-12-dev libsecret-1-dev
+      - name: Read the Flutter version of .fvmrc
+        id: flutter
+        run: echo "version=$(jq -r .flutter ../.fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          channel: stable
+          cache: true
+      # The builds ship the data of a release of the data, and do not build content.db.
+      - name: Download content.db and the Tatoeba bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tool/fetch_data.sh
+      # A tag gives the version; a manual run keeps the version of pubspec.yaml.
+      - name: Build
+        run: |
+          version=()
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            version=(--build-name "${GITHUB_REF_NAME#v}")
+          fi
+          flutter build ${{ matrix.platform }} --release "${version[@]}"
+
+      - name: Package the Linux build
+        if: matrix.platform == 'linux'
+        run: |
+          mkdir -p ../dist
+          tar -czf ../dist/matsutake-linux-x64.tar.gz -C build/linux/x64/release \
+            --transform 's,^bundle,matsutake,' bundle
+      - name: Package the macOS build
+        if: matrix.platform == 'macos'
+        run: |
+          mkdir -p ../dist
+          ditto -c -k --keepParent build/macos/Build/Products/Release/Matsutake.app \
+            ../dist/matsutake-macos.zip
+      # A Windows without the Visual C++ runtime cannot start the app, so the build holds its DLLs.
+      - name: Package the Windows build
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ../dist | Out-Null
+          Copy-Item -Recurse build/windows/x64/runner/Release matsutake
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item "$env:WINDIR/System32/$dll" matsutake
+          }
+          Compress-Archive -Path matsutake -DestinationPath ../dist/matsutake-windows-x64.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: matsutake-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the builds as the release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY"
+          --title "Matsutake ${GITHUB_REF_NAME#v}"
+          --generate-notes
+          --verify-tag

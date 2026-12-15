@@ -91,20 +91,19 @@ jobs:
             crates/ingest/out/content.db
           if-no-files-found: ignore
 
+  # The app checks run on the data that the builds ship, not on the content.db of the full build.
   app:
     name: App checks
-    needs: build-checks
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - name: Download content.db of the full build
-        uses: actions/download-artifact@v8
-        with:
-          name: content-db
-          path: app/assets
+      - name: Download content.db and the Tatoeba bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tool/fetch_data.sh
       - name: Install the toolchain of rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2

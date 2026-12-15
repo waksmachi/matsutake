@@ -1160,7 +1160,8 @@ cargo test -p ingest --test build_checks -- --ignored
 The workflow runs on each pull request, on each push to `main`, and each Monday. The Monday run
 checks new source data. The `build-checks` job keeps the sources in the cache for 1 day,
 so the job downloads the sources 1 time each day at most. The job adds the build report to the job
-summary, and uploads `build-report.txt` and `content.db` as an artifact.
+summary, and uploads `build-report.txt` and `content.db` as an artifact. The app checks and the
+releases do not use that `content.db`, but the pinned one of `app/tool/fetch_data.sh`.
 
 ## Appendix A. Test cases
 

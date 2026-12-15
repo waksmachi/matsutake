@@ -725,10 +725,10 @@ skipped.
 
 ### CI
 
-CI gets a third job, `app`. It runs after the `build-checks` job of `ingest`, and uses the
-`content.db` of that job:
+CI gets a third job, `app`. It uses the data that the builds ship (see Releases), not the
+`content.db` of the `build-checks` job of `ingest`:
 
-1. Download the `content-db` artifact of `build-checks` into `app/assets/`.
+1. Run `tool/fetch_data.sh`, which downloads `content.db` and `tatoeba.db` into `app/assets/`.
 2. Install the pinned Flutter with fvm.
 3. Run `flutter_rust_bridge_codegen generate`, and report an error if the generated files change.
 4. Run `flutter analyze`.
@@ -736,3 +736,28 @@ CI gets a third job, `app`. It runs after the `build-checks` job of `ingest`, an
 6. Run `flutter test`.
 
 The workflow also runs each Monday on the new data of the sources.
+
+### Releases
+
+**The builds ship pinned data.** `content.db` and `tatoeba.db` are too large for git, and the
+bundler's paid stages make `tatoeba.db`, so no workflow builds them. A GitHub release of the data
+holds them, gzipped: `data-2026-12-15`. `tool/publish_data.sh <tag>` makes such a release from the
+files in `app/assets/`. `tool/fetch_data.sh` downloads the release that it names, checks the SHA-256
+of each file, and puts them in `app/assets/`. New data is a new release of the data, and a new tag
+and new checksums in `fetch_data.sh`.
+
+**A tag `v*` publishes a release.** `.github/workflows/release.yml` builds the app on Linux, macOS
+and Windows, each on its own runner, with the data of `fetch_data.sh`, and the version of the tag.
+It publishes the builds as the release of the tag:
+
+| File | Contents |
+| --- | --- |
+| `matsutake-linux-x64.tar.gz` | the bundle folder of the Linux build, named `matsutake` |
+| `matsutake-macos.zip` | `Matsutake.app`, for Apple silicon and Intel |
+| `matsutake-windows-x64.zip` | the Windows build, with the DLLs of the Visual C++ runtime |
+
+The builds are not signed. macOS quarantines the app of a download, and Windows SmartScreen warns
+of it. A manual run of the workflow builds the files as artifacts of the run, and publishes nothing.
+
+A copy of `content.db` or of a shipped bundle is replaced only when its schema version changes
+(`openBundledDictionary`), so new data of the same schema reaches only new installs.
