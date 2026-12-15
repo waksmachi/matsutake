@@ -51,6 +51,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: tool/fetch_data.sh
+      # The runner has no certificate of the team of AppInfo.xcconfig, so the build is signed ad hoc.
+      - name: Sign the macOS build ad hoc
+        if: matrix.platform == 'macos'
+        run: >-
+          sed -i '' -e 's/^DEVELOPMENT_TEAM = .*/DEVELOPMENT_TEAM =/'
+          -e 's/^CODE_SIGN_IDENTITY = .*/CODE_SIGN_IDENTITY = -/'
+          macos/Runner/Configs/AppInfo.xcconfig
       # A tag gives the version; a manual run keeps the version of pubspec.yaml.
       - name: Build
         run: |
