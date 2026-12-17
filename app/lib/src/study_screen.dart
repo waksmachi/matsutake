@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show NumberFormat;
@@ -499,28 +498,51 @@ class _SessionState extends State<_Session> {
     }
   }
 
-  /// In a debug build: flags the entry of the card as grammar, so that it leaves study and the
-  /// stats, and prints its line for `FILLERS` in `crates/jpdag/src/user/known.rs`.
-  Future<void> _flagGrammar() async {
+  /// Asks for a comment on the issue, such as a misparse or a grammar word, then flags the card's
+  /// sentence, so that the card comes again with another, and prints the flag.
+  Future<void> _flag() async {
     final card = _card;
-    if (card == null || _busy) return;
+    final sentence = card?.sentence;
+    if (card == null || sentence == null || _busy) return;
+    final comment = await showDialog<String>(
+      context: context,
+      builder: (context) => _FlagDialog(sentence: sentence),
+    );
+    if (comment == null) {
+      _focus.requestFocus();
+      return;
+    }
     _busy = true;
     try {
       final key = card.key;
-      await flagGrammar(user: _user, key: key);
-      debugPrint('FILLERS: (${key.wordId}, "${key.spelling}"),');
+      await flagSentence(
+        user: _user,
+        key: key,
+        bundle: sentence.bundle,
+        sentenceId: sentence.id,
+        comment: comment.isEmpty ? null : comment,
+      );
+      debugPrint(
+        'FLAG: ${sentence.bundle} ${sentence.id} '
+        '(${key.wordId}, "${key.spelling}") ${sentence.text}'
+        '${comment.isEmpty ? '' : ' # $comment'}',
+      );
       if (mounted) {
-        // Debug only, so not translated.
         _messenger.currentState!
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text('Flagged ${key.spelling} as grammar'),
+              content: Text(context.l10n.flaggedSentence(key.spelling)),
               persist: false,
               action: SnackBarAction(
                 label: context.l10n.undo,
                 onPressed: () async {
-                  await unflagGrammar(user: _user, key: key);
+                  await unflagSentence(
+                    user: _user,
+                    key: key,
+                    bundle: sentence.bundle,
+                    sentenceId: sentence.id,
+                  );
                   await _next();
                 },
               ),
@@ -603,7 +625,7 @@ class _SessionState extends State<_Session> {
                               card: card,
                               onAnswer: _answer,
                               onMarkKnown: _markKnown,
-                              onFlagGrammar: kDebugMode ? _flagGrammar : null,
+                              onFlag: _flag,
                             )
                           : Center(
                               child: FilledButton.tonal(
@@ -978,14 +1000,14 @@ const _good = 3;
 
 /// The answers: Again and Good as 2 equal buttons, each with the interval that it gives. Hard and
 /// Easy are not on the screen. Below the buttons, a small muted link, Skip, marks the card known,
-/// if the dictionary still has it. In a debug build, Grammar beside it flags the card's entry as
-/// grammar.
+/// if the dictionary still has it. Flag beside it flags the card's sentence with a comment on the
+/// issue.
 class _Answers extends StatelessWidget {
   const _Answers({
     required this.card,
     required this.onAnswer,
     required this.onMarkKnown,
-    this.onFlagGrammar,
+    required this.onFlag,
   });
 
   final ReviewCard card;
@@ -994,8 +1016,8 @@ class _Answers extends StatelessWidget {
   /// Marks the card known: it leaves study.
   final VoidCallback onMarkKnown;
 
-  /// Flags the card's entry as grammar, in a debug build: it leaves study.
-  final VoidCallback? onFlagGrammar;
+  /// Flags the card's sentence: the card comes again with another.
+  final VoidCallback onFlag;
 
   @override
   Widget build(BuildContext context) {
@@ -1038,16 +1060,67 @@ class _Answers extends StatelessWidget {
         ),
         if (card.word != null) ...[
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          // A narrow screen puts the links on 2 lines.
+          Wrap(
+            alignment: WrapAlignment.center,
             children: [
               link(l10n.skip, onMarkKnown),
-              // Debug only, so not translated.
-              if (onFlagGrammar case final onFlagGrammar?)
-                link('Grammar', onFlagGrammar),
+              if (card.sentence != null) link(l10n.flag, onFlag),
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// The sentence that Flag flags, and a field for the issue with it. It gives the comment, empty for
+/// none, or `null` if cancelled.
+class _FlagDialog extends StatefulWidget {
+  const _FlagDialog({required this.sentence});
+
+  final Sentence sentence;
+
+  @override
+  State<_FlagDialog> createState() => _FlagDialogState();
+}
+
+class _FlagDialogState extends State<_FlagDialog> {
+  final TextEditingController _comment = TextEditingController();
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  void _flag() => Navigator.pop(context, _comment.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.flag),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.sentence.text),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _comment,
+            autofocus: true,
+            decoration: InputDecoration(hintText: l10n.flagComment),
+            onSubmitted: (_) => _flag(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(onPressed: _flag, child: Text(l10n.flag)),
       ],
     );
   }

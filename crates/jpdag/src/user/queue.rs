@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
+use super::known::unix_now;
 use super::schedule::{Memory, Rating, Scheduler, State};
 use super::{CardKey, Error, Now, User, hash};
 use crate::dictionary::{Dictionary, Sentence, Word};
@@ -223,6 +224,10 @@ impl User {
              ORDER BY id DESC LIMIT ?4",
             params![key.word_id, key.spelling, key.reading, RECENT_SENTENCES],
         )?;
+        let flagged: Vec<(String, i64)> = self.rows(
+            "SELECT bundle, sentence_id FROM sentence_flag WHERE word_id = ?1 AND spelling = ?2",
+            params![key.word_id, key.spelling],
+        )?;
         let familiar: HashSet<u32> = self
             .rows::<(u32,)>(
                 "SELECT word_id FROM card UNION SELECT word_id FROM mark",
@@ -235,6 +240,7 @@ impl User {
             key.word_id,
             &key.spelling,
             &avoid,
+            &flagged,
             Some(&familiar),
             seed(&key, reps, b"sentence"),
         )?;
@@ -367,6 +373,48 @@ impl User {
             ],
         )?;
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Flags the sentence `sentence_id` of the bundle `bundle` for the card `key`, with the user's
+    /// comment on the issue, such as a misparse or a grammar word: the card no longer has it as its
+    /// sentence. The flags are for fixing the bundle or the grammar words.
+    pub fn flag_sentence(
+        &mut self,
+        key: &CardKey,
+        bundle: &str,
+        sentence_id: i64,
+        comment: Option<&str>,
+    ) -> Result<(), Error> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO sentence_flag (bundle, sentence_id, word_id, spelling, reading,
+               flagged_at, comment)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                bundle,
+                sentence_id,
+                key.word_id,
+                key.spelling,
+                key.reading,
+                unix_now(),
+                comment
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Unflags a sentence that [`User::flag_sentence`] flagged for the card `key`.
+    pub fn unflag_sentence(
+        &mut self,
+        key: &CardKey,
+        bundle: &str,
+        sentence_id: i64,
+    ) -> Result<(), Error> {
+        self.conn.execute(
+            "DELETE FROM sentence_flag WHERE bundle = ?1 AND sentence_id = ?2
+               AND word_id = ?3 AND spelling = ?4 AND reading = ?5",
+            params![bundle, sentence_id, key.word_id, key.spelling, key.reading],
+        )?;
         Ok(())
     }
 

@@ -90,7 +90,7 @@ pub const FILLERS: [(u32, &str); 54] = [
     (2864614, "あらら"),
 ];
 
-fn unix_now() -> i64 {
+pub(super) fn unix_now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)

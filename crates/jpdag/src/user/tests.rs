@@ -501,9 +501,56 @@ fn a_card_with_no_sentence_shows_none() {
     // The sentences of 一人 write it 一人, never 独り.
     let sentence = fixture
         .dictionary
-        .card_sentence(3, "独り", &[], None, 0)
+        .card_sentence(3, "独り", &[], &[], None, 0)
         .unwrap();
     assert_eq!(sentence, None);
+}
+
+#[test]
+fn a_flagged_sentence_is_not_the_sentence_of_its_card() {
+    let mut fixture = Fixture::new();
+    // 行く has 3 sentences; 一人で行った。 is the only one within its budget.
+    let card = fixture.next(NOON).unwrap();
+    let go = card.key.clone();
+    let first = card.sentence.unwrap();
+    assert_eq!(first.text, "一人で行った。");
+    fixture
+        .user
+        .flag_sentence(
+            &go,
+            &first.bundle,
+            first.id,
+            Some("行った is not 行く here"),
+        )
+        .unwrap();
+    let comment: Option<String> = fixture
+        .user
+        .conn
+        .query_row("SELECT comment FROM sentence_flag", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(comment.as_deref(), Some("行った is not 行く here"));
+    // The card has another of its sentences, though it costs more than the budget.
+    let mut flagged = vec![first.id];
+    while let Some(sentence) = fixture.next(NOON).unwrap().sentence {
+        assert!(!flagged.contains(&sentence.id));
+        fixture
+            .user
+            .flag_sentence(&go, &sentence.bundle, sentence.id, None)
+            .unwrap();
+        flagged.push(sentence.id);
+    }
+    // With each of them flagged, the card has none.
+    assert_eq!(flagged.len(), 3);
+    assert_eq!(fixture.next(NOON).unwrap().key, go);
+    // An unflagged sentence is the card's again.
+    fixture
+        .user
+        .unflag_sentence(&go, &first.bundle, first.id)
+        .unwrap();
+    assert_eq!(
+        fixture.next(NOON).unwrap().sentence.unwrap().text,
+        "一人で行った。"
+    );
 }
 
 #[test]
@@ -910,7 +957,7 @@ fn a_sentence_is_chosen_within_twice_the_cost_of_the_word() {
             .map(|seed| {
                 fixture
                     .dictionary
-                    .card_sentence(word_id, spelling, &avoid, Some(&HashSet::new()), seed)
+                    .card_sentence(word_id, spelling, &avoid, &[], Some(&HashSet::new()), seed)
                     .unwrap()
                     .unwrap()
                     .text

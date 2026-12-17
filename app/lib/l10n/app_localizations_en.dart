@@ -762,6 +762,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get skip => 'Skip';
 
   @override
+  String get flag => 'Flag';
+
+  @override
+  String get flagComment => 'Comment (optional)';
+
+  @override
+  String flaggedSentence(String word) {
+    return 'Flagged the sentence of $word';
+  }
+
+  @override
   String get askFollowUp => 'Ask a follow-up';
 
   @override

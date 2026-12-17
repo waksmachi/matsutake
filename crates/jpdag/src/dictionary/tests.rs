@@ -1487,7 +1487,7 @@ fn a_card_takes_a_sentence_of_a_supplementary_bundle_first() {
         let mut chosen: Vec<(String, i64)> = (0..20)
             .map(|seed| {
                 let sentence = dictionary
-                    .card_sentence(1, "猫", &avoid, None, seed)
+                    .card_sentence(1, "猫", &avoid, &[], None, seed)
                     .unwrap()
                     .unwrap();
                 (sentence.bundle, sentence.id)

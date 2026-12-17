@@ -959,6 +959,24 @@
   "@skip": {
     "description": "The button that marks a card’s word known, so that it leaves study."
   },
+  "flag": "Flag",
+  "@flag": {
+    "description": "The button that flags a card’s sentence with a comment on its issue, such as a word read wrong; also the title and the confirming button of the dialog that asks for the comment."
+  },
+  "flagComment": "Comment (optional)",
+  "@flagComment": {
+    "description": "The hint of the field for what is wrong with a flagged sentence."
+  },
+  "flaggedSentence": "Flagged the sentence of {word}",
+  "@flaggedSentence": {
+    "description": "A message after the user flagged a card’s sentence: the card comes again with another sentence.",
+    "placeholders": {
+      "word": {
+        "type": "String",
+        "example": "食べる"
+      }
+    }
+  },
   "askFollowUp": "Ask a follow-up",
   "@askFollowUp": {
     "description": "What the empty field of a follow-up question to Explain shows."

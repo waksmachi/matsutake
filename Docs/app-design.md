@@ -563,9 +563,9 @@ them back to the session. The front keeps the button's place empty, so the sente
 shows. The button never takes the focus, so the keys still work. Space shows the back, 1 is Again, 2 is Good, and U undoes the last answer. Below
 the buttons, a small muted "Skip" link marks the card known, which takes it out of study; a snack bar can undo it. The
 session has a scaffold and a messenger of its own, whose bottom bar is the answers, so a snack bar stands above them and
-covers no button. In a
-debug build, a "Grammar" link beside it flags the card's entry as grammar (`Docs/learning-design.md`, section 6.2); its
-text is not translated. The session
+covers no button. A
+"Flag" link beside it flags the card's sentence with a comment on the issue, such as a misparse or a grammar word
+(`Docs/learning-design.md`, section 9). The session
 takes the focus back after each card, so the keys work after a click on a button. When no card is due before the next day, the
 screen says so.
 

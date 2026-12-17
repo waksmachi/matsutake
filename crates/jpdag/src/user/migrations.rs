@@ -220,6 +220,32 @@ CREATE TABLE grammar_flag (
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// The sentences that the user flagged as misparsed for a card in a debug build: the bundle has
+/// the card's word at the wrong place, or has another word there. A flagged sentence is no longer
+/// the sentence of its card.
+const V10: &str = "
+CREATE TABLE misparse (
+  bundle       TEXT NOT NULL,                         -- the id of the sentence's bundle
+  sentence_id  INTEGER NOT NULL,                      -- the id of the sentence in its bundle
+  word_id      INTEGER NOT NULL,                      -- the card
+  spelling     TEXT NOT NULL,
+  reading      TEXT NOT NULL,
+  flagged_at   INTEGER NOT NULL,
+  PRIMARY KEY (bundle, sentence_id, word_id, spelling, reading)
+) STRICT, WITHOUT ROWID;
+";
+
+/// What the user wrote of a misparse when flagging it, if anything.
+const V11: &str = "
+ALTER TABLE misparse ADD COLUMN comment TEXT;
+";
+
+/// A flag is any issue with a sentence for its card, which the comment gives, not only a misparse.
+/// Every build has the Flag button, not only a debug build.
+const V12: &str = "
+ALTER TABLE misparse RENAME TO sentence_flag;
+";
+
 /// Brings the schema of `conn` up to date, with the foreign keys off, as a migration that makes a
 /// table again needs (the bundled SQLite turns them on by default), then turns them on.
 pub(super) fn migrate(conn: &mut rusqlite::Connection) -> Result<(), rusqlite_migration::Error> {
@@ -240,6 +266,9 @@ pub(super) fn migrations() -> Migrations<'static> {
         M::up(V7).foreign_key_check(),
         M::up(V8).foreign_key_check(),
         M::up(V9),
+        M::up(V10),
+        M::up(V11),
+        M::up(V12),
     ])
 }
 

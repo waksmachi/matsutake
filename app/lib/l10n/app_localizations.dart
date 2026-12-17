@@ -1132,6 +1132,24 @@ abstract class AppLocalizations {
   /// **'Skip'**
   String get skip;
 
+  /// The button that flags a card’s sentence with a comment on its issue, such as a word read wrong; also the title and the confirming button of the dialog that asks for the comment.
+  ///
+  /// In en, this message translates to:
+  /// **'Flag'**
+  String get flag;
+
+  /// The hint of the field for what is wrong with a flagged sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment (optional)'**
+  String get flagComment;
+
+  /// A message after the user flagged a card’s sentence: the card comes again with another sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged the sentence of {word}'**
+  String flaggedSentence(String word);
+
   /// What the empty field of a follow-up question to Explain shows.
   ///
   /// In en, this message translates to:

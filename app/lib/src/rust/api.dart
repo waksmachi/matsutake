@@ -209,14 +209,34 @@ Future<void> markKnown({required UserStore user, required CardKey key}) =>
 Future<void> unmark({required UserStore user, required CardKey key}) =>
     RustLib.instance.api.crateApiUnmark(user: user, key: key);
 
-/// Flags the entry of a card as grammar, in a debug build: each card of it is a grammar word, left
-/// out of study and of the stats, until it is unflagged. The flags are candidates for the fillers.
-Future<void> flagGrammar({required UserStore user, required CardKey key}) =>
-    RustLib.instance.api.crateApiFlagGrammar(user: user, key: key);
+/// Flags a card's sentence with the user's comment on the issue: the card no longer has it as its
+/// sentence. The flags are for fixing the bundle or the grammar words.
+Future<void> flagSentence({
+  required UserStore user,
+  required CardKey key,
+  required String bundle,
+  required PlatformInt64 sentenceId,
+  String? comment,
+}) => RustLib.instance.api.crateApiFlagSentence(
+  user: user,
+  key: key,
+  bundle: bundle,
+  sentenceId: sentenceId,
+  comment: comment,
+);
 
-/// Unflags the entry of a card.
-Future<void> unflagGrammar({required UserStore user, required CardKey key}) =>
-    RustLib.instance.api.crateApiUnflagGrammar(user: user, key: key);
+/// Unflags a sentence that `flag_sentence` flagged for a card.
+Future<void> unflagSentence({
+  required UserStore user,
+  required CardKey key,
+  required String bundle,
+  required PlatformInt64 sentenceId,
+}) => RustLib.instance.api.crateApiUnflagSentence(
+  user: user,
+  key: key,
+  bundle: bundle,
+  sentenceId: sentenceId,
+);
 
 /// The cards of a word, with their status.
 Future<List<CardStatus>> wordCards({

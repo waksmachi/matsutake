@@ -411,15 +411,24 @@ impl Dictionary {
     /// holds the entries that the user has a card of or marked known. A word costs
     /// [`word_cost`] of its rank, so 1 rare word costs more than 1 common one, and each unseen
     /// word adds to it. With no `familiar`, every sentence costs nothing.
+    ///
+    /// The sentences of `exclude`, as (bundle, sentence id), are never the choice: the user flagged
+    /// them for the card (`User::flag_sentence`). With no other sentence, the card has none.
     pub fn card_sentence(
         &self,
         word_id: u32,
         spelling: &str,
         avoid: &[(String, i64)],
+        exclude: &[(String, i64)],
         familiar: Option<&HashSet<u32>>,
         seed: u64,
     ) -> Result<Option<Sentence>, Error> {
-        let ranked = self.ranked_card_sentences(word_id, spelling, familiar, seed)?;
+        let mut ranked = self.ranked_card_sentences(word_id, spelling, familiar, seed)?;
+        ranked.retain(|r| {
+            !exclude
+                .iter()
+                .any(|(id, s)| *id == r.bundle.info.id && *s == r.row.id)
+        });
         let Some(cheapest) = ranked.first().map(|r| r.cost) else {
             return Ok(None);
         };

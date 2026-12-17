@@ -585,15 +585,30 @@ pub fn unmark(user: &UserStore, key: CardKey) -> Result<()> {
     Ok(user.lock().unmark(&key.into())?)
 }
 
-/// Flags the entry of a card as grammar, in a debug build: each card of it is a grammar word, left
-/// out of study and of the stats, until it is unflagged. The flags are candidates for the fillers.
-pub fn flag_grammar(user: &UserStore, key: CardKey) -> Result<()> {
-    Ok(user.lock().flag_grammar(&key.into())?)
+/// Flags a card's sentence with the user's comment on the issue: the card no longer has it as its
+/// sentence. The flags are for fixing the bundle or the grammar words.
+pub fn flag_sentence(
+    user: &UserStore,
+    key: CardKey,
+    bundle: String,
+    sentence_id: i64,
+    comment: Option<String>,
+) -> Result<()> {
+    Ok(user
+        .lock()
+        .flag_sentence(&key.into(), &bundle, sentence_id, comment.as_deref())?)
 }
 
-/// Unflags the entry of a card.
-pub fn unflag_grammar(user: &UserStore, key: CardKey) -> Result<()> {
-    Ok(user.lock().unflag_grammar(&key.into())?)
+/// Unflags a sentence that `flag_sentence` flagged for a card.
+pub fn unflag_sentence(
+    user: &UserStore,
+    key: CardKey,
+    bundle: String,
+    sentence_id: i64,
+) -> Result<()> {
+    Ok(user
+        .lock()
+        .unflag_sentence(&key.into(), &bundle, sentence_id)?)
 }
 
 /// A card of a word, and what the user did with it.

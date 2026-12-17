@@ -172,6 +172,9 @@ withShortcut,"A button’s label with its keyboard shortcut, such as: Show answe
 again,The answer to a card that the user did not recall.,,Again
 good,The answer to a card that the user recalled.,,Good
 skip,"The button that marks a card’s word known, so that it leaves study.",,Skip
+flag,"The button that flags a card’s sentence with a comment on its issue, such as a word read wrong; also the title and the confirming button of the dialog that asks for the comment.",,Flag
+flagComment,The hint of the field for what is wrong with a flagged sentence.,,Comment (optional)
+flaggedSentence,A message after the user flagged a card’s sentence: the card comes again with another sentence.,word,Flagged the sentence of {word}
 askFollowUp,What the empty field of a follow-up question to Explain shows.,,Ask a follow-up
 ask,"The label of the button that sends a follow-up question to Explain, for screen readers.",,Ask
 cardMissing,The back of a card whose word left the dictionary.,,This card is no longer in the dictionary.

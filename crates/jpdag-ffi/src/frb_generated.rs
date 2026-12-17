@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 544822309;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -971929564;
 
 // Section: executor
 
@@ -1148,7 +1148,7 @@ fn wire__crate__api__fetch_pack_posters_impl(
         },
     )
 }
-fn wire__crate__api__flag_grammar_impl(
+fn wire__crate__api__flag_sentence_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1156,7 +1156,7 @@ fn wire__crate__api__flag_grammar_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "flag_grammar",
+            debug_name: "flag_sentence",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -1174,6 +1174,9 @@ fn wire__crate__api__flag_grammar_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<UserStore>,
             >>::sse_decode(&mut deserializer);
             let api_key = <crate::api::CardKey>::sse_decode(&mut deserializer);
+            let api_bundle = <String>::sse_decode(&mut deserializer);
+            let api_sentence_id = <i64>::sse_decode(&mut deserializer);
+            let api_comment = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::CoreError>((move || {
@@ -1191,7 +1194,13 @@ fn wire__crate__api__flag_grammar_impl(
                         }
                     }
                     let api_user_guard = api_user_guard.unwrap();
-                    let output_ok = crate::api::flag_grammar(&*api_user_guard, api_key)?;
+                    let output_ok = crate::api::flag_sentence(
+                        &*api_user_guard,
+                        api_key,
+                        api_bundle,
+                        api_sentence_id,
+                        api_comment,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2858,7 +2867,7 @@ fn wire__crate__api__undo_impl(
         },
     )
 }
-fn wire__crate__api__unflag_grammar_impl(
+fn wire__crate__api__unflag_sentence_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -2866,7 +2875,7 @@ fn wire__crate__api__unflag_grammar_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "unflag_grammar",
+            debug_name: "unflag_sentence",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -2884,6 +2893,8 @@ fn wire__crate__api__unflag_grammar_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<UserStore>,
             >>::sse_decode(&mut deserializer);
             let api_key = <crate::api::CardKey>::sse_decode(&mut deserializer);
+            let api_bundle = <String>::sse_decode(&mut deserializer);
+            let api_sentence_id = <i64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::CoreError>((move || {
@@ -2901,7 +2912,12 @@ fn wire__crate__api__unflag_grammar_impl(
                         }
                     }
                     let api_user_guard = api_user_guard.unwrap();
-                    let output_ok = crate::api::unflag_grammar(&*api_user_guard, api_key)?;
+                    let output_ok = crate::api::unflag_sentence(
+                        &*api_user_guard,
+                        api_key,
+                        api_bundle,
+                        api_sentence_id,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -4807,7 +4823,7 @@ fn pde_ffi_dispatcher_primary_impl(
         21 => wire__crate__api__download_build_data_impl(port, ptr, rust_vec_len, data_len),
         22 => wire__crate__api__explain_days_impl(port, ptr, rust_vec_len, data_len),
         23 => wire__crate__api__fetch_pack_posters_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__flag_grammar_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__flag_sentence_impl(port, ptr, rust_vec_len, data_len),
         25 => wire__crate__api__forget_pack_deck_impl(port, ptr, rust_vec_len, data_len),
         26 => wire__crate__api__frequency_progress_impl(port, ptr, rust_vec_len, data_len),
         27 => wire__crate__api__inspect_subtitles_impl(port, ptr, rust_vec_len, data_len),
@@ -4840,7 +4856,7 @@ fn pde_ffi_dispatcher_primary_impl(
         57 => wire__crate__api__spent_impl(port, ptr, rust_vec_len, data_len),
         58 => wire__crate__api__sync_pack_decks_impl(port, ptr, rust_vec_len, data_len),
         59 => wire__crate__api__undo_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__unflag_grammar_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__unflag_sentence_impl(port, ptr, rust_vec_len, data_len),
         61 => wire__crate__api__unmark_impl(port, ptr, rust_vec_len, data_len),
         62 => wire__crate__api__word_impl(port, ptr, rust_vec_len, data_len),
         63 => wire__crate__api__word_cards_impl(port, ptr, rust_vec_len, data_len),

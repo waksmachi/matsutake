@@ -134,9 +134,7 @@ void main() {
     await settle(tester);
     expect(
       tester.getRect(find.byType(SnackBar)).bottom,
-      lessThanOrEqualTo(
-        tester.getRect(find.byType(FilledButton).last).top,
-      ),
+      lessThanOrEqualTo(tester.getRect(find.byType(FilledButton).last).top),
     );
     await tester.runAsync(() async {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -150,10 +148,10 @@ void main() {
       expect(cards.any((c) => c.known), isTrue);
     });
 
-    // In a debug build, Grammar flags the card's entry as grammar: it leaves study too.
+    // Flag flags the card's sentence: the card comes again with another.
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    await settle(tester, find.text('Grammar'));
-    await tester.ensureVisible(find.text('Grammar'));
+    await settle(tester, find.text('Flag'));
+    await tester.ensureVisible(find.text('Flag'));
     await tester.pump();
     final flagged = await tester.runAsync(
       () => nextCard(
@@ -163,25 +161,36 @@ void main() {
         utcOffset: 0,
       ),
     );
-    await tester.tap(find.text('Grammar'));
-    await settle(tester, find.textContaining('Flagged ', findRichText: true));
-    expect(
-      find.text('Flagged ${flagged!.key.spelling} as grammar'),
-      findsOneWidget,
-    );
+    final sentence = flagged!.sentence!;
+    // It asks for a comment first.
+    await tester.tap(find.text('Flag'));
+    await settle(tester, find.byType(TextField));
+    await tester.enterText(find.byType(TextField).last, 'wrong word');
+    await tester.tap(find.widgetWithText(FilledButton, 'Flag'));
+    final flagMessage = 'Flagged the sentence of ${flagged.key.spelling}';
+    await settle(tester, find.text(flagMessage));
+    expect(find.text(flagMessage), findsOneWidget);
     await settle(tester, find.text('Show answer  (Space)'));
     await settle(tester);
     await tester.runAsync(() async {
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final cards = await wordCards(
+      final again = await nextCard(
         user: user,
-        wordId: flagged.key.wordId,
-        time: now,
+        dictionary: dictionary,
+        time: DateTime.now().millisecondsSinceEpoch ~/ 1000,
         utcOffset: 0,
       );
-      expect(cards.firstWhere((c) => c.key == flagged.key).known, isTrue);
+      expect(again!.key, flagged.key);
+      expect((
+        again.sentence?.bundle,
+        again.sentence?.id,
+      ), isNot((sentence.bundle, sentence.id)));
       // The other tests start with no flag.
-      await unflagGrammar(user: user, key: flagged.key);
+      await unflagSentence(
+        user: user,
+        key: flagged.key,
+        bundle: sentence.bundle,
+        sentenceId: sentence.id,
+      );
     });
 
     // U undoes the answer, and the first card comes back.

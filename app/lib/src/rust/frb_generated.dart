@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 544822309;
+  int get rustContentHash => -971929564;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -197,9 +197,12 @@ abstract class RustLibApi extends BaseApi {
     required String id,
   });
 
-  Future<void> crateApiFlagGrammar({
+  Future<void> crateApiFlagSentence({
     required UserStore user,
     required CardKey key,
+    required String bundle,
+    required PlatformInt64 sentenceId,
+    String? comment,
   });
 
   Future<void> crateApiForgetPackDeck({
@@ -375,9 +378,11 @@ abstract class RustLibApi extends BaseApi {
 
   Future<CardKey?> crateApiUndo({required UserStore user});
 
-  Future<void> crateApiUnflagGrammar({
+  Future<void> crateApiUnflagSentence({
     required UserStore user,
     required CardKey key,
+    required String bundle,
+    required PlatformInt64 sentenceId,
   });
 
   Future<void> crateApiUnmark({required UserStore user, required CardKey key});
@@ -1264,9 +1269,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<void> crateApiFlagGrammar({
+  Future<void> crateApiFlagSentence({
     required UserStore user,
     required CardKey key,
+    required String bundle,
+    required PlatformInt64 sentenceId,
+    String? comment,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1277,6 +1285,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_box_autoadd_card_key(key, serializer);
+          sse_encode_String(bundle, serializer);
+          sse_encode_i_64(sentenceId, serializer);
+          sse_encode_opt_String(comment, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1288,15 +1299,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiFlagGrammarConstMeta,
-        argValues: [user, key],
+        constMeta: kCrateApiFlagSentenceConstMeta,
+        argValues: [user, key, bundle, sentenceId, comment],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiFlagGrammarConstMeta =>
-      const TaskConstMeta(debugName: "flag_grammar", argNames: ["user", "key"]);
+  TaskConstMeta get kCrateApiFlagSentenceConstMeta => const TaskConstMeta(
+    debugName: "flag_sentence",
+    argNames: ["user", "key", "bundle", "sentenceId", "comment"],
+  );
 
   @override
   Future<void> crateApiForgetPackDeck({
@@ -2569,9 +2582,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "undo", argNames: ["user"]);
 
   @override
-  Future<void> crateApiUnflagGrammar({
+  Future<void> crateApiUnflagSentence({
     required UserStore user,
     required CardKey key,
+    required String bundle,
+    required PlatformInt64 sentenceId,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2582,6 +2597,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_box_autoadd_card_key(key, serializer);
+          sse_encode_String(bundle, serializer);
+          sse_encode_i_64(sentenceId, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2593,16 +2610,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiUnflagGrammarConstMeta,
-        argValues: [user, key],
+        constMeta: kCrateApiUnflagSentenceConstMeta,
+        argValues: [user, key, bundle, sentenceId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiUnflagGrammarConstMeta => const TaskConstMeta(
-    debugName: "unflag_grammar",
-    argNames: ["user", "key"],
+  TaskConstMeta get kCrateApiUnflagSentenceConstMeta => const TaskConstMeta(
+    debugName: "unflag_sentence",
+    argNames: ["user", "key", "bundle", "sentenceId"],
   );
 
   @override

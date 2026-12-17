@@ -153,6 +153,17 @@ CREATE TABLE grammar_flag (                           -- entries flagged as gram
   PRIMARY KEY (word_id)
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE sentence_flag (                          -- the sentences that the user flagged
+  bundle       TEXT NOT NULL,
+  sentence_id  INTEGER NOT NULL,
+  word_id      INTEGER NOT NULL,                      -- the card
+  spelling     TEXT NOT NULL,
+  reading      TEXT NOT NULL,
+  flagged_at   INTEGER NOT NULL,
+  comment      TEXT,                                  -- the issue, as the user wrote it
+  PRIMARY KEY (bundle, sentence_id, word_id, spelling, reading)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE setting (
   key          TEXT PRIMARY KEY,
   value        TEXT NOT NULL
@@ -284,11 +295,10 @@ studied or marked, and a user does not know a part of every text by being new. A
 made leaves out a grammar word added to it. The learner meets them in the sentences, where a tap and
 Explain give their use.
 
-A debug build finds more fillers in study: a muted Grammar link beside Skip flags the card's entry
-as grammar (`User::flag_grammar`, table `grammar_flag`, migration 9), and prints its line for
-`FILLERS`, as `(2002400, "うーん"),`. Each card of a flagged entry is a grammar word at once, as a
-filler's is, until a snack bar's Undo unflags it. The flags are candidates: moved into `FILLERS`,
-they are grammar in every build, and the rows of `grammar_flag` can go.
+An entry flagged as grammar (`User::flag_grammar`, table `grammar_flag`, migration 9) is a grammar
+word at once, as a filler's is. Study flagged entries in a debug build before its Flag link took a
+comment (section 9); study no longer does, and the rows of `grammar_flag` are candidates for
+`FILLERS`: moved into it, they are grammar in every build, and the rows can go.
 
 ### 6.3 The decks of content packs
 
@@ -379,6 +389,13 @@ of these that has a sentence: those not shown in its last 5 reviews from a suppl
 those not shown in its last 5 reviews, those from a supplementary bundle, and all of them. So a
 sentence shown lately comes again before one over the budget. If no sentence is within the
 budget, the card shows one of the cheapest.
+
+Study has a muted Flag link beside Skip. A dialog shows the sentence and asks for an
+optional comment on the issue, such as a misparse or a grammar word, then the link flags the
+sentence for the card (`User::flag_sentence`, table `sentence_flag`, migrations 10 to 12), and
+prints the bundle, the sentence id, the card, the text and the comment, for fixing the bundle or
+`FILLERS`. A flagged sentence is never the card's,
+so the card comes again with another, or with none; a snack bar's Undo unflags it.
 
 A bundle is **core** or **supplementary** (`bundle.role`, bundle schema 2). A core bundle, such
 as Tatoeba, has sentences of as many words as it can; a supplementary one, such as the captions of
